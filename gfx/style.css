@@ -240,6 +240,27 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
   max-width: 320px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); animation: toastin 0.25s; }
 .toast.gold { border-left-color: var(--gold); }
 .toast.warn { border-left-color: var(--red); }
+.toast.hint { border-left-color: #6fe08a; max-width: 380px; }
+/* 物品品質：普通、精良（綠）、稀有（藍）、傳說（金） */
+.q-fine { color: #6fe08a; } .q-rare { color: #6aa8ff; } .q-legend { color: #ffd166; text-shadow: 0 0 6px rgba(255, 209, 102, 0.35); }
+.qb-fine { border-color: rgba(111, 224, 138, 0.55) !important; } .qb-rare { border-color: rgba(106, 168, 255, 0.6) !important; }
+.qb-legend { border-color: rgba(255, 209, 102, 0.75) !important; box-shadow: inset 0 0 10px rgba(255, 209, 102, 0.15); }
+.cell .lock { position: absolute; left: 4px; top: 2px; font-size: 11px; font-family: var(--emoji); }
+.cell.locked .ic { opacity: 0.5; }
+.wt { margin-left: 10px; display: inline-flex; align-items: center; gap: 6px; }
+.wt .prog { width: 90px; display: inline-block; }
+.wt.full { color: var(--red); }
+.detail .meta { font-size: 12px; color: var(--dim); margin: -2px 0 6px; }
+.detail .stats { font-size: 13px; color: #cfe3ff; margin-bottom: 6px; }
+.quests { display: grid; gap: 10px; }
+.qcard { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 10px; padding: 10px 12px; background: var(--panel2); }
+.qcard.q-main { border-left-color: var(--gold); } .qcard.q-story { border-left-color: #b48cff; } .qcard.q-bounty { border-left-color: var(--red); }
+.qcard .qh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.qcard .qh .ic { font-family: var(--emoji); } .qcard .qh .kind { font-size: 12px; color: var(--dim); }
+.qcard .qh .muted { margin-left: auto; font-size: 12px; }
+.qcard p { margin: 6px 0; line-height: 1.6; }
+.qcard .qp { font-size: 12px; color: var(--gold); margin-top: 4px; }
+.tips { margin: 0; padding-left: 20px; line-height: 1.8; }
 .toast.out { opacity: 0; transform: translateX(20px); transition: all 0.4s; }
 @keyframes toastin { from { opacity: 0; transform: translateX(20px); } }
 
@@ -381,6 +402,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
   .stage:has(.battle:not([hidden])) .toasts { top: 4px; }
   .stage:has(.battle:not([hidden])) .toast { display: block; white-space: nowrap; text-overflow: ellipsis; }
   .stage:has(.battle:not([hidden])) .toast:not(:last-child) { display: none; }
+  .toast.hint { -webkit-line-clamp: 5; }
+  .wt { display: flex; margin: 4px 0 0; }
   .modal { padding: 0; place-items: end stretch; }
   .modal-box { width: 100%; max-height: 88%; border-radius: 14px 14px 0 0; }
   .title-screen { place-items: start center; }

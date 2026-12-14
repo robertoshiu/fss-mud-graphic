@@ -46,15 +46,19 @@ ui.onLogout = async () => {
 };
 
 // ---------- 事件 ----------
-const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|◆|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
+const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|【提示】|強化成功|強化失敗|◆|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
 game.on('text', (t) => {
   ui.log(t);
   battle.pushText(t);
   for (const line of strip(t).split('\n')) {
     const s = line.trim();
     if (!TOAST_RE.test(s)) continue;
+    if (s.startsWith('【提示】')) {
+      ui.toast(`💡 ${s.slice(4)}`, 'hint', 9000);
+      continue;
+    }
     const m = s.match(/^你的「(.+)」進步了！目前 (\d+) 級/);
-    ui.toast(m ? `📈 ${m[1]} 提升到 ${m[2]} 級` : s.length > 90 ? `${s.slice(0, 88)}…` : s, /獎勵|進步|突破|天劫|◆/.test(s) ? 'gold' : '');
+    ui.toast(m ? `📈 ${m[1]} 提升到 ${m[2]} 級` : s.length > 90 ? `${s.slice(0, 88)}…` : s, /獎勵|進步|突破|天劫|◆|強化成功/.test(s) ? 'gold' : /強化失敗/.test(s) ? 'warn' : '');
   }
 });
 game.on('echo', (line) => {

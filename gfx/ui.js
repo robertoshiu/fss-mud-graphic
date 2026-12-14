@@ -7,7 +7,6 @@ import { DIR_NAMES, strip } from '../core/text.js';
 import { findIn } from '../core/parser.js';
 import { MAIN } from '../core/content/quests.js';
 import { LANDMARKS, AREAS, ROUTES } from '../core/content/atlas.js';
-import { SLOT_NAMES } from '../core/daemons/move.js';
 import { classifyLiving, drawToken, itemIcon, DIFF_NAMES } from './tokens.js';
 import { terrainOf, TERRAIN_NAMES } from './terrain.js';
 
@@ -123,12 +122,19 @@ export class UI {
     return this.ref(l, this.p.room().inv.filter((o) => o instanceof Living));
   }
 
+  // 物品一律用 @uid 指向：同名但品質、強化不同的裝備才不會指錯
   invRef(it) {
-    return this.ref(it, this.p.inv.filter((o) => o instanceof Item));
+    return `@${it.uid}`;
   }
 
   roomItemRef(it) {
-    return this.ref(it, this.p.room().inv.filter((o) => o instanceof Item));
+    return `@${it.uid}`;
+  }
+
+  // 物品名稱依品質上色（普通、精良、稀有、傳說）
+  qname(it) {
+    const q = it.quality || 'common';
+    return `<span class="q-${q}">${esc(it.name)}</span>`;
   }
 
   send(cmd, opts) {
@@ -223,15 +229,15 @@ export class UI {
     this.logEl.innerHTML = '';
   }
 
-  toast(text, kind = '') {
+  toast(text, kind = '', ms = 3600) {
     const box = $('#toasts');
     const t = document.createElement('div');
     t.className = `toast ${kind}`;
     t.innerHTML = markup(text, false);
     box.appendChild(t);
     while (box.children.length > 5) box.firstChild.remove();
-    setTimeout(() => t.classList.add('out'), 3600);
-    setTimeout(() => t.remove(), 4100);
+    setTimeout(() => t.classList.add('out'), ms);
+    setTimeout(() => t.remove(), ms + 500);
   }
 
   // ---------- 狀態列 ----------
@@ -323,12 +329,18 @@ export class UI {
     if (room.zone === 'gate') for (const z of w.d.nav.worlds()) acts.push([`🌀 ${z.name}（${z.levels}）`, `portal ${z.key}`]);
     if (room.has('portal')) acts.push(['🌀 返回萬界星門', 'portal home']);
     if (room.has('claimable') && p.nation) acts.push(['🚩 占領據點', 'claim']);
+    if (w.d.items?.smithIn(room)) acts.push(['🔨 強化裝備', () => this.openInventory({ enhance: true })]);
+    if (w.d.items?.atBank(p)) acts.push(['📦 錢莊倉庫', () => this.openBank()]);
     const items = room.inv.filter((o) => o instanceof Item && !o.has('noget'));
     if (items.some((o) => o.type === 'corpse' && o.inv.length + o.gold > 0)) acts.push(['💰 摸屍', 'loot']);
     if (items.some((o) => o.type !== 'corpse')) acts.push(['✋ 撿全部', 'get all']);
     const el = $('#room-actions');
-    el.innerHTML = acts.map(([l, c]) => `<button type="button" data-cmd="${esc(c)}">${esc(l)}</button>`).join('');
-    el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => this.send(b.dataset.cmd)));
+    el.innerHTML = acts.map(([l], i) => `<button type="button" data-i="${i}">${esc(l)}</button>`).join('');
+    el.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      const c = acts[b.dataset.i][1];
+      if (typeof c === 'function') c();
+      else this.send(c);
+    }));
   }
 
   renderPeople(room) {
@@ -389,7 +401,8 @@ export class UI {
     const groups = new Map();
     for (const it of room.inv) {
       if (!(it instanceof Item)) continue;
-      const k = it.protoId || `u${it.uid}`;
+      const special = (it.quality && it.quality !== 'common') || it.plus;
+      const k = special ? `u${it.uid}` : it.protoId || `u${it.uid}`;
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k).push(it);
     }
@@ -397,7 +410,7 @@ export class UI {
     for (const g of groups.values()) {
       const it = g[0];
       const li = document.createElement('li');
-      li.innerHTML = `<div class="ic">${itemIcon(it)}</div><div>${esc(it.name)}${g.length > 1 ? ` <span class="muted">×${g.length}</span>` : ''}</div><div></div>`;
+      li.innerHTML = `<div class="ic">${itemIcon(it)}</div><div>${this.qname(it)}${g.length > 1 ? ` <span class="muted">×${g.length}</span>` : ''}</div><div></div>`;
       li.addEventListener('click', (e) => this.openItemMenu(it, e.clientX, e.clientY, false));
       ul.appendChild(li);
     }
@@ -653,32 +666,42 @@ export class UI {
   // ---------- 商店、錢莊、學藝 ----------
   openShop(l) {
     const w = this.w;
+    const I = w.d.items;
+    // 商品資料（含詞綴摘要與境界需求）只算一次
+    const goods = l.shop.sells.map((ref) => {
+      const id = w.resolveId(l.proto.zone, ref);
+      const proto = w.protos.get(id);
+      if (!proto) return null;
+      const it = w.clone(id);
+      const need = I ? I.reqRealm(it) : 0;
+      return { proto, it, ref: proto.ids?.[0] || proto.name, stats: I ? I.stats(it) : '', need };
+    }).filter(Boolean);
     const render = () => {
+      const p = this.p;
       const body = this.showModal(`${l.name}的商品`, 'shop');
-      body.insertAdjacentHTML('beforeend', `<div class="money">身上 <b>${this.p.gold}</b> 星團幣</div><div class="list" style="margin-top:10px"></div>`);
+      const wt = I ? `　負重 ${I.carried(p)}/${I.maxWeight(p)}` : '';
+      body.insertAdjacentHTML('beforeend', `<div class="money">身上 <b>${p.gold}</b> 星團幣${wt}</div><div class="list" style="margin-top:10px"></div>`);
       const list = $('.list', body);
-      for (const ref of l.shop.sells) {
-        const p = w.protos.get(w.resolveId(l.proto.zone, ref));
-        if (!p) continue;
+      for (const g of goods) {
+        const { proto, it } = g;
         const row = document.createElement('div');
         row.className = 'li';
-        const stat = p.weapon ? `威力 ${p.weapon.damage}` : p.armor ? `防護 ${p.armor.ac}（${SLOT_NAMES[p.armor.slot] || ''}）` : p.pill ? '丹藥' : p.food ? `食物 +${p.food}` : p.drink ? '飲水' : p.book ? '書籍' : '';
-        row.innerHTML = `<div class="ic">${itemIcon(p)}</div><div>${esc(p.name)}<small>${esc(stat)}${p.desc ? `　${esc(p.desc.slice(0, 40))}` : ''}</small></div>`;
+        const req = g.need ? `<span class="${(p.realm || 0) >= g.need ? 'muted' : 'c-HIR'}">需要${esc(REALMS[g.need].name)}</span>　` : '';
+        row.innerHTML = `<div class="ic">${itemIcon(it)}</div><div>${esc(proto.name)}<small>${req}${esc(g.stats || (proto.desc || '').slice(0, 40))}</small></div>`;
         const btns = document.createElement('div');
         btns.className = 'btnrow';
-        btns.style.marginTop = '0';
         const price = document.createElement('span');
         price.className = 'price';
-        price.textContent = `${p.value} 🪙`;
+        price.textContent = `${proto.value} 🪙`;
         btns.appendChild(price);
         for (const n of [1, 5]) {
           const b = document.createElement('button');
           b.type = 'button';
           b.textContent = n === 1 ? '買' : '×5';
-          b.disabled = this.p.gold < p.value * n;
+          b.disabled = p.gold < proto.value * n;
           b.addEventListener('click', async () => {
-            const out = await this.game.capture(`buy ${p.name}${n > 1 ? ` ${n}` : ''}`);
-            this.toast(out.trim(), 'gold');
+            const out = await this.game.capture(`buy ${g.ref}${n > 1 ? ` ${n}` : ''}`);
+            this.toast(strip(out).trim(), 'gold');
             render();
           });
           btns.appendChild(b);
@@ -693,9 +716,13 @@ export class UI {
   openBank() {
     const render = (msg = '') => {
       const p = this.p;
+      const I = this.w.d.items;
+      const atBank = !!I?.atBank(p);
       const body = this.showModal('恆星錢莊', 'bank');
       body.innerHTML = `<div class="money">身上 <b>${p.gold}</b> 星團幣　　存款 <b>${p.bank}</b> 星團幣</div>
-        <form class="btnrow"><input type="number" min="1" placeholder="數目" style="width:140px"></form><p class="muted">${esc(msg)}</p>`;
+        <form class="btnrow"><input type="number" min="1" placeholder="數目" style="width:140px"></form><p class="muted msg"></p>
+        <h3 class="sec">倉庫 <small class="muted">${(p.storage || []).length}/40 格・存放的物品死了也不會掉</small></h3><div class="list store"></div><div class="btnrow more"></div>`;
+      $('.msg', body).textContent = msg;
       const input = $('input', body);
       const run = async (cmd) => {
         const out = await this.game.capture(cmd);
@@ -706,6 +733,18 @@ export class UI {
         ['提領', () => input.value && run(`withdraw ${Math.floor(input.value)}`)], ['全部提領', () => run('withdraw all')],
       ]).children);
       $('form', body).addEventListener('submit', (e) => e.preventDefault());
+      const list = $('.store', body);
+      const stored = atBank ? this.w.d.ui.inv(p).storage || [] : [];
+      if (!atBank) list.innerHTML = '<p class="muted">得到錢莊才能存取倉庫。</p>';
+      else if (!stored.length) list.innerHTML = '<p class="muted">倉庫是空的。</p>';
+      for (const s of stored) {
+        const row = document.createElement('div');
+        row.className = 'li';
+        row.innerHTML = `<div class="ic">📦</div><div><span class="q-${esc(s.quality)}">${esc(s.name)}</span><small>${esc(s.stats)}</small></div>`;
+        row.appendChild(this.btnRow([['取出', () => run(`retrieve ${s.key}`)]]));
+        list.appendChild(row);
+      }
+      if (atBank) $('.more', body).append(...this.btnRow([['📥 從背包存放物品…', () => this.openInventory({ store: true })]]).children);
     };
     render();
   }
@@ -717,91 +756,124 @@ export class UI {
     const render = (msg = '') => {
       const p = this.p;
       const body = this.showModal(`向${l.name}學藝`, 'learn');
+      const master = w.d.ui.skills(p).masters.find((m) => m.key === `@${l.uid}`);
       body.innerHTML = `<p class="muted">每學一次消耗 1 點潛能與一些精神。目前潛能 <b style="color:var(--gold)">${p.pot}</b>，精神 ${p.jing}/${p.maxJing}，技能上限 ${S.cap(p)} 級。
-        ${l.master.family && p.family !== l.master.family && !l.master.public ? '<br><span class="c-HIY">你還不是這個門派的弟子，要先拜師才能學。</span>' : ''}</p><div class="list"></div><p class="textout">${markup(msg)}</p>`;
+        ${master ? '' : '<br><span class="c-HIY">你還不能向這位師父學習，要先拜師入門。</span>'}</p><div class="list"></div><p class="textout">${markup(msg)}</p>`;
       const list = $('.list', body);
-      for (const [sk, max] of Object.entries(l.master.teaches || {})) {
-        const lv = p.skills[sk] || 0;
+      const teaches = master ? master.teaches : Object.entries(l.master.teaches || {}).map(([id, max]) => ({ id, name: S.name(id), max, level: p.skills[id] || 0, canLearn: false }));
+      for (const t of teaches) {
         const row = document.createElement('div');
         row.className = 'li';
-        row.innerHTML = `<div class="ic">${S.def(sk)?.type === 'special' ? '✴️' : '📘'}</div><div>${esc(S.name(sk))}<small>你 ${lv} 級／師父最多教到 ${Math.min(max, S.cap(p))} 級</small></div>`;
-        row.appendChild(this.btnRow([1, 10, 30].map((n) => [`學 ×${n}`, async () => render(await this.game.capture(`learn ${ref} ${sk} ${n}`))])));
+        const why = t.canLearn ? '' : !master ? '' : t.level >= Math.min(t.max, S.cap(p)) ? '・已到上限' : p.pot <= 0 ? '・潛能不夠' : '・基本功要先比它高';
+        row.innerHTML = `<div class="ic">${S.def(t.id)?.type === 'special' ? '✴️' : '📘'}</div><div>${esc(t.name)}<small>你 ${t.level} 級／師父最多教到 ${Math.min(t.max, S.cap(p))} 級${why}</small></div>`;
+        const btns = this.btnRow([1, 10, 30].map((n) => [`學 ×${n}`, async () => render(await this.game.capture(`learn ${ref} ${t.id} ${n}`))]));
+        btns.querySelectorAll('button').forEach((b) => (b.disabled = !t.canLearn));
+        row.appendChild(btns);
         list.appendChild(row);
       }
-      body.appendChild(this.btnRow([['🙇 拜師', async () => render(await this.game.capture(`bai ${ref}`))]]));
+      if (!master) body.appendChild(this.btnRow([['🙇 拜師', async () => render(await this.game.capture(`bai ${ref}`))]]));
     };
     render();
   }
 
   // ---------- 背包 ----------
   openInventory(opts = {}) {
+    const QN = { common: '普通', fine: '精良', rare: '稀有', legend: '傳說' };
+    const SLOT_LABEL = { weapon: '武器', head: '頭部', body: '身體', hands: '手部', feet: '腳部', accessory: '配飾' };
+    let selected = null;
     const render = () => {
       const p = this.p;
       const w = this.w;
-      const title = opts.give ? `把東西交給${opts.give.name}` : opts.sell ? '典當物品' : '背包與裝備';
+      const data = w.d.ui.inv(p);
+      const byKey = new Map(data.items.map((d) => [d.key, d]));
+      const obj = (d) => p.inv.find((o) => `@${o.uid}` === d.key);
+      const title = opts.give ? `把東西交給${opts.give.name}` : opts.store ? '存放到倉庫' : opts.enhance ? '強化裝備' : '背包與裝備';
       const body = this.showModal(title, 'inventory');
-      const pawn = p.room().livings().find((l) => l instanceof Npc && l.has('pawn'));
-      body.innerHTML = `<div class="inv"><div class="slots"></div><div><div class="bag"></div><div class="detail" hidden></div></div></div>
-        <div class="money">身上 <b>${p.gold}</b> 星團幣　存款 <b>${p.bank}</b>　負重 ${p.inv.reduce((a, o) => a + (o.weight || 0), 0)}</div>`;
+      const wp = data.maxWeight ? data.weight / data.maxWeight : 0;
+      const tip = opts.enhance ? '<p class="muted">選一件裝備請鐵匠強化。+4 以上要用彗星碎晶，失敗不會損壞裝備。</p>'
+        : opts.store ? '<p class="muted">選一件物品存進錢莊倉庫（最多 40 格）。</p>' : '';
+      body.innerHTML = `${tip}<div class="inv"><div class="slots"></div><div><div class="bag"></div><div class="detail" hidden></div></div></div>
+        <div class="money">身上 <b>${data.gold}</b> 星團幣　存款 <b>${data.bank}</b>
+        <span class="wt ${wp > 0.9 ? 'full' : ''}">負重 ${data.weight}/${data.maxWeight}<span class="prog"><i style="width:${pct(data.weight, data.maxWeight)}"></i></span></span></div>`;
       const slots = $('.slots', body);
-      for (const slot of ['weapon', 'head', 'body', 'hands', 'feet', 'accessory']) {
+      for (const slot of Object.keys(SLOT_LABEL)) {
         const it = p.equip[slot];
         const d = document.createElement('div');
-        d.className = `slot ${it ? 'filled' : ''}`;
-        const label = { weapon: '武器', head: '頭部', body: '身體', hands: '手部', feet: '腳部', accessory: '配飾' }[slot];
-        d.innerHTML = `<div class="ic">${it ? itemIcon(it) : '·'}</div><div>${it ? esc(it.name) : '<span class="muted">（空）</span>'}<small>${label}</small></div>`;
-        if (it) d.addEventListener('click', () => select(it));
+        d.className = `slot ${it ? `filled qb-${it.quality || 'common'}` : ''}`;
+        d.innerHTML = `<div class="ic">${it ? itemIcon(it) : '·'}</div><div>${it ? this.qname(it) : '<span class="muted">（空）</span>'}<small>${SLOT_LABEL[slot]}</small></div>`;
+        if (it) d.addEventListener('click', () => select(`@${it.uid}`));
         slots.appendChild(d);
       }
       const bag = $('.bag', body);
-      const groups = new Map();
-      for (const it of p.inv) {
-        if (!(it instanceof Item) || it.equipped) continue;
-        const k = `${it.protoId || it.uid}|${it.uses}`;
-        if (!groups.has(k)) groups.set(k, []);
-        groups.get(k).push(it);
-      }
-      if (!groups.size) bag.innerHTML = '<p class="muted">背包是空的。</p>';
-      for (const g of groups.values()) {
-        const it = g[0];
+      const loose = data.items.filter((d) => !d.equipped);
+      if (!loose.length) bag.innerHTML = '<p class="muted">背包是空的。</p>';
+      for (const d of loose) {
+        const it = obj(d);
+        if (!it) continue;
         const c = document.createElement('div');
-        c.className = 'cell';
-        c.title = it.name;
-        c.innerHTML = `${g.length > 1 ? `<span class="n">×${g.length}</span>` : ''}<div class="ic">${itemIcon(it)}</div><div class="lb">${esc(it.name)}</div>`;
-        c.addEventListener('click', () => {
-          bag.querySelectorAll('.cell').forEach((x) => x.classList.remove('on'));
-          c.classList.add('on');
-          select(it);
-        });
+        c.className = `cell qb-${d.quality}${d.reqOk ? '' : ' locked'}${selected === d.key ? ' on' : ''}`;
+        c.title = `${d.name}${d.stats ? `\n${d.stats}` : ''}${d.req ? `\n需要${d.req}境界` : ''}`;
+        c.innerHTML = `${d.count > 1 ? `<span class="n">×${d.count}</span>` : ''}${d.reqOk ? '' : '<span class="lock">🔒</span>'}${d.quest ? '<span class="lock">★</span>' : ''}
+          <div class="ic">${itemIcon(it)}</div><div class="lb q-${d.quality}">${esc(d.name)}</div>`;
+        c.addEventListener('click', () => select(d.key));
         bag.appendChild(c);
       }
       const detail = $('.detail', body);
-      const select = async (it) => {
-        const ref = this.invRef(it);
+      const select = async (key) => {
+        const d = byKey.get(key);
+        const it = d && obj(d);
+        if (!it) return;
+        selected = key;
+        bag.querySelectorAll('.cell').forEach((x, n) => x.classList.toggle('on', loose[n]?.key === key));
         detail.hidden = false;
+        const ref = d.key;
         const acts = [];
         const run = (cmd) => async () => {
           const out = await this.game.capture(cmd);
+          if (!this.p.inv.some((o) => `@${o.uid}` === key)) selected = null;
           render();
-          this.toast(out.trim());
+          if (selected) select(selected);
+          this.toast(strip(out).trim());
         };
+        const has = (a) => d.actions.includes(a);
         if (opts.give) acts.push([`🎁 交給${opts.give.name}`, async () => {
           const out = await this.game.capture(`give ${ref} to ${this.livingRef(opts.give)}`);
           this.closeModal();
           this.showText(opts.give.name, out);
         }, 'primary']);
-        if (it.equipped) acts.push(['卸下', run(`remove ${ref}`)]);
-        else if (it.weapon) acts.push(['⚔️ 裝備', run(`wield ${ref}`)]);
-        else if (it.armor) acts.push(['🛡 穿戴', run(`wear ${ref}`)]);
-        if (it.food || it.type === 'food' || it.pill) acts.push([it.pill ? '💊 服用' : '🍙 吃', run(`eat ${ref}`)]);
-        if (it.drink) acts.push(['💧 喝', run(`drink ${ref}`)]);
-        if (it.book) acts.push(['📖 研讀', run(`study ${ref}`)]);
-        if ((opts.sell || pawn) && !it.equipped && !it.has('quest')) acts.push([`⚖️ 賣（${Math.floor(it.value * 0.4)}）`, run(`sell ${ref}`)]);
-        if (!it.has('quest') && !it.equipped) acts.push(['丟掉', run(`drop ${ref}`), 'danger']);
+        if (has('enhance')) {
+          const c = w.d.items.enhanceCost(it);
+          const label = `🔨 強化到 +${(it.plus || 0) + 1}（${c.gold} 星團幣${c.crystals ? `＋碎晶 ${c.crystals}` : ''}・成功率 ${Math.round(c.chance * 100)}%）`;
+          acts.push([label, run(`enhance ${ref}`), opts.enhance ? 'primary' : '']);
+        }
+        if (has('store')) acts.push(['📦 存進倉庫', run(`store ${ref}`), opts.store ? 'primary' : '']);
+        if (has('remove')) acts.push(['卸下', run(`remove ${ref}`)]);
+        if (has('wield')) acts.push(['⚔️ 裝備', run(`wield ${ref}`), d.reqOk ? '' : 'locked']);
+        if (has('wear')) acts.push(['🛡 穿戴', run(`wear ${ref}`), d.reqOk ? '' : 'locked']);
+        if (has('eat')) acts.push([it.pill ? '💊 服用' : '🍙 吃', run(`eat ${ref}`)]);
+        if (has('drink')) acts.push(['💧 喝', run(`drink ${ref}`)]);
+        if (has('study')) acts.push(['📖 研讀 ×10', run(`study ${ref} 10`)]);
+        if (has('sell')) acts.push([`⚖️ 賣（${Math.floor(d.value * 0.4)}）`, run(`sell ${ref}`)]);
+        if (has('give') && !opts.give) acts.push(['🎁 交給…', () => {
+          this.closeModal();
+          this.prefill(`give ${ref} to `);
+        }]);
+        if (has('drop')) acts.push(['丟掉', run(`drop ${ref}`), 'danger']);
         const look = await this.game.capture(`look ${ref}`);
-        detail.innerHTML = `<h3>${itemIcon(it)} ${esc(it.name)}</h3><div class="textout">${markup(look.split('\n').slice(1).join('\n').trim())}</div>`;
-        detail.appendChild(this.btnRow(acts));
+        if (selected !== key) return;
+        const meta = [`<span class="q-${d.quality}">${QN[d.quality] || ''}</span>`, d.weight ? `重量 ${d.weight}` : '', d.quest ? '<span class="c-HIY">劇情物品</span>' : ''];
+        if (d.req) meta.push(`<span class="${d.reqOk ? 'muted' : 'c-HIR'}">需要「${esc(d.req)}」境界${d.reqOk ? '' : '（你還不夠）'}</span>`);
+        detail.innerHTML = `<h3>${itemIcon(it)} ${this.qname(it)}</h3><div class="meta">${meta.filter(Boolean).join('・')}</div>
+          ${d.stats ? `<div class="stats">${esc(d.stats)}</div>` : ''}<div class="textout">${markup(look.split('\n').slice(1).join('\n').trim())}</div>`;
+        const row = this.btnRow(acts.map(([l, f, k]) => [l, f, k === 'locked' ? '' : k]));
+        acts.forEach(([, , k], n) => k === 'locked' && (row.children[n].disabled = true));
+        detail.appendChild(row);
       };
+      if (selected && byKey.has(selected)) select(selected);
+      else if (opts.enhance || opts.store) {
+        const first = data.items.find((d) => d.actions.includes(opts.enhance ? 'enhance' : 'store'));
+        if (first) select(first.key);
+      }
     };
     this.modalRefresh = null;
     render();
@@ -901,19 +973,48 @@ export class UI {
 
   // ---------- 任務 ----------
   async openQuest() {
-    const q = await this.game.capture('quest');
-    const body = this.showText('任務', q);
+    const w = this.w;
+    const p = this.p;
+    const q = w.d.ui.quest(p);
+    const body = this.showModal('任務', 'quest');
+    const KIND = { main: ['⭐', '主線'], sect: ['🏯', '師門'], bounty: ['📜', '懸賞'], story: ['🌀', '劇情'] };
+    const list = document.createElement('div');
+    list.className = 'quests';
+    if (!q.entries.length) list.innerHTML = '<p class="muted">目前沒有進行中的任務。</p>';
+    for (const e of q.entries) {
+      const [ic, kind] = KIND[e.kind] || ['📌', ''];
+      const card = document.createElement('div');
+      card.className = `qcard q-${e.kind}`;
+      const steps = e.total ? `<span class="muted">第 ${e.step}/${e.total} 步</span>` : '';
+      card.innerHTML = `<div class="qh"><span class="ic">${ic}</span><span class="kind">${kind}</span><b></b>${steps}</div><p></p>
+        ${e.total ? `<div class="prog"><i style="width:${pct(e.step - 1, e.total)}"></i></div>` : ''}${e.progress ? `<div class="qp">進度 ${esc(e.progress)}</div>` : ''}`;
+      $('b', card).textContent = e.title;
+      $('p', card).innerHTML = markup(e.desc, false);
+      list.appendChild(card);
+    }
+    body.appendChild(list);
+    // 任務本身已經列在上面，建議只留別的（學武功、突破、去哪裡練功……）
+    const tips = (w.d.guide ? w.d.guide.next(p) : []).filter((t) => !/^(主線|劇情)「/.test(t));
+    if (tips.length) {
+      body.insertAdjacentHTML('beforeend', '<h3 class="sec">💡 下一步建議</h3><ul class="tips"></ul>');
+      const ul = $('.tips', body);
+      for (const t of tips) {
+        const li = document.createElement('li');
+        li.innerHTML = markup(t, false);
+        ul.appendChild(li);
+      }
+    }
     const more = document.createElement('div');
     more.className = 'textout';
     more.style.marginTop = '10px';
-    body.appendChild(this.btnRow([
-      ['📍 前往任務地點', () => {
-        this.closeModal();
-        this.send('travel quest');
-      }, 'primary'],
-      ['🌀 異界劇情線', async () => (more.innerHTML = markup(await this.game.capture('stories')))],
-      ['放棄師門任務', async () => (more.innerHTML = markup(await this.game.capture('quest cancel'))), 'danger'],
-    ]));
+    const btns = [['📍 前往任務地點', () => {
+      this.closeModal();
+      this.send('travel quest');
+    }, 'primary'], ['🌀 異界劇情線', async () => (more.innerHTML = markup(await this.game.capture('stories')))]];
+    if (p.quests.sect) btns.push(['放棄師門任務', async () => (more.innerHTML = markup(await this.game.capture('quest cancel'))), 'danger']);
+    const row = this.btnRow(btns);
+    row.children[0].disabled = !q.canTravel;
+    body.appendChild(row);
     body.appendChild(more);
   }
 
@@ -998,6 +1099,7 @@ export class UI {
       ['numbers', '傷害數字', '戰鬥訊息後面附上傷害數字', S.numbers !== false],
       ['combat', '精簡戰鬥訊息', '看不到別人沒打中的招式', S.combat === 'brief'],
       ['brief', '移動時不顯示長描述', '訊息區本來就只顯示一行；這個選項影響「看」的輸出', !!S.brief],
+      ['hints', '新手提示', '重要時機第一次發生時跳出一句說明（每種只出現一次）', S.hints !== false],
     ];
     for (const [k, label, help, on] of rows) {
       const d = document.createElement('div');
@@ -1102,7 +1204,9 @@ export class UI {
       <li>點地圖上的格子：走過去（遠的地方會自動尋路）</li><li>點人物棋子或右側人物列：查看、對話、交易、拜師、戰鬥</li>
       <li>拖曳地圖可以平移，滾輪或兩指縮放，◎ 回到自己身上</li><li>伸出格子的藍色箭頭通往其他區域；📍 是任務目標</li>
       <li>鍵盤：方向鍵／WASD／數字鍵移動，PageUp／PageDown 上下樓，Enter 輸入指令</li>
-      <li>I 背包、K 武功、C 角色、J 任務、M 世界、L 看、Esc 關閉視窗</li></ul></div>
+      <li>I 背包、K 武功、C 角色、J 任務、M 世界、L 看、Esc 關閉視窗</li>
+      <li>裝備名字的顏色是品質：<span class="q-fine">綠＝精良</span>、<span class="q-rare">藍＝稀有</span>、<span class="q-legend">金＝傳說</span>；🔒 表示修真境界還不夠，穿不上</li>
+      <li>到鐵匠鋪可以強化裝備，到錢莊可以把物品存進倉庫</li></ul></div>
       <div><h3 class="sec" style="margin-top:0">棋子顏色（難度）</h3><ul style="line-height:1.9;padding-left:18px;margin:0">
       <li><span style="color:#6dff7a">亮綠</span> 輕而易舉　<span style="color:#3fbf4f">綠</span> 游刃有餘</li><li><span style="color:#ffe45c">亮黃</span> 旗鼓相當　<span style="color:#e0a030">黃</span> 略佔下風</li>
       <li><span style="color:#ff5a5a">紅</span> 凶險萬分　<span style="color:#d070ff">紫</span> 以卵擊石</li><li>👑 首領　⭐ 菁英　金框是商人、紫框是師父</li></ul></div></div>

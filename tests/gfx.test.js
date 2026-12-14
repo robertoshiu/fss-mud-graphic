@@ -80,6 +80,43 @@ test('棋子：玩家、法蒂瑪、商人、師父分類正確', async () => {
   for (const role of ['merchant', 'master', 'npc']) assert.ok(seen.has(role), `世界裡找不到 ${role} 類的人物`);
   assert.equal(sealChar('星團'), '星');
   for (const it of p.inv) assert.ok(itemIcon(it), `${it.name} 沒有圖示`);
+  const icon = (id) => itemIcon(g.world.protos.get(id));
+  assert.equal(icon('common/iron-sword'), '🗡️');
+  for (const [id, proto] of g.world.protos) {
+    if (proto.type !== 'weapon') continue;
+    const sk = proto.weapon?.skill;
+    if (sk === 'blade') assert.equal(icon(id), '🔪', `${proto.name} 應該是刀`);
+    if (sk === 'whip') assert.equal(icon(id), '🪢', `${proto.name} 應該是鞭`);
+  }
+});
+
+test('面板資料：背包品質、強化與倉庫指令用 @uid 指向', async () => {
+  const g = new Game({ seed: 9, stepMs: 0, logger() {} });
+  await g.boot();
+  await g.create({ id: 'gear', name: '裝備俠', gender: 'male', gift: [20, 20, 20, 20], origin: 'commoner' });
+  const w = g.world;
+  const p = g.player;
+  const I = w.d.items;
+  const sword = w.clone('common/iron-sword');
+  I.applyQuality(sword, 'rare');
+  I.rename(sword);
+  sword.moveTo(p);
+  p.gold = 10000;
+  await g.walkTo('capital/smithy');
+  let d = w.d.ui.inv(p).items.find((x) => x.key === `@${sword.uid}`);
+  assert.equal(d.quality, 'rare');
+  assert.ok(d.actions.includes('enhance'), '鐵匠鋪裡應該能強化');
+  await g.capture(`enhance @${sword.uid}`);
+  assert.equal(sword.plus, 1, '+1 強化必定成功');
+  await g.walkTo('capital/bank');
+  d = w.d.ui.inv(p).items.find((x) => x.key === `@${sword.uid}`);
+  assert.ok(d.actions.includes('store'));
+  await g.capture(`store @${sword.uid}`);
+  assert.equal(p.storage.length, 1);
+  const st = w.d.ui.inv(p).storage;
+  await g.capture(`retrieve ${st[0].key}`);
+  assert.equal(p.storage.length, 0);
+  assert.ok(p.inv.some((o) => o.plus === 1 && o.quality === 'rare'), '取回的劍要保留品質與強化');
 });
 
 test('遊戲外殼：建角、自動走路、擷取指令輸出、存檔前綴', async () => {

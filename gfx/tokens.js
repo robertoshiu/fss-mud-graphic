@@ -162,12 +162,14 @@ export function itemIcon(it) {
   if (it.type === 'corpse') return '⚰️';
   if (it.type === 'weapon' || it.weapon) {
     const sk = it.weapon?.skill;
-    if (sk === 'spells' || /杖|魔導/.test(name)) return '🪄';
+    if (sk === 'spells' || /魔導|法杖/.test(name)) return '🪄';
     if (sk === 'unarmed' || /指虎|拳套|爪/.test(name)) return '🥊';
+    if (sk === 'whip' || /鞭|索/.test(name)) return '🪢';
     if (/光劍/.test(name)) return '⚔️';
-    if (/刀/.test(name)) return '🔪';
+    if (sk === 'blade' || /刀/.test(name)) return '🔪';
     if (/弓/.test(name)) return '🏹';
     if (/槍|矛|戟/.test(name)) return '🔱';
+    if (sk === 'staff' || /杖|棍|棒/.test(name)) return '🦯';
     return '🗡️';
   }
   if (it.type === 'armor' || it.armor) {
