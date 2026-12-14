@@ -214,6 +214,76 @@ test('萬王之王：玩家建國占地、保護期、親自守城與失守', as
   assert.equal(w.d.nation.guardIn(room).claimGuard, attacker.id);
 });
 
+test('危險區域：自動走路繞開、繞不開先問、確認後才走進去', async () => {
+  const g = new Game({ seed: 13, stepMs: 0, logger() {} });
+  await g.boot();
+  await g.create({ id: 'scout', name: '探路客', gender: 'male', gift: [20, 20, 20, 20], origin: 'commoner' });
+  const w = g.world;
+  const p = g.player;
+  const S = w.d.service;
+  const deadly = (id) => S.dangerFor(p, id) === 'deadly';
+  // 繞得開：路上不會有致命的房間
+  const safe = g.planWalk('capital/plaza');
+  assert.ok(safe.path?.length > 3);
+  assert.deepEqual(safe.danger, []);
+  let cur = p.room().id;
+  for (const d of safe.path) {
+    cur = w.room(cur).exits[d];
+    assert.ok(!deadly(cur), `${cur} 是危險區域，應該繞開`);
+  }
+  // 繞不開：先發出 danger 事件，不動
+  const asked = [];
+  g.on('danger', (d) => asked.push(d));
+  const far = g.planWalk('wilds/watchtower');
+  assert.ok(far.danger.length > 0, '哨塔的路上應該有危險區域');
+  assert.equal(await g.walkTo('wilds/watchtower'), false);
+  assert.equal(asked.length, 1);
+  assert.ok(asked[0].worst >= asked[0].power + 15);
+  assert.equal(p.room().id, 'village/clinic', '沒確認之前不該出發');
+  // 站在危險區域門口：沒確認不進去；確認後走得進去
+  const door = [...w.rooms.values()].find((r) => !deadly(r.id) && Object.values(r.exits).includes('wilds/battlefield'));
+  w.d.move.teleport(p, door);
+  assert.equal(await g.walkTo('wilds/battlefield'), false);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(asked[1].rooms, ['wilds/battlefield']);
+  assert.equal(p.room(), door);
+  assert.equal(await g.walkTo('wilds/battlefield', { confirmed: true }), true);
+  assert.equal(p.room().id, 'wilds/battlefield');
+});
+
+test('休息、打工與賣給商店：用圖形版送出的指令都能完成', async () => {
+  const g = new Game({ seed: 14, stepMs: 0, logger() {} });
+  await g.boot();
+  await g.create({ id: 'worker', name: '打工仔', gender: 'female', gift: [20, 20, 20, 20], origin: 'commoner' });
+  const w = g.world;
+  const p = g.player;
+  const S = w.d.service;
+  assert.ok(S.canRestHere(p.room()), '診所應該能休息');
+  assert.equal(S.restCost(p), 0, '新手休息免費');
+  p.hp = 1;
+  await g.capture('rest');
+  assert.equal(p.hp, p.maxHp);
+  const job = S.nearest(p, 'work');
+  assert.ok(job, '附近要有打工的地方');
+  assert.ok(await g.walkTo(job.room.id));
+  const gold = p.gold;
+  await g.capture('work');
+  assert.ok(p.gold > gold, '打工沒有賺到錢');
+  p.busy = 0; // 打工後會忙一下（遊戲裡隔一個心跳就好）
+  // 武器鋪收武器、不收食物
+  const sword = w.clone('common/iron-sword');
+  sword.moveTo(p);
+  const bread = w.clone('common/bread');
+  bread.moveTo(p);
+  assert.ok(await g.walkTo('capital/smithy'));
+  const before = p.gold;
+  await g.capture(`sell @${sword.uid}`);
+  assert.ok(!p.inv.includes(sword), '武器鋪應該收下鐵劍');
+  assert.equal(p.gold, before + Math.floor(sword.value * 0.4));
+  await g.capture(`sell @${bread.uid}`);
+  assert.ok(p.inv.includes(bread), '武器鋪不該收麵包');
+});
+
 test('遊戲外殼：建角、自動走路、擷取指令輸出、存檔前綴', async () => {
   const storage = new BrowserStorage();
   const g = new Game({ seed: 5, stepMs: 0, storage, logger() {} });

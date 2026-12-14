@@ -117,7 +117,7 @@ export class Battle {
     if (f.dying) return;
     const info = classifyLiving(l, viewer, this.game.world);
     const charging = l.charging?.name || null;
-    const key = `${info.ring}|${info.boss}|${charging}|${l.unconscious > 0}`;
+    const key = `${info.ring}|${info.boss}|${charging}|${l.unconscious > 0}|${l.level}|${!!l.spar}`;
     if (key !== f.key) {
       f.key = key;
       f.ctx.clearRect(0, 0, 84, 84);
@@ -128,7 +128,10 @@ export class Battle {
         f.ctx.fillText('💫', 42, 12);
       }
       const tag = l.rank === 'boss' ? '《首領》' : l.rank === 'elite' ? '《菁英》' : '';
-      f.el.querySelector('.fnm').innerHTML = `${esc(tag)}${esc(l.name)}`;
+      // NPC 標出等級；切磋中的高人會收斂到和你相當的等級
+      const lv = !l.isPlayer && !l.isFatima && l.level ? ` <small class="lv">Lv${l.level}</small>` : '';
+      const spar = l.spar ? ' <small class="c-HIG">切磋</small>' : '';
+      f.el.querySelector('.fnm').innerHTML = `${esc(tag)}${esc(l.name)}${lv}${spar}`;
       f.el.querySelector('.fnm').style.color = l === viewer ? '#ffd36a' : info.diff ? info.ring : '';
       f.el.classList.toggle('charging', !!charging);
       f.el.querySelector('.charge')?.remove();

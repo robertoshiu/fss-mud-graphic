@@ -213,16 +213,44 @@ export class Game {
     this.walking = null;
   }
 
-  async walkTo(roomId) {
+  // 找路：先找不經過致命危險區域的路；繞不開才走原路，並回報路上的危險房間
+  planWalk(roomId) {
+    const p = this.player;
+    const w = this.world;
+    const here = p.room();
+    const S = w.d.service;
+    const deadly = S ? (id) => S.dangerFor(p, id) === 'deadly' : null;
+    let path = deadly ? w.d.nav.findPath(p, here.id, roomId, deadly) : null;
+    let danger = [];
+    if (!path) {
+      path = w.d.nav.findPath(p, here.id, roomId);
+      if (path && S) danger = S.deadlyOnPath(p, here.id, path);
+    } else if (deadly(roomId)) danger = [roomId];
+    return { path, danger };
+  }
+
+  async walkTo(roomId, opts = {}) {
     const p = this.player;
     if (!p) return false;
     const w = this.world;
     const here = p.room();
     if (!here || here.id === roomId) return false;
     if (p.travelling) await this.send('stop', { echo: false });
-    const path = w.d.nav.findPath(p, here.id, roomId);
+    const { path, danger } = this.planWalk(roomId);
     if (!path) {
       this.emit('toast', { text: '找不到路可以走過去。', kind: 'warn' });
+      return false;
+    }
+    // 非經過危險區域不可：先問玩家（和文字版 travel 要再輸入一次一樣）
+    if (danger.length && !opts.confirmed) {
+      const S = w.d.service;
+      this.emit('danger', {
+        target: roomId, rooms: [...new Set(danger)], worst: Math.max(...danger.map((id) => S.dangerOf(id))), power: w.d.skills.power(p),
+      });
+      return false;
+    }
+    if (p.busy > 0 && !p.isFighting()) {
+      this.emit('toast', { text: '你正忙著，等一下再走。' });
       return false;
     }
     const token = ++this.walkToken;
@@ -233,6 +261,9 @@ export class Game {
         if (token !== this.walkToken || !this.playing) return false;
         if (p.isFighting() || p.busy > 0 || p.unconscious > 0) return false;
         const before = p.room();
+        // 已經確認過要冒險：替玩家「再走一次」，核心就不會擋在危險區域門口
+        const next = before.exits[dir];
+        if (opts.confirmed && next && w.d.service?.dangerFor(p, next) === 'deadly') p.dangerAck = { room: next, until: w.pulses + 120 };
         await this.send(dir, { echo: false });
         if (p.room() === before) return false;
         if (p.room().id === roomId) return true;

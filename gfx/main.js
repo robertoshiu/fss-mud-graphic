@@ -53,6 +53,28 @@ game.on('text', (t) => {
   battle.pushText(t);
   for (const line of strip(t).split('\n')) {
     const s = line.trim();
+    // 新系統的訊息：危險警告、打工、休息、切磋指點、死亡補償
+    if (/^⚠ (前方|這條路)/.test(s)) {
+      ui.toast(s.replace(/真的要.*$/, '').trim(), 'warn', 7000);
+      continue;
+    }
+    const pay = s.match(/賺到 (\d+) 星團幣/);
+    if (pay) {
+      ui.toast(`💼 打工賺到 ${pay[1]} 星團幣`, 'gold');
+      continue;
+    }
+    if (/氣血、精神、內力全滿，肚子也飽了/.test(s)) {
+      ui.toast('🛏 休息好了：氣血、精神、內力全滿，也吃飽喝足了', 'gold');
+      continue;
+    }
+    if (/^(你在切磋中勝了一場|這一場你輸了，但收穫不小)/.test(s)) {
+      ui.toast(`🤺 ${s.length > 90 ? `${s.slice(0, 88)}…` : s}`, 'gold', 8000);
+      continue;
+    }
+    if (/^星團的守護化解了這次死劫/.test(s)) {
+      ui.toast(`✨ ${s}`, 'gold', 9000);
+      continue;
+    }
     if (!TOAST_RE.test(s)) continue;
     if (s.startsWith('【提示】')) {
       ui.toast(`💡 ${s.slice(4)}`, 'hint', 9000);
@@ -72,6 +94,7 @@ game.on('echo', (line) => {
   if (!DIR_ALIASES[line]) ui.log(`› ${line}\n`, 'echo');
 });
 game.on('toast', ({ text, kind }) => ui.toast(text, kind));
+game.on('danger', (d) => ui.confirmDanger(d));
 game.on('closed', () => {
   if (!playing) return;
   playing = false;
@@ -123,7 +146,7 @@ const KEYS = {
   Numpad8: 'north', Numpad2: 'south', Numpad4: 'west', Numpad6: 'east', Numpad7: 'northwest', Numpad9: 'northeast', Numpad1: 'southwest', Numpad3: 'southeast',
   PageUp: 'up', PageDown: 'down',
 };
-const OPEN = { i: 'inventory', k: 'skills', j: 'quest', m: 'atlas', n: 'nation', c: 'character', h: 'help' };
+const OPEN = { i: 'inventory', k: 'skills', j: 'quest', g: 'guide', m: 'atlas', n: 'nation', c: 'character', h: 'help' };
 document.addEventListener('keydown', (e) => {
   if (!playing) return;
   if (e.key === 'Escape') {

@@ -454,8 +454,33 @@ export class MapView {
       roundRect(ctx, x - 3, y - 3, TILE + 6, TILE + 6, TILE * 0.15);
       ctx.stroke();
     }
+    // 危險區域：會主動攻擊的敵人比你強 15 級以上紅框、5 級以上橘色虛線框
+    const S = this.world.d.service;
+    const danger = S ? S.dangerFor(this.game.player, room.id) : null;
+    if (danger) {
+      ctx.save();
+      ctx.strokeStyle = danger === 'deadly' ? '#ff3b30' : '#ff9f1a';
+      ctx.lineWidth = danger === 'deadly' ? 3.5 : 2.5;
+      if (danger === 'risky') ctx.setLineDash([7, 5]);
+      roundRect(ctx, x + 2.5, y + 2.5, TILE - 5, TILE - 5, TILE * 0.12);
+      ctx.stroke();
+      ctx.restore();
+    }
     if (this.hover?.kind === 'room' && this.hover.data === room.id && !here) this.drawHoverRing(ctx, c);
     if (room.has('claimable')) this.drawTerritory(ctx, room, x, y);
+    // 左上角：危險警示，或可以休息、打工的地方
+    const corner = danger ? '⚠️' : S?.canRestHere(room) ? '🛏️' : S?.jobAt(room) ? '💼' : '';
+    if (corner) {
+      ctx.font = `14px ${EMOJI}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = danger === 'deadly' ? 'rgba(120,16,12,0.9)' : danger ? 'rgba(110,60,0,0.9)' : 'rgba(10,40,22,0.85)';
+      ctx.beginPath();
+      ctx.arc(x + 13, y + 13, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(corner, x + 13, y + 14);
+    }
     const icon = room.has('claimable') ? null : roomIcon(room, this.world);
     if (icon) {
       ctx.font = `16px ${EMOJI}`;
