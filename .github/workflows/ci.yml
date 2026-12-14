@@ -1,9 +1,7 @@
-# 推到 main 或開 PR 時：跑測試、打包單一 HTML，並把打包結果留作可下載的 artifact。
+# 開 PR 時：跑測試、打包單一 HTML，並把打包結果留作可下載的 artifact（推到 main 的部署見 pages.yml）。
 name: 測試與打包
 
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 

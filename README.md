@@ -7,10 +7,12 @@
 
 ## 怎麼玩
 
-直接用瀏覽器開啟 **`dist/fss-mud-graphic.html`**（約 1.1 MB，樣式、圖示、程式全部內嵌在同一個檔案裡）。
+**線上版（GitHub Pages）**：https://robertoshiu.github.io/fss-mud-graphic/
+
+或下載後直接用瀏覽器開啟 **`dist/fss-mud-graphic.html`**（約 1.1 MB，樣式、圖示、程式全部內嵌在同一個檔案裡）。
 
 - 進度存在瀏覽器的 localStorage（前綴 `fss-gfx:`），每台裝置、每個瀏覽器各自一份。
-- 標題畫面可以「匯入文字版角色」：同一個網域下玩過文字版單機版（前綴 `fss-mud:`）的角色會被複製過來。
+- 標題畫面可以「匯入文字版角色」：同一個網域下玩過文字版單機版（前綴 `fss-mud:`）的角色會被複製過來。線上版和[文字版線上版](https://robertoshiu.github.io/fss-mud/)同在 `robertoshiu.github.io`，在同一個瀏覽器玩過文字版就能直接匯入。
 - 「設定」可以把角色匯出成 JSON 檔或「複製存檔」成文字，到別的裝置在標題畫面用「匯入存檔檔案」或「貼上存檔」帶回來（不能下載檔案的嵌入式頁面或 App 內瀏覽器就用複製貼上）。
 
 ## 畫面與操作
@@ -54,8 +56,7 @@ python3 -m http.server 8000
 node --test tests/*.test.js
 ```
 
-推到 `main` 或開 PR 時，GitHub Actions 會跑測試、重新打包，並檢查提交的 `dist/fss-mud-graphic.html` 是不是最新的（`.github/workflows/ci.yml`），打包好的 HTML 也會留作可下載的 artifact。
-這個 repo 是私人的；若要像文字版一樣部署到 GitHub Pages，私人 repo 需要付費方案，或把 repo 改成公開後加上 Pages 工作流程（部署 `dist/site/`）。
+推到 `main` 時，GitHub Actions 會跑測試、重新打包、檢查提交的 `dist/fss-mud-graphic.html` 是不是最新的，然後部署到 GitHub Pages（`.github/workflows/pages.yml`）；開 PR 時只跑測試與打包（`ci.yml`）。
 
 ## 架構
 
