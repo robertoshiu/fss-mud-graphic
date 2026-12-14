@@ -89,15 +89,31 @@ export class Title {
       const got = this.game.storage.importTextSaves();
       this.show(got.length ? `已匯入：${got.join('、')}` : '沒有可以匯入的角色。');
     });
+    const importSave = (text) => {
+      try {
+        const id = this.game.storage.importPlayer(text.trim());
+        this.show(`已匯入角色 ${id}。`);
+        return true;
+      } catch (err) {
+        this.show(err instanceof SyntaxError ? '存檔文字不完整，請整段複製再貼上。' : err.message || '匯入失敗。');
+        return false;
+      }
+    };
     $('#file-import').addEventListener('change', async (e) => {
       const f = e.target.files[0];
       e.target.value = '';
-      if (!f) return;
-      try {
-        const id = this.game.storage.importPlayer(await f.text());
-        this.show(`已匯入角色 ${id}。`);
-      } catch (err) {
-        this.show(err.message || '匯入失敗。');
+      if (f) importSave(await f.text());
+    });
+    // 沒辦法下載檔案的環境（嵌入式頁面、部分 App 內瀏覽器）用複製貼上搬存檔
+    $('#btn-paste').addEventListener('click', () => {
+      $('#paste-box').hidden = false;
+      $('#paste-text').focus();
+    });
+    $('#paste-cancel').addEventListener('click', () => ($('#paste-box').hidden = true));
+    $('#paste-ok').addEventListener('click', () => {
+      if (importSave($('#paste-text').value)) {
+        $('#paste-text').value = '';
+        $('#paste-box').hidden = true;
       }
     });
     document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => {

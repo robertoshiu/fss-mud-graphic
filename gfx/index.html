@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>星團群俠錄・圖形版</title>
+<meta name="claude:search" content="星團群俠錄圖形版：結合機甲科幻、武俠門派與修真境界的單機角色扮演遊戲，由中文文字 MUD 改寫而成。玩家建立角色後在棋盤式的星空地圖上探索村莊、城市與異界，點人物對話、交易、拜師、戰鬥，修煉武功與內力、推進主線任務。深色星空與金色的介面，人物是象棋印章般的棋子，有戰爭迷霧、天氣與晝夜。類似武俠 RPG、MUD、roguelike 地圖探索遊戲。">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0f1a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -28,6 +29,14 @@
         <button type="button" class="primary" id="btn-new">✦ 建立新角色</button>
         <button type="button" id="btn-import-text" hidden>匯入文字版角色</button>
         <label class="file-btn">匯入存檔檔案<input type="file" id="file-import" accept=".json,application/json" hidden></label>
+        <button type="button" id="btn-paste">貼上存檔</button>
+      </div>
+      <div id="paste-box" class="paste-box" hidden>
+        <textarea id="paste-text" rows="4" placeholder="把「設定 → 複製存檔」得到的文字貼在這裡" spellcheck="false"></textarea>
+        <div class="title-actions">
+          <button type="button" class="primary" id="paste-ok">匯入</button>
+          <button type="button" id="paste-cancel">取消</button>
+        </div>
       </div>
       <p id="title-note" class="title-note"></p>
     </div>

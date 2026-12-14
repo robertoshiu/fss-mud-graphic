@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>星團群俠錄・圖形版</title>
+<meta name="claude:search" content="星團群俠錄圖形版：結合機甲科幻、武俠門派與修真境界的單機角色扮演遊戲，由中文文字 MUD 改寫而成。玩家建立角色後在棋盤式的星空地圖上探索村莊、城市與異界，點人物對話、交易、拜師、戰鬥，修煉武功與內力、推進主線任務。深色星空與金色的介面，人物是象棋印章般的棋子，有戰爭迷霧、天氣與晝夜。類似武俠 RPG、MUD、roguelike 地圖探索遊戲。">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0f1a">
 <meta name="mobile-web-app-capable" content="yes">
@@ -65,6 +66,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .title-actions button, .file-btn { padding: 10px 16px; }
 .file-btn { font: inherit; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
 .file-btn:hover { border-color: var(--gold2); color: var(--gold); }
+.paste-box { margin-top: 12px; }
+.paste-box textarea, .save-text { width: 100%; font: 12px/1.4 ui-monospace, monospace; background: var(--panel2); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; }
 .title-note { color: var(--dim); font-size: 12px; text-align: center; margin: 10px 0 0; }
 .char-list { display: grid; gap: 8px; }
 .char { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; text-align: left; padding: 10px 12px; }
@@ -418,6 +421,14 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
         <button type="button" class="primary" id="btn-new">✦ 建立新角色</button>
         <button type="button" id="btn-import-text" hidden>匯入文字版角色</button>
         <label class="file-btn">匯入存檔檔案<input type="file" id="file-import" accept=".json,application/json" hidden></label>
+        <button type="button" id="btn-paste">貼上存檔</button>
+      </div>
+      <div id="paste-box" class="paste-box" hidden>
+        <textarea id="paste-text" rows="4" placeholder="把「設定 → 複製存檔」得到的文字貼在這裡" spellcheck="false"></textarea>
+        <div class="title-actions">
+          <button type="button" class="primary" id="paste-ok">匯入</button>
+          <button type="button" id="paste-cancel">取消</button>
+        </div>
       </div>
       <p id="title-note" class="title-note"></p>
     </div>
@@ -20626,7 +20637,7 @@ class UI {
     fs.innerHTML = '<div>字體大小</div>';
     fs.appendChild(this.btnRow([['A−', () => this.bumpFont(-1)], ['A＋', () => this.bumpFont(1)]]));
     body.appendChild(fs);
-    body.insertAdjacentHTML('beforeend', '<h3 class="sec">存檔</h3><p class="muted">進度存在這個瀏覽器裡（每 5 分鐘、離開頁面時自動存檔）。可以匯出成檔案備份，或帶到別的裝置匯入。</p>');
+    body.insertAdjacentHTML('beforeend', '<h3 class="sec">存檔</h3><p class="muted">進度存在這個瀏覽器裡（每 5 分鐘、離開頁面時自動存檔）。可以匯出成檔案或複製成文字備份，帶到別的裝置在標題畫面匯入。</p>');
     body.appendChild(this.btnRow([
       ['💾 立刻存檔', async () => this.toast(await this.game.capture('save'), 'gold')],
       ['⬇ 匯出存檔', async () => {
@@ -20637,6 +20648,21 @@ class UI {
         a.download = `fss-mud-${p.id}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }],
+      ['📋 複製存檔', async () => {
+        await this.game.capture('save');
+        const data = this.game.storage.exportPlayer(p.id);
+        try {
+          await navigator.clipboard.writeText(data);
+          this.toast('存檔已複製。到別的裝置在標題畫面按「貼上存檔」即可匯入。', 'gold');
+        } catch {
+          const body = this.showModal('複製存檔', 'text');
+          body.innerHTML = '<p class="muted">瀏覽器不允許自動複製，請全選下面的文字手動複製。</p><textarea class="save-text" readonly rows="8" spellcheck="false"></textarea>';
+          const ta = body.querySelector('textarea');
+          ta.value = data;
+          ta.focus();
+          ta.select();
+        }
       }],
       ['🚪 登出回標題', () => {
         this.closeModal();
@@ -20779,15 +20805,31 @@ class Title {
       const got = this.game.storage.importTextSaves();
       this.show(got.length ? `已匯入：${got.join('、')}` : '沒有可以匯入的角色。');
     });
+    const importSave = (text) => {
+      try {
+        const id = this.game.storage.importPlayer(text.trim());
+        this.show(`已匯入角色 ${id}。`);
+        return true;
+      } catch (err) {
+        this.show(err instanceof SyntaxError ? '存檔文字不完整，請整段複製再貼上。' : err.message || '匯入失敗。');
+        return false;
+      }
+    };
     $('#file-import').addEventListener('change', async (e) => {
       const f = e.target.files[0];
       e.target.value = '';
-      if (!f) return;
-      try {
-        const id = this.game.storage.importPlayer(await f.text());
-        this.show(`已匯入角色 ${id}。`);
-      } catch (err) {
-        this.show(err.message || '匯入失敗。');
+      if (f) importSave(await f.text());
+    });
+    // 沒辦法下載檔案的環境（嵌入式頁面、部分 App 內瀏覽器）用複製貼上搬存檔
+    $('#btn-paste').addEventListener('click', () => {
+      $('#paste-box').hidden = false;
+      $('#paste-text').focus();
+    });
+    $('#paste-cancel').addEventListener('click', () => ($('#paste-box').hidden = true));
+    $('#paste-ok').addEventListener('click', () => {
+      if (importSave($('#paste-text').value)) {
+        $('#paste-text').value = '';
+        $('#paste-box').hidden = true;
       }
     });
     document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => {

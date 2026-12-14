@@ -1030,7 +1030,7 @@ export class UI {
     fs.innerHTML = '<div>字體大小</div>';
     fs.appendChild(this.btnRow([['A−', () => this.bumpFont(-1)], ['A＋', () => this.bumpFont(1)]]));
     body.appendChild(fs);
-    body.insertAdjacentHTML('beforeend', '<h3 class="sec">存檔</h3><p class="muted">進度存在這個瀏覽器裡（每 5 分鐘、離開頁面時自動存檔）。可以匯出成檔案備份，或帶到別的裝置匯入。</p>');
+    body.insertAdjacentHTML('beforeend', '<h3 class="sec">存檔</h3><p class="muted">進度存在這個瀏覽器裡（每 5 分鐘、離開頁面時自動存檔）。可以匯出成檔案或複製成文字備份，帶到別的裝置在標題畫面匯入。</p>');
     body.appendChild(this.btnRow([
       ['💾 立刻存檔', async () => this.toast(await this.game.capture('save'), 'gold')],
       ['⬇ 匯出存檔', async () => {
@@ -1041,6 +1041,21 @@ export class UI {
         a.download = `fss-mud-${p.id}.json`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }],
+      ['📋 複製存檔', async () => {
+        await this.game.capture('save');
+        const data = this.game.storage.exportPlayer(p.id);
+        try {
+          await navigator.clipboard.writeText(data);
+          this.toast('存檔已複製。到別的裝置在標題畫面按「貼上存檔」即可匯入。', 'gold');
+        } catch {
+          const body = this.showModal('複製存檔', 'text');
+          body.innerHTML = '<p class="muted">瀏覽器不允許自動複製，請全選下面的文字手動複製。</p><textarea class="save-text" readonly rows="8" spellcheck="false"></textarea>';
+          const ta = body.querySelector('textarea');
+          ta.value = data;
+          ta.focus();
+          ta.select();
+        }
       }],
       ['🚪 登出回標題', () => {
         this.closeModal();
