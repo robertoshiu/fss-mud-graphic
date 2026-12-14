@@ -19693,6 +19693,13 @@ class UI {
     this.lastRoomCheck = 0;
     this.history = [];
     this.hIndex = 0;
+    // 在 Claude 的 artifact 檢視器裡，下載檔案要透過平台的 downloads 能力；其他環境維持一般的下載連結。
+    // undefined＝不在檢視器裡；null＝在檢視器裡但不能下載
+    this.downloads = undefined;
+    if (typeof window !== 'undefined' && typeof window.claude?.use === 'function') {
+      this.downloads = null;
+      window.claude.use('downloads').then((d) => (this.downloads = d), () => {});
+    }
     this.bindStatic();
   }
 
@@ -20643,32 +20650,49 @@ class UI {
       ['⬇ 匯出存檔', async () => {
         await this.game.capture('save');
         const data = this.game.storage.exportPlayer(p.id);
+        const filename = `fss-mud-${p.id}.json`;
+        if (this.downloads) {
+          try {
+            await this.downloads.save({ filename, data });
+            this.toast('存檔已匯出。', 'gold');
+          } catch (e) {
+            if (e?.code === 'declined') return;
+            if (e?.code === 'rate_limited') return this.toast('已經有一個下載在等待確認，請稍後再試。', 'warn');
+            this.copySave(data, '這裡沒辦法下載檔案，請改用複製。');
+          }
+          return;
+        }
+        if (this.downloads === null) return this.copySave(data, '這裡沒辦法下載檔案，請改用複製。');
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
-        a.download = `fss-mud-${p.id}.json`;
+        a.download = filename;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
       }],
       ['📋 複製存檔', async () => {
         await this.game.capture('save');
-        const data = this.game.storage.exportPlayer(p.id);
-        try {
-          await navigator.clipboard.writeText(data);
-          this.toast('存檔已複製。到別的裝置在標題畫面按「貼上存檔」即可匯入。', 'gold');
-        } catch {
-          const body = this.showModal('複製存檔', 'text');
-          body.innerHTML = '<p class="muted">瀏覽器不允許自動複製，請全選下面的文字手動複製。</p><textarea class="save-text" readonly rows="8" spellcheck="false"></textarea>';
-          const ta = body.querySelector('textarea');
-          ta.value = data;
-          ta.focus();
-          ta.select();
-        }
+        this.copySave(this.game.storage.exportPlayer(p.id));
       }],
       ['🚪 登出回標題', () => {
         this.closeModal();
         this.onLogout?.();
       }, 'danger'],
     ]));
+  }
+
+  async copySave(data, why = '') {
+    try {
+      await navigator.clipboard.writeText(data);
+      this.toast(`${why ? why.replace('請改用複製。', '已改為複製存檔文字。') : '存檔已複製。'}到別的裝置在標題畫面按「貼上存檔」即可匯入。`, 'gold');
+    } catch {
+      const body = this.showModal('複製存檔', 'text');
+      body.innerHTML = '<p class="muted"></p><textarea class="save-text" readonly rows="8" spellcheck="false"></textarea>';
+      body.querySelector('p').textContent = `${why || '瀏覽器不允許自動複製，'}請全選下面的文字手動複製，到別的裝置在標題畫面按「貼上存檔」匯入。`;
+      const ta = body.querySelector('textarea');
+      ta.value = data;
+      ta.focus();
+      ta.select();
+    }
   }
 
   bumpFont(d) {
