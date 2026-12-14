@@ -1,0 +1,232 @@
+// 標題畫面：星空動畫、角色清單、建立角色（天賦滑桿、出身卡片）、匯入存檔。
+
+import { REALMS, FAMILIES, ORIGINS } from '../core/realms.js';
+import { drawToken, sealChar } from './tokens.js';
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+export class Title {
+  constructor(game, { onPlay }) {
+    this.game = game;
+    this.onPlay = onPlay;
+    this.gender = 'male';
+    this.origin = 'commoner';
+    this.sky = $('#title-sky');
+    this.running = false;
+    this.bind();
+  }
+
+  show(note = '') {
+    $('#title').hidden = false;
+    $('#game').hidden = true;
+    $('#create').hidden = true;
+    $('#title-main').hidden = false;
+    $('#title-note').textContent = note || (this.game.storage.persistent ? '進度存在這個瀏覽器的 localStorage 裡。' : '這個瀏覽器不允許 localStorage，關掉頁面後進度不會保留。');
+    this.renderChars();
+    if (!this.running) {
+      this.running = true;
+      this.animate();
+    }
+  }
+
+  hide() {
+    $('#title').hidden = true;
+    this.running = false;
+  }
+
+  renderChars() {
+    const st = this.game.storage;
+    const list = st.listPlayers();
+    const box = $('#char-list');
+    box.innerHTML = '';
+    if (!list.length) box.innerHTML = '<div class="char-empty">還沒有角色。建立一個，從星墜村開始你的旅程吧。</div>';
+    for (const c of list) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'char';
+      const cv = document.createElement('canvas');
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      cv.width = cv.height = 48 * dpr;
+      const ctx = cv.getContext('2d');
+      ctx.scale(dpr, dpr);
+      drawToken(ctx, { kind: 'player', role: 'self', glyph: sealChar(c.name), ring: '#ffd36a' }, 24, 23, 19);
+      b.appendChild(cv);
+      const fam = FAMILIES[c.family]?.name || '無門無派';
+      const loc = this.game.world.room(c.location)?.name || '';
+      b.insertAdjacentHTML('beforeend', `<div><div class="nm">${esc(c.name)} <span class="muted">${esc(c.id)}</span></div>
+        <div class="meta">${esc(REALMS[c.realm]?.name || '')}・${esc(fam)}・經驗 ${Number(c.exp).toLocaleString()}${loc ? `・${esc(loc)}` : ''}</div></div><div class="go">繼續 ›</div>`);
+      b.addEventListener('click', () => this.play(() => this.game.login(c.id)));
+      box.appendChild(b);
+    }
+    const text = st.listPlayers('fss-mud:').filter((c) => !list.some((x) => x.id === c.id));
+    $('#btn-import-text').hidden = !text.length;
+    $('#btn-import-text').textContent = `匯入文字版角色（${text.length}）`;
+  }
+
+  async play(fn) {
+    try {
+      await fn();
+      this.hide();
+      this.onPlay();
+    } catch (e) {
+      $('#title-note').textContent = e.message || String(e);
+      $('#create-err').textContent = e.message || String(e);
+    }
+  }
+
+  bind() {
+    $('#btn-new').addEventListener('click', () => {
+      $('#title-main').hidden = true;
+      $('#create').hidden = false;
+      $('#create-err').textContent = '';
+      this.renderOrigins();
+      this.updateGifts();
+      $('#c-id').focus();
+    });
+    $('#create-back').addEventListener('click', () => this.show());
+    $('#btn-import-text').addEventListener('click', () => {
+      const got = this.game.storage.importTextSaves();
+      this.show(got.length ? `已匯入：${got.join('、')}` : '沒有可以匯入的角色。');
+    });
+    $('#file-import').addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      e.target.value = '';
+      if (!f) return;
+      try {
+        const id = this.game.storage.importPlayer(await f.text());
+        this.show(`已匯入角色 ${id}。`);
+      } catch (err) {
+        this.show(err.message || '匯入失敗。');
+      }
+    });
+    document.querySelectorAll('[data-gender]').forEach((b) => b.addEventListener('click', () => {
+      this.gender = b.dataset.gender;
+      document.querySelectorAll('[data-gender]').forEach((x) => x.classList.toggle('on', x === b));
+    }));
+    document.querySelectorAll('.gift input').forEach((inp) => inp.addEventListener('input', () => this.updateGifts(inp)));
+    $('#gift-rand').addEventListener('click', () => {
+      let v;
+      for (;;) {
+        v = [0, 0, 0].map(() => 10 + Math.floor(Math.random() * 21));
+        const last = 80 - v[0] - v[1] - v[2];
+        if (last >= 10 && last <= 30) {
+          v.push(last);
+          break;
+        }
+      }
+      document.querySelectorAll('.gift input').forEach((inp, i) => (inp.value = v[i]));
+      this.updateGifts();
+    });
+    $('#create').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const gift = this.gifts();
+      const id = $('#c-id').value.trim().toLowerCase();
+      const name = $('#c-name').value.trim();
+      $('#create-err').textContent = '';
+      this.play(() => this.game.create({ id, name, gender: this.gender, gift, origin: this.origin }));
+    });
+  }
+
+  gifts() {
+    return [...document.querySelectorAll('.gift input')].map((i) => Number(i.value));
+  }
+
+  // 拉動一條滑桿時，自動從其他項目扣回，讓總和維持 80
+  updateGifts(changed) {
+    const inputs = [...document.querySelectorAll('.gift input')];
+    if (changed) {
+      let over = this.gifts().reduce((a, b) => a + b, 0) - 80;
+      for (let guard = 0; over !== 0 && guard < 200; guard++) {
+        const others = inputs.filter((i) => i !== changed && (over > 0 ? Number(i.value) > 10 : Number(i.value) < 30));
+        if (!others.length) break;
+        const pick = others.sort((a, b) => (over > 0 ? Number(b.value) - Number(a.value) : Number(a.value) - Number(b.value)))[0];
+        pick.value = Number(pick.value) + (over > 0 ? -1 : 1);
+        over += over > 0 ? -1 : 1;
+      }
+    }
+    inputs.forEach((i) => (i.parentElement.querySelector('b').textContent = i.value));
+    const left = 80 - this.gifts().reduce((a, b) => a + b, 0);
+    $('#gift-left').textContent = left;
+    $('#gift-left').classList.toggle('bad', left !== 0);
+  }
+
+  renderOrigins() {
+    const box = $('#origins');
+    box.innerHTML = '';
+    for (const [k, o] of Object.entries(ORIGINS)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `origin ${k === this.origin ? 'on' : ''}`;
+      b.innerHTML = `<b>${esc(o.name)}</b><small>${esc(o.desc)}</small>`;
+      b.addEventListener('click', () => {
+        this.origin = k;
+        box.querySelectorAll('.origin').forEach((x) => x.classList.toggle('on', x === b));
+      });
+      box.appendChild(b);
+    }
+  }
+
+  // 星空與彗星
+  animate() {
+    const cv = this.sky;
+    const ctx = cv.getContext('2d');
+    let stars = [];
+    let W = 0;
+    let H = 0;
+    const resize = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = cv.clientWidth;
+      H = cv.clientHeight;
+      cv.width = W * dpr;
+      cv.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      stars = Array.from({ length: Math.round((W * H) / 1800) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.5 + 0.2, t: Math.random() * 7, s: Math.random() * 0.15 + 0.02 }));
+    };
+    resize();
+    window.addEventListener('resize', resize);
+    const draw = (now) => {
+      if (!this.running) return;
+      const g = ctx.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, '#05070f');
+      g.addColorStop(0.6, '#0c1430');
+      g.addColorStop(1, '#1a1530');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, W, H);
+      const neb = ctx.createRadialGradient(W * 0.75, H * 0.3, 10, W * 0.75, H * 0.3, W * 0.5);
+      neb.addColorStop(0, 'rgba(127,209,255,0.12)');
+      neb.addColorStop(1, 'rgba(127,209,255,0)');
+      ctx.fillStyle = neb;
+      ctx.fillRect(0, 0, W, H);
+      for (const s of stars) {
+        s.x -= s.s;
+        if (s.x < 0) s.x += W;
+        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(now / 1200 + s.t));
+        ctx.fillStyle = '#dbe8ff';
+        ctx.fillRect(s.x, s.y, s.r, s.r);
+      }
+      ctx.globalAlpha = 1;
+      const t = (now / 14000) % 1;
+      const cx = W * (1.15 - t * 1.4);
+      const cy = H * (0.08 + t * 0.4);
+      const tail = ctx.createLinearGradient(cx, cy, cx + 260, cy - 90);
+      tail.addColorStop(0, 'rgba(255,236,190,0.9)');
+      tail.addColorStop(1, 'rgba(255,200,120,0)');
+      ctx.strokeStyle = tail;
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + 260, cy - 90);
+      ctx.stroke();
+      ctx.fillStyle = '#fff8e0';
+      ctx.shadowColor = '#ffd36a';
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      requestAnimationFrame(draw);
+    };
+    requestAnimationFrame(draw);
+  }
+}

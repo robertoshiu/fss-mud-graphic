@@ -1,0 +1,182 @@
+// 圖形版入口：把遊戲外殼、地圖、戰鬥畫面、介面與標題畫面接起來，跑動畫迴圈。
+
+import { Game } from './game.js';
+import { MapView } from './mapview.js';
+import { Battle } from './battle.js';
+import { UI, prefs } from './ui.js';
+import { Title } from './title.js';
+import { strip, DIR_ALIASES } from '../core/text.js';
+
+const $ = (s) => document.querySelector(s);
+
+const game = new Game();
+const ui = new UI(game);
+const map = new MapView($('#map'), game, {
+  onLiving: (l, x, y) => ui.openLivingMenu(l, x, y),
+  onSelf: (x, y) => ui.openSelfMenu(x, y),
+  onItem: (it, x, y) => ui.openItemMenu(it, x, y, false),
+  onRoom: () => ui.lookRoom(),
+});
+const battle = new Battle($('#battle'), game, ui);
+let playing = false;
+let looping = false;
+
+const title = new Title(game, {
+  onPlay() {
+    $('#game').hidden = false;
+    playing = true;
+    map.reveal = !!prefs.get('reveal', false);
+    map.resize();
+    map.recenter();
+    ui.roomSig = '';
+    ui.hudSig = '';
+    requestAnimationFrame(() => (ui.logEl.scrollTop = ui.logEl.scrollHeight));
+    if (!looping) {
+      looping = true;
+      requestAnimationFrame(loop);
+    }
+  },
+});
+
+ui.onPrefs = () => {
+  map.reveal = !!prefs.get('reveal', false);
+};
+ui.onLogout = async () => {
+  await game.logout();
+};
+
+// ---------- 事件 ----------
+const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|◆|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
+game.on('text', (t) => {
+  ui.log(t);
+  battle.pushText(t);
+  for (const line of strip(t).split('\n')) {
+    const s = line.trim();
+    if (!TOAST_RE.test(s)) continue;
+    const m = s.match(/^你的「(.+)」進步了！目前 (\d+) 級/);
+    ui.toast(m ? `📈 ${m[1]} 提升到 ${m[2]} 級` : s.length > 90 ? `${s.slice(0, 88)}…` : s, /獎勵|進步|突破|天劫|◆/.test(s) ? 'gold' : '');
+  }
+});
+game.on('echo', (line) => {
+  if (!DIR_ALIASES[line]) ui.log(`› ${line}\n`, 'echo');
+});
+game.on('toast', ({ text, kind }) => ui.toast(text, kind));
+game.on('closed', () => {
+  if (!playing) return;
+  playing = false;
+  battle.hide();
+  ui.closeModal();
+  ui.clearLog();
+  title.show('已經存檔並離開遊戲。');
+});
+
+// 詩號：出場時的直書動畫
+const poemQueue = [];
+let poemTimer = 0;
+game.on('poem', (p) => {
+  poemQueue.push(p);
+  if ($('#poem').hidden) nextPoem();
+});
+function nextPoem() {
+  const el = $('#poem');
+  const p = poemQueue.shift();
+  clearTimeout(poemTimer);
+  if (!p) {
+    el.hidden = true;
+    return;
+  }
+  const lines = p.lines.map((l, i) => `<div class="poem-line" style="animation-delay:${i * 0.55}s">${escapeHtml(l)}</div>`).join('');
+  el.innerHTML = `<div class="poem-inner">${lines}<div class="poem-sign" style="animation-delay:${p.lines.length * 0.55}s">——${escapeHtml(p.name)}</div></div>`;
+  el.hidden = false;
+  poemTimer = setTimeout(nextPoem, p.lines.length * 550 + 3200);
+}
+$('#poem').addEventListener('click', nextPoem);
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+// ---------- 地圖工具列 ----------
+$('#btn-center').addEventListener('click', () => map.recenter());
+$('#btn-zoomin').addEventListener('click', () => map.setZoom(map.zoom * 1.2));
+$('#btn-zoomout').addEventListener('click', () => map.setZoom(map.zoom / 1.2));
+$('#btn-questnav').addEventListener('click', () => game.send('travel quest'));
+$('#btn-stopwalk').addEventListener('click', () => {
+  game.stopWalk();
+  if (game.player?.travelling) game.send('stop', { echo: false });
+});
+
+// ---------- 鍵盤 ----------
+const KEYS = {
+  ArrowUp: 'north', ArrowDown: 'south', ArrowLeft: 'west', ArrowRight: 'east', w: 'north', s: 'south', a: 'west', d: 'east',
+  Numpad8: 'north', Numpad2: 'south', Numpad4: 'west', Numpad6: 'east', Numpad7: 'northwest', Numpad9: 'northeast', Numpad1: 'southwest', Numpad3: 'southeast',
+  PageUp: 'up', PageDown: 'down',
+};
+const OPEN = { i: 'inventory', k: 'skills', j: 'quest', m: 'atlas', c: 'character', h: 'help' };
+document.addEventListener('keydown', (e) => {
+  if (!playing) return;
+  if (e.key === 'Escape') {
+    ui.closePop();
+    ui.closeModal();
+    if (!$('#poem').hidden) nextPoem();
+    return;
+  }
+  const t = e.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!$('#modal').hidden) return;
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    ui.setTab('logbox');
+    $('#cmd').focus();
+    return;
+  }
+  const dir = KEYS[e.code] || KEYS[e.key] || (e.code.startsWith('Numpad') ? null : KEYS[e.key.toLowerCase()]);
+  if (dir) {
+    e.preventDefault();
+    const room = game.player?.room();
+    if (room?.exits[dir]) {
+      game.stopWalk();
+      game.send(dir, { echo: false });
+    }
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (OPEN[k]) {
+    e.preventDefault();
+    ui.open(OPEN[k]);
+  } else if (k === 'l') ui.lookRoom();
+});
+
+// ---------- 動畫迴圈 ----------
+function loop(now) {
+  if (playing && game.player) {
+    try {
+      map.frame(now);
+      ui.updateHud();
+      ui.updateRoom(now);
+      battle.update(now);
+      $('#walking').hidden = !(game.walking || game.player.travelling);
+    } catch (e) {
+      console.error(e);
+    }
+  }
+  requestAnimationFrame(loop);
+}
+
+// ---------- 視窗大小（iOS 虛擬鍵盤）----------
+const vv = window.visualViewport;
+function fitViewport() {
+  if (vv) document.body.style.setProperty('--app-h', `${Math.round(vv.height)}px`);
+  if (vv && vv.offsetTop) window.scrollTo(0, 0);
+}
+if (vv) {
+  vv.addEventListener('resize', fitViewport);
+  vv.addEventListener('scroll', fitViewport);
+}
+fitViewport();
+const fs = prefs.get('fs');
+if (fs) document.documentElement.style.setProperty('--fs', `${fs}px`);
+
+game.boot().then(() => title.show());
+window.FSS_GFX = { game, map, ui };

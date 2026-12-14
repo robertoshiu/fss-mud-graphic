@@ -1,0 +1,450 @@
+// COMBAT_D：先閃避、後招架、皆失敗才命中（判定順序依北大俠客行），昏迷、死亡、屍體、獎勵。
+
+import { Npc, Player, Item } from '../entity.js';
+import { fill, pronoun } from '../text.js';
+
+// 閃避與招架判定的權重（0.5 讓命中率約五到六成，戰鬥節奏較快）
+const DEFENSE = 0.5;
+
+export default {
+  init(world) {
+    this.world = world;
+  },
+
+  // 是否可以出手；回傳錯誤訊息或 null
+  canAttack(a, t, mode) {
+    const room = a.room();
+    if (!t || t === a) return '你不能攻擊自己。';
+    if (a.ghost) return '你現在只是一縷魂魄，碰不到任何東西。';
+    if (t.ghost) return '對方只是一縷魂魄。';
+    if (t.room() !== room) return '對方不在這裡。';
+    if (room.has('safe')) return '這裡是清靜之地，禁止打鬥。';
+    if (t.has('nokill')) return `${t.name}不是你能動手的對象。`;
+    if (t.isFatima) {
+      if (a.isPlayer) {
+        a.wanted += 2000;
+        this.world.d.channel?.system(`{HIR}【星團法】${a.name}企圖傷害法提瑪，已遭全星團通緝！{NOR}`);
+      }
+      return '{HIR}星團法嚴禁傷害法提瑪！你的舉動已被記錄，你被通緝了。{NOR}';
+    }
+    if (a.isPlayer && t.isPlayer && mode !== 'fight') {
+      const war = room.has('war');
+      if (!war && room.has('city')) return '城裡禁止私鬥，衛兵會找上門的。想切磋請用 fight。';
+      if (!war && (a.exp < 1000 || t.exp < 1000)) return '新手受到星團法保護，不能殺害或被殺害（經驗 1000 以下）。';
+    }
+    return null;
+  },
+
+  startFight(a, t, mode = 'fight') {
+    if (!a.targets.includes(t)) a.targets.push(t);
+    if (!t.targets.includes(a)) t.targets.push(a);
+    if (mode === 'kill') {
+      a.killers.add(t);
+      if (t instanceof Npc) t.killers.add(a);
+    }
+    if (t instanceof Npc && mode === 'kill') t.killers.add(a);
+    this.world.d.login.sendVitals(a);
+  },
+
+  stopFight(a, t) {
+    a.targets = a.targets.filter((x) => x !== t);
+    t.targets = t.targets.filter((x) => x !== a);
+    a.killers.delete(t);
+    t.killers.delete(a);
+  },
+
+  stopAll(a) {
+    for (const t of [...a.targets]) this.stopFight(a, t);
+    for (const l of this.world.livings) {
+      if (l.targets.includes(a)) this.stopFight(l, a);
+    }
+    a.targets = [];
+    a.killers.clear();
+  },
+
+  // 每 2 秒一回合
+  round(a) {
+    const room = a.room();
+    a.targets = a.targets.filter((t) => t.env && t.room() === room && !t.dead);
+    if (!a.targets.length) {
+      a.killers.clear();
+      return;
+    }
+    if (a.busy > 0 || a.unconscious > 0) return;
+    let t = a.targets.find((x) => x.unconscious <= 0) || a.targets[0];
+    if (t.unconscious > 0) {
+      if (a.killers.has(t)) {
+        this.msg(room, '{HIR}$N趁$n昏迷不醒，下了殺手！{NOR}', a, t);
+        return this.die(t, a);
+      }
+      this.stopFight(a, t);
+      return;
+    }
+    if (a instanceof Npc && a.abilities.length && this.useAbility(a, t)) return;
+    this.attack(a, t);
+    if (t.dead || !a.env) return;
+    const extra = ((a.attrs.dex || 20) - (t.attrs.dex || 20)) / 100;
+    if (extra > 0 && this.world.rng.chance(extra) && t.unconscious <= 0 && a.targets.includes(t)) this.attack(a, t);
+  },
+
+  // 個人化訊息：攻擊者看到「你」，目標也看到「你」
+  // opts.minor：沒打中的招式，簡略模式（set combat brief）下旁觀者看不到
+  // opts.dmg：傷害數字，只給攻守雙方看（set numbers off 可以關掉）
+  msg(room, tpl, a, t, v = {}, opts = {}) {
+    if (!room) return;
+    for (const viewer of room.livings()) {
+      const party = viewer === a || viewer === t;
+      if (opts.minor && !party && viewer.settings?.combat === 'brief') continue;
+      let text = fill(tpl, {
+        ...v,
+        N: viewer === a ? '你' : a.name,
+        n: t ? (viewer === t ? '你' : t.name) : '',
+        P: viewer === a ? '你' : pronoun(a),
+        p: t ? (viewer === t ? '你' : pronoun(t)) : '',
+      });
+      if (opts.dmg && party && viewer.settings?.numbers !== false) text += ` {WHT}(${viewer === t ? '-' : ''}${opts.dmg}){NOR}`;
+      viewer.tell(text + '\n');
+    }
+  },
+
+  attackPower(a, cat) {
+    let ap = this.world.d.skills.eff(a, cat) * 2 + (cat === 'spells' ? a.attrs.int : a.attrs.str) + Math.cbrt(Math.max(0, a.exp));
+    if (a.isPlayer && this.world.d.fatima?.present(a)) ap *= 1.1;
+    return ap;
+  },
+
+  // 單次攻擊；opts.mult 傷害倍率、opts.tpl 自訂敘述、opts.noDefense 不能閃避招架
+  attack(a, t, opts = {}) {
+    const w = this.world;
+    if (w.d.mecha && (a.mech || t.mech)) return w.d.mecha.attack(a, t, opts);
+    const S = w.d.skills;
+    const rng = w.rng;
+    const room = a.room();
+    const cat = S.attackCat(a);
+    const wp = a.weapon();
+    const vars = { w: wp ? wp.name : '雙手', l: S.bodyPart() };
+    const ap = this.attackPower(a, cat);
+    const dp = S.eff(t, 'dodge') * 2 * (w.content.skills[t.enabled.dodge]?.dodgeBonus || 1) + t.attrs.dex;
+    const pp = S.eff(t, 'parry') * 2 + t.attrs.str / 2;
+    const tpl = opts.tpl || S.attackAction(a, cat);
+    let result;
+    if (!opts.noDefense && rng.random() * (ap + dp) < dp * DEFENSE) result = 'dodge';
+    else if (!opts.noDefense && rng.random() * (ap + pp) < pp * DEFENSE * (t.guard > 0 ? 2 : 1)) result = 'parry';
+    else result = 'hit';
+
+    if (result === 'dodge') {
+      this.msg(room, `${tpl}${S.dodgeMsg(t)}`, a, t, vars, { minor: true });
+      if (t.isPlayer && rng.chance(0.3)) S.improve(t, 'dodge', 1 + rng.int(3));
+      return { result };
+    }
+    if (result === 'parry') {
+      const tw = t.weapon();
+      this.msg(room, `${tpl}${fill(S.parryMsg(t), { w: tw ? tw.name : '雙手' })}`, a, t, vars, { minor: true });
+      if (t.isPlayer && rng.chance(0.3)) S.improve(t, 'parry', 1 + rng.int(3));
+      return { result };
+    }
+    let base = this.baseDamage(a, cat);
+    if (a.enforce > 0 && a.neili >= a.enforce) {
+      a.neili -= a.enforce;
+      base += a.enforce;
+    }
+    let dmg = this.mitigate(base * (opts.mult || 1) * (0.7 + rng.random() * 0.6), t);
+    if (t.guard > 0) dmg = Math.max(1, Math.round(dmg / 2));
+    this.msg(room, `${tpl}${this.hitText(dmg, t)}${t.guard > 0 ? '（防禦擋下了一半的力道）' : ''}`, a, t, vars, { dmg });
+    if (a.isPlayer && rng.chance(0.25)) S.improve(a, cat, 1 + rng.int(3));
+    this.receiveDamage(t, dmg, a);
+    return { result, dmg };
+  },
+
+  // 傷害 = 武器 + 膂力÷2（魔導用悟性）+ 攻擊技能有效等級÷3 + NPC 等級加成
+  baseDamage(a, cat) {
+    const wp = a.weapon();
+    // 怪物的強度已經由等級決定，武器只算一半，免得帶把好兵器的首領傷害翻倍
+    const weaponDmg = (wp?.weapon?.damage || 0) * (a.isPlayer ? 1 : 0.5);
+    const raw = weaponDmg + (cat === 'spells' ? a.attrs.int : a.attrs.str) / 2 + this.world.d.skills.eff(a, cat) / 3 + (a.dmgBonus || 0);
+    return raw * (a.enraged || 1);
+  },
+
+  // 護甲按比例減傷：ac / (ac + 50)；怪物的護甲只算一半（強度已由等級決定）
+  mitigate(raw, t) {
+    const ac = (t.ac || 0) * (t.isPlayer ? 1 : 0.5);
+    return Math.max(1, Math.round(raw * (1 - ac / (ac + 50))));
+  },
+
+  hitText(dmg, t) {
+    const r = dmg / Math.max(1, t.maxHp);
+    if (r < 0.03) return '結果只是輕輕地碰到$n，比拍蒼蠅稍微重了點。';
+    if (r < 0.07) return '結果「噗」地一聲擊中，$n痛得皺起了眉頭。';
+    if (r < 0.12) return '結果一擊命中，$n悶哼一聲，退了兩步。';
+    if (r < 0.2) return '{RED}結果重重地擊中，$n「哇」地一聲吐出一口鮮血！{NOR}';
+    return '{HIR}結果「轟」的一聲正中要害，$n被打得倒飛出去！{NOR}';
+  },
+
+  receiveDamage(t, dmg, a) {
+    t.hp -= dmg;
+    if (t.isPlayer) this.world.d.login.sendVitals(t);
+    if (t.hp > 0) {
+      if (a && !a.killers.has(t) && !t.killers.has(a) && t.hp < t.maxHp * 0.5 && t.targets.includes(a)) {
+        const room = t.room();
+        this.msg(room, '$n向後一躍，拱手說道：「承讓了！」', a, t);
+        this.stopFight(a, t);
+        if (a.isPlayer && t instanceof Npc) a.tell('你在切磋中佔了上風。\n');
+      }
+      return;
+    }
+    t.hp = 0;
+    if (a && a.killers.has(t) && !t.isPlayer) return this.die(t, a);
+    this.knockOut(t, a);
+  },
+
+  knockOut(t, a) {
+    const room = t.room();
+    t.unconscious = 4;
+    t.busy = 0;
+    if (room) this.msg(room, '{HIR}$n眼前一黑，腳下一個踉蹌，昏倒在地。{NOR}', a || t, t);
+    for (const x of [...t.targets]) if (!x.killers.has(t)) this.stopFight(x, t);
+    if (t.isPlayer) t.tell('{HIR}你眼前一黑，什麼都不知道了……{NOR}\n');
+  },
+
+  wake(t) {
+    t.unconscious = 0;
+    t.hp = Math.max(t.hp, Math.ceil(t.maxHp * 0.1));
+    t.room()?.broadcast(`${t.name}慢慢睜開眼睛，清醒了過來。\n`, t);
+    t.tell('你慢慢恢復了知覺，渾身疼痛。\n');
+  },
+
+  die(t, killer) {
+    const w = this.world;
+    const room = t.room();
+    if (t.dead) return;
+    if (room) this.msg(room, '{HIR}$n慘叫一聲，倒在地上，死了。{NOR}', killer || t, t);
+    this.stopAll(t);
+    if (t instanceof Player) return w.d.death.playerDie(t, killer);
+    t.dead = true;
+    const corpse = this.makeCorpse(t);
+    if (room) corpse.moveTo(room);
+    let player = killer;
+    if (player?.isFatima) player = player.owner;
+    if (player instanceof Player) {
+      this.reward(player, t, corpse);
+      w.d.team?.share(player, t);
+      w.d.quest?.onKill(player, t);
+      if (player.settings?.autoloot && player.room() === room) this.loot(player, corpse, true);
+    }
+    w.removeLiving(t);
+  },
+
+  // 把屍體裡的東西全部拿走
+  loot(p, corpse, auto = false) {
+    const items = corpse.inv.filter((o) => o instanceof Item);
+    if (!items.length && !corpse.gold) {
+      if (!auto) p.tell(`${corpse.name}裡什麼也沒有。\n`);
+      return;
+    }
+    const got = [];
+    for (const it of items) {
+      it.moveTo(p);
+      got.push(it.short());
+      this.world.d.quest?.onGet(p, it);
+    }
+    if (corpse.gold) {
+      p.gold += corpse.gold;
+      got.push(`${corpse.gold} 枚星團幣`);
+      corpse.gold = 0;
+    }
+    p.tell(`{CYN}你從${corpse.name}上${auto ? '順手' : ''}拿走了：${got.join('、')}。{NOR}\n`);
+  },
+
+  // ---------- 菁英與首領的特殊招式 ----------
+  useAbility(a, t) {
+    const w = this.world;
+    const room = a.room();
+    if (a.charging) {
+      const ab = a.charging;
+      a.charging = null;
+      this.execAbility(a, t, ab);
+      return true;
+    }
+    const ratio = a.hp / a.maxHp;
+    for (const ab of a.abilities) {
+      if (ab.once && a.usedOnce.has(ab.name)) continue;
+      if (ab.below && ratio >= ab.below) continue;
+      if (ab.kind === 'heal' && ratio > 0.9) continue;
+      if (!w.rng.chance(ab.chance ?? 0.15)) continue;
+      if (ab.once) a.usedOnce.add(ab.name);
+      if (ab.charge) {
+        a.charging = ab;
+        this.msg(room, `{HIY}⚠ ${ab.warn || `$N開始蓄力，準備施展「${ab.name}」！`}{NOR}`, a, t);
+        for (const p of a.targets) if (p.isPlayer && p.room() === room) p.tell('{YEL}（輸入 defend 架起防禦可以擋下一半傷害，或 flee 逃跑。）{NOR}\n');
+        return true;
+      }
+      this.execAbility(a, t, ab);
+      return true;
+    }
+    return false;
+  },
+
+  execAbility(a, t, ab) {
+    const w = this.world;
+    const room = a.room();
+    const title = `{HIM}【${ab.name}】{NOR}`;
+    switch (ab.kind) {
+      case 'damage':
+        this.attack(a, t, { mult: ab.mult || 2, tpl: `${title}${ab.msg || '$N使出全力攻向$n！'}` });
+        break;
+      case 'aoe':
+        this.msg(room, `${title}${ab.msg || '$N的攻擊席捲了四周！'}`, a, t);
+        for (const x of [...a.targets]) if (x.room() === room && !x.dead && x.unconscious <= 0) this.attack(a, x, { mult: ab.mult || 1.5, tpl: '' });
+        break;
+      case 'busy':
+        this.msg(room, `${title}${ab.msg || '$N困住了$n！'}`, a, t);
+        t.busy = Math.max(t.busy, ab.rounds || 2);
+        this.msg(room, '{HIY}$n一時動彈不得！{NOR}', a, t);
+        break;
+      case 'heal': {
+        const heal = Math.round(a.maxHp * (ab.amount || 0.15));
+        a.hp = Math.min(a.maxHp, a.hp + heal);
+        this.msg(room, `${title}${ab.msg || '$N的傷勢迅速復原了。'}`, a, t);
+        break;
+      }
+      case 'summon': {
+        this.msg(room, `${title}${ab.msg || '$N召來了幫手！'}`, a, t);
+        const id = w.resolveId(a.proto?.zone || 'common', ab.npc);
+        if (!w.protos.has(id)) break;
+        for (let i = 0; i < (ab.count || 1); i++) {
+          const m = w.clone(id);
+          m.summoned = true;
+          // 召喚出來的手下比較弱：氣血與傷害打六折
+          m.hpMult = (m.hpMult || 1) * 0.6;
+          m.dmgBonus = Math.round((m.dmgBonus || 0) * 0.6);
+          m.hp = m.maxHp;
+          m.moveTo(room);
+          this.startFight(m, t, 'kill');
+          w.callOut(() => {
+            if (m.env && !m.isFighting()) {
+              m.room()?.broadcast(`${m.name}消失在暗處。\n`, m);
+              w.removeLiving(m);
+            }
+          }, 300);
+        }
+        break;
+      }
+      case 'enrage':
+        a.enraged = ab.mult || 1.5;
+        this.msg(room, `${title}{HIR}${ab.msg || '$N陷入狂暴！'}{NOR}`, a, t);
+        break;
+      default:
+        this.attack(a, t);
+    }
+  },
+
+  // 難度顏色：給房間清單與 consider 用
+  diffColor(me, t) {
+    const S = this.world.d.skills;
+    const r = S.power(t) / Math.max(1, S.power(me));
+    if (r < 0.6) return '{HIG}';
+    if (r < 0.9) return '{GRN}';
+    if (r < 1.15) return '{HIY}';
+    if (r < 1.6) return '{YEL}';
+    if (r < 2.5) return '{HIR}';
+    return '{MAG}';
+  },
+
+  // 逃跑：指令與自動逃跑（wimpy）共用
+  flee(me, auto = false) {
+    const w = this.world;
+    const room = me.room();
+    const exits = Object.entries(room.exits).filter(([, to]) => {
+      const r = w.room(to);
+      return r && (!me.mech || r.mhAllowed()) && r.zone !== 'ghost' && !(r.floor && r.floor > (me.tower || 0) + 1);
+    });
+    if (!exits.length) return me.tell('這裡無路可逃！\n');
+    const enemyDex = Math.max(...me.targets.map((x) => x.attrs.dex || 20), 0);
+    const chance = 0.4 + (me.attrs.dex - enemyDex) / 100 + w.d.skills.eff(me, 'dodge') / 300;
+    if (!w.rng.chance(Math.max(0.1, Math.min(0.9, chance)))) {
+      me.busy = 1;
+      return me.act(`${me.name}想要逃跑，卻被攔了回來！\n`, `${auto ? '{YEL}你想趁亂撤退，' : '你想要逃跑，'}卻被攔了回來！{NOR}\n`);
+    }
+    const [dir, to] = w.rng.pick(exits);
+    this.stopAll(me);
+    me.tell(auto ? '{HIY}你的氣血太低，自動找空隙撤退了！（set wimpy 可以調整）{NOR}\n' : '{HIY}你找到空隙，拔腿就跑！{NOR}\n');
+    w.d.move.moveLiving(me, w.room(to), dir);
+  },
+
+  // kill／fight 沒指定對象時，自動挑一個：先挑正在打我的，再挑主動怪，最後挑一般怪（不挑商人、師父、衛兵、法提瑪）
+  autoTarget(me) {
+    const room = me.room();
+    const npcs = room.livings().filter((l) => l instanceof Npc && !l.has('nokill') && !l.isFatima && l.unconscious <= 0 && !l.ghost);
+    const safeToHit = (l) => !l.shop && !l.master && !l.has('guard') && !l.claimGuard;
+    return npcs.find((l) => l.targets.includes(me)) || npcs.find((l) => l.has('aggressive')) || npcs.find(safeToHit) || null;
+  },
+
+  makeCorpse(t) {
+    const w = this.world;
+    const c = new Item(w, { name: `${t.name}的屍體`, ids: ['corpse', '屍體'], desc: `${t.name}的屍體，看起來死了沒多久。`, flags: ['nosave'] });
+    c.type = 'corpse';
+    c.unit = '具';
+    c.weight = 50;
+    c.flags.add('noget');
+    // 身上帶的東西一定掉；穿戴中的武器防具只有四分之一機率掉（避免每殺一隻就掉一把好劍），drops 另外計算
+    for (const it of [...t.inv]) {
+      const worn = !!it.equipped;
+      it.equipped = null;
+      if (!worn || w.rng.chance(0.25)) it.moveTo(c);
+      else it.moveTo(null);
+    }
+    c.gold = t.gold || 0;
+    for (const d of t.drops || []) {
+      const id = w.resolveId(t.proto?.zone || 'common', d.item);
+      if (w.protos.has(id) && w.rng.chance(d.chance ?? 1)) w.clone(id).moveTo(c);
+    }
+    if (w.state.comet?.active && w.protos.has('common/comet-crystal') && w.rng.chance(0.15)) w.clone('common/comet-crystal').moveTo(c);
+    w.callOut(() => {
+      if (!c.env) return;
+      c.env.broadcast?.(`${c.name}化成了一堆塵土，隨風散去。\n`);
+      c.moveTo(null);
+    }, 300);
+    return c;
+  },
+
+  reward(p, npc, corpse = null, share = 1) {
+    const w = this.world;
+    const S = w.d.skills;
+    const L = npc.level || 1;
+    const factor = Math.max(0.1, Math.min(1.5, L / Math.max(1, S.cap(p))));
+    let exp = Math.round((10 + L * L * 1.5) * factor * share * (npc.rank === 'boss' ? 2 : npc.rank === 'elite' ? 1.5 : 1) * (npc.summoned ? 0.3 : 1));
+    if (w.state.comet?.active) exp = Math.round(exp * 1.5);
+    exp = Math.round(exp * (w.d.nation?.expBonus(p) || 1));
+    const pot = Math.round(exp / 2) + 1;
+    p.exp += exp;
+    p.pot = Math.min(this.potCap(p), p.pot + pot);
+    if (share === 1) {
+      p.kills++;
+      p.fame += Math.max(0, Math.floor(L / 10));
+    }
+    p.tell(`{HIG}你${share < 1 ? '和隊友一起作戰，' : ''}獲得了 ${exp} 點經驗、${pot} 點潛能。{NOR}\n`);
+    w.d.fatima?.onKill(p, npc);
+  },
+
+  potCap(p) {
+    return 200 + Math.floor(p.exp / 5);
+  },
+
+  consider(me, t) {
+    const S = this.world.d.skills;
+    const mine = S.power(me);
+    const theirs = S.power(t);
+    const r = theirs / Math.max(1, mine);
+    let s;
+    if (r < 0.3) s = '不堪一擊，簡直是送上門的經驗';
+    else if (r < 0.6) s = '武功遠不如你，你可以輕鬆取勝';
+    else if (r < 0.9) s = '稍遜於你，應該不難應付';
+    else if (r < 1.15) s = '和你在伯仲之間，勝負難料';
+    else if (r < 1.6) s = '比你強上一些，要小心應付';
+    else if (r < 2.5) s = '武功遠在你之上，硬拚只怕凶多吉少';
+    else s = '深不可測，你根本看不出對方的深淺';
+    let extra = '';
+    if (t.mech && !me.mech) extra = '\n對方駕駛著 MH，生身與機甲對抗只能造成一成傷害（金丹以上的高手例外）。';
+    me.tell(`你仔細打量${t.name}，覺得${t.pro}${s}。${extra}\n`);
+  },
+};
