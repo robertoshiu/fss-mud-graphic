@@ -261,6 +261,20 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .qcard p { margin: 6px 0; line-height: 1.6; }
 .qcard .qp { font-size: 12px; color: var(--gold); margin-top: 4px; }
 .tips { margin: 0; padding-left: 20px; line-height: 1.8; }
+/* 萬王之王：國旗、國家視窗 */
+.flag { display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; background: var(--fc, #8a93a6);
+  border-radius: 1px 3px 3px 1px; box-shadow: -2px 0 0 #e8e2d0, 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.flag.big { width: 34px; height: 24px; margin-right: 12px; }
+.li .ic .flag { width: 20px; height: 14px; margin: 0; }
+.nation-head { display: flex; align-items: center; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--fc); background: linear-gradient(90deg, color-mix(in srgb, var(--fc) 22%, transparent), transparent); margin-bottom: 8px; }
+.nation-head b { font-size: 20px; } .nation-head small { display: block; color: var(--dim); }
+.reqs { margin: 6px 0 10px; padding-left: 20px; line-height: 1.8; }
+.reqs .ok::marker { content: '✔ '; color: #6fe08a; } .reqs .no::marker { content: '✘ '; color: var(--red); }
+.members { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chip { border: 1px solid var(--line); border-radius: 14px; padding: 3px 10px; font-size: 12.5px; background: var(--panel2); }
+.li.own { border-color: rgba(255, 211, 106, 0.55); }
+.warlog { margin: 0; padding-left: 18px; line-height: 1.8; font-size: 13px; }
+.warlog li.mine { color: #ffd36a; }
 .toast.out { opacity: 0; transform: translateX(20px); transition: all 0.4s; }
 @keyframes toastin { from { opacity: 0; transform: translateX(20px); } }
 
@@ -323,6 +337,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .topics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .topics button { border-radius: 16px; }
 .topics button.story { border-color: var(--gold2); color: var(--gold); }
+.topics button.sys { border-color: #4b7bb5; color: #9cc6ff; }
 
 /* 清單 */
 .list { display: grid; gap: 6px; }

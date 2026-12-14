@@ -276,6 +276,20 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .qcard p { margin: 6px 0; line-height: 1.6; }
 .qcard .qp { font-size: 12px; color: var(--gold); margin-top: 4px; }
 .tips { margin: 0; padding-left: 20px; line-height: 1.8; }
+/* 萬王之王：國旗、國家視窗 */
+.flag { display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; background: var(--fc, #8a93a6);
+  border-radius: 1px 3px 3px 1px; box-shadow: -2px 0 0 #e8e2d0, 0 0 0 1px rgba(0, 0, 0, 0.5); }
+.flag.big { width: 34px; height: 24px; margin-right: 12px; }
+.li .ic .flag { width: 20px; height: 14px; margin: 0; }
+.nation-head { display: flex; align-items: center; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--fc); background: linear-gradient(90deg, color-mix(in srgb, var(--fc) 22%, transparent), transparent); margin-bottom: 8px; }
+.nation-head b { font-size: 20px; } .nation-head small { display: block; color: var(--dim); }
+.reqs { margin: 6px 0 10px; padding-left: 20px; line-height: 1.8; }
+.reqs .ok::marker { content: '✔ '; color: #6fe08a; } .reqs .no::marker { content: '✘ '; color: var(--red); }
+.members { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.chip { border: 1px solid var(--line); border-radius: 14px; padding: 3px 10px; font-size: 12.5px; background: var(--panel2); }
+.li.own { border-color: rgba(255, 211, 106, 0.55); }
+.warlog { margin: 0; padding-left: 18px; line-height: 1.8; font-size: 13px; }
+.warlog li.mine { color: #ffd36a; }
 .toast.out { opacity: 0; transform: translateX(20px); transition: all 0.4s; }
 @keyframes toastin { from { opacity: 0; transform: translateX(20px); } }
 
@@ -338,6 +352,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .topics { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .topics button { border-radius: 16px; }
 .topics button.story { border-color: var(--gold2); color: var(--gold); }
+.topics button.sys { border-color: #4b7bb5; color: #9cc6ff; }
 
 /* 清單 */
 .list { display: grid; gap: 6px; }
@@ -563,6 +578,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
     <button type="button" data-open="quest"><i>📜</i><span>任務</span></button>
     <button type="button" data-open="cultivate"><i>🧘</i><span>修煉</span></button>
     <button type="button" data-open="atlas"><i>🌐</i><span>世界</span></button>
+    <button type="button" data-open="nation"><i>🏰</i><span>國家</span></button>
     <button type="button" data-run="recall"><i>🏯</i><span>回城</span></button>
     <button type="button" data-open="settings"><i>⚙️</i><span>設定</span></button>
     <button type="button" data-open="help"><i>❓</i><span>說明</span></button>
@@ -625,12 +641,13 @@ const title = new Title(game, {
 ui.onPrefs = () => {
   map.reveal = !!prefs.get('reveal', false);
 };
+game.rivals.enabled = prefs.get('rivals', true) !== false;
 ui.onLogout = async () => {
   await game.logout();
 };
 
 // ---------- 事件 ----------
-const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|【提示】|強化成功|強化失敗|◆|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
+const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|【提示】|【國戰】|【萬王】|強化成功|強化失敗|◆|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
 game.on('text', (t) => {
   ui.log(t);
   battle.pushText(t);
@@ -642,7 +659,13 @@ game.on('text', (t) => {
       continue;
     }
     const m = s.match(/^你的「(.+)」進步了！目前 (\d+) 級/);
-    ui.toast(m ? `📈 ${m[1]} 提升到 ${m[2]} 級` : s.length > 90 ? `${s.slice(0, 88)}…` : s, /獎勵|進步|突破|天劫|◆|強化成功/.test(s) ? 'gold' : /強化失敗/.test(s) ? 'warn' : '');
+    if (s.startsWith('【國戰】')) {
+      const mine = game.player?.nation && game.world.state.nations[game.player.nation]?.name;
+      const bad = /沒能守住|殺進了/.test(s) || (mine && s.includes(`攻陷了「${mine}」`));
+      ui.toast(`⚔️ ${s.slice(4)}`, bad ? 'warn' : 'gold', 7000);
+      continue;
+    }
+    ui.toast(m ? `📈 ${m[1]} 提升到 ${m[2]} 級` : s.length > 90 ? `${s.slice(0, 88)}…` : s, /獎勵|進步|突破|天劫|◆|強化成功|【萬王】/.test(s) ? 'gold' : /強化失敗/.test(s) ? 'warn' : '');
   }
 });
 game.on('echo', (line) => {
@@ -700,7 +723,7 @@ const KEYS = {
   Numpad8: 'north', Numpad2: 'south', Numpad4: 'west', Numpad6: 'east', Numpad7: 'northwest', Numpad9: 'northeast', Numpad1: 'southwest', Numpad3: 'southeast',
   PageUp: 'up', PageDown: 'down',
 };
-const OPEN = { i: 'inventory', k: 'skills', j: 'quest', m: 'atlas', c: 'character', h: 'help' };
+const OPEN = { i: 'inventory', k: 'skills', j: 'quest', m: 'atlas', n: 'nation', c: 'character', h: 'help' };
 document.addEventListener('keydown', (e) => {
   if (!playing) return;
   if (e.key === 'Escape') {
@@ -779,6 +802,7 @@ const { createWorld, restoreState } = __require("core/index.js");
 const { Session } = __require("core/session.js");
 const { ORIGINS } = __require("core/realms.js");
 const { BrowserStorage, PREFIX } = __require("gfx/storage.js");
+const { Rivals } = __require("gfx/nations.js");
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -797,6 +821,7 @@ class Game {
     this.walkToken = 0;
     this.stepMs = opts.stepMs ?? 230;
     this.visited = new Set();
+    this.rivals = new Rivals(this);
     this.hookDaemons();
   }
 
@@ -819,8 +844,17 @@ class Game {
 
   async boot() {
     await restoreState(this.world);
+    this.rivals.seed();
     if (typeof window !== 'undefined') {
       this.world.start();
+      // 萬王之王（單機版）：每分鐘結算一次稅收、守衛增援與國戰
+      setInterval(() => {
+        try {
+          if (this.playing) this.rivals.tick();
+        } catch (e) {
+          console.error(e);
+        }
+      }, 60000);
       const save = () => this.world.saveAll().catch(() => {});
       window.addEventListener('beforeunload', save);
       document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());
@@ -1461,8 +1495,9 @@ class Item extends Obj {
     this.equipped = null;
     this.gold = 0;
     this.req = proto.req || null;
-    this.quality = 'common';
-    this.mods = null;
+    // 固定品質的獎勵物品可以在原型寫 quality 與 mods
+    this.quality = proto.quality || 'common';
+    this.mods = proto.mods ? { ...proto.mods } : null;
     this.plus = 0;
     this.affixNames = null;
   }
@@ -7100,6 +7135,7 @@ __exports.default = {
 };
 __defs["core/content/zones/gate.js"] = function (__exports, __require) {
 // 萬界星門：王都中央廣場往下。用 portal 〈代號〉 前往各異界（異界區域檔有 world 欄位就會自動列入）。
+// 大廳有錢莊分號與懸賞榜；往下是主線最終章「彗星之源」的星門深處。
 
 __exports.default = {
   id: 'gate',
@@ -7108,11 +7144,24 @@ __exports.default = {
   rooms: {
     hall: {
       name: '萬界星門',
-      desc: '中央廣場底下挖出了一座超帝國時代的圓形殿堂，殿心立著一道由九重光環構成的巨門。每一重光環裡都映著一座經典中文 MUD 的異界：雪亭四洲、臨安江湖、風雲城郭、沉沒坎德斯、異想魔門、揚州古道、苦境武林、坦格拉美亞、太虛修真。（輸入 portal 查看異界、stories 查看劇情線）',
-      exits: { up: 'capital/plaza' },
-      flags: ['city', 'safe'],
-      spawns: [{ npc: 'warden', max: 1 }],
-      details: { '光環|巨門|星門': '九重光環緩緩轉動，靠近時會聽見另一個世界的聲音——馬蹄、刀劍、龍吟、仙雷、風雷與鐘聲。' },
+      desc: '中央廣場底下挖出了一座超帝國時代的圓形殿堂，殿心立著一道由九重光環構成的巨門。每一重光環裡都映著一座經典中文 MUD 的異界：雪亭四洲、臨安江湖、風雲城郭、沉沒坎德斯、異想魔門、揚州古道、苦境武林、坦格拉美亞、太虛修真。殿堂一角擺著錢莊分號的櫃檯與一面懸賞榜，往異界的旅人都在這裡存放行囊。巨門底下有一道往下的螺旋階梯，階梯盡頭透出彗星般的藍白光。（輸入 portal 查看異界、stories 查看劇情線）',
+      exits: { up: 'capital/plaza', down: 'depths' },
+      flags: ['city', 'safe', 'bank'],
+      spawns: [{ npc: 'warden', max: 1 }, { npc: 'teller', max: 1 }],
+      details: {
+        '光環|巨門|星門': '九重光環緩緩轉動，靠近時會聽見另一個世界的聲音——馬蹄、刀劍、龍吟、仙雷、風雷與鐘聲。',
+        '櫃檯|錢莊': '格利斯錢莊在這裡開的分號，存款與倉庫和王都本號相通（deposit、withdraw、store、retrieve）。',
+        '懸賞榜|榜': '榜上貼滿了各異界的委託，向帳房打聽懸賞（ask teller about 懸賞）。',
+        '階梯|螺旋階梯': '階梯一路往下，越往下越冷，石壁上結著發光的霜。',
+      },
+    },
+    depths: {
+      name: '星門深處',
+      desc: '螺旋階梯的盡頭是一座倒懸的穹頂，九重光環的根部全都扎進這裡，像樹根一樣纏著一團不斷脈動的藍白光核——那是史坦德彗星落下的碎片。光核周圍的空間像水面一樣起伏，偶爾浮現出你在各個異界見過的景色。光核前站著一道與你一模一樣的影子。',
+      exits: { up: 'hall' },
+      flags: ['indoor'],
+      spawns: [{ npc: 'comet-shade', max: 1 }],
+      details: { '光核|碎片|彗星': '光核的脈動和你懷裡晶片碎片的光一明一滅，節奏完全一致。' },
     },
   },
   npcs: {
@@ -7124,10 +7173,58 @@ __exports.default = {
         '星門|異界|portal': '這道門能通往九個彼此不相干的世界。站在這裡輸入 portal 看清單，portal 〈代號〉 就能過去；到了那邊，回到入口輸入 portal home 就會回來。',
         '劇情|故事|stories': '每個世界都有一段等著有緣人的故事。輸入 stories 看看，然後去找那邊的人打聽。',
         '危險|等級': '那些世界的敵人不會因為你是外來者而手下留情。看清楚建議等級再走。復活點不會改變，死了還是會回到星團這邊。',
+        '彗星|碎片|源頭|深處': '彗星每隔四千年經過一次，每次都在這裡落下一點東西。超帝國的人用它點亮了星門，卻從來沒弄懂它到底想要什麼。底下那團光，會模仿走近它的人。',
       },
     },
+    teller: {
+      name: '帳房艾洛', ids: ['teller', '帳房', '艾洛', 'banker'], title: '格利斯錢莊星門分號', gender: 'male', level: 30,
+      desc: '一個戴著單片眼鏡的年輕帳房，算盤打得飛快。他的櫃檯和王都錢莊本號用超帝國的通訊晶片連著，帳目一筆不差。',
+      flags: ['nokill', 'banker', 'bounty'],
+      ask: {
+        '錢莊|存錢|倉庫': '這裡和王都本號相通：deposit 存錢、withdraw 領錢、store 寄存物品、retrieve 取回，storage 看倉庫清單。',
+      },
+    },
+    'comet-shade': {
+      name: '彗星之影', ids: ['comet shade', 'shade', '彗星之影', '影子'], title: '星門深處', gender: 'none', level: 115,
+      desc: '一道和你一模一樣的影子，身上流轉著你走過的每一個異界的光——刀光、劍氣、雷火、龍息。它用你的招式、你的呼吸，靜靜看著你。',
+      flags: ['boss'],
+      attackMsgs: [
+        '$N使出了$n在異界學來的招式，一模一樣地打向$n的$l！',
+        '$N身上閃過另一個世界的光，一掌拍向$n的$l。',
+        '$N像鏡子一樣映出$n的破綻，一擊直取$n的$l！',
+      ],
+      abilities: [
+        { name: '萬界回響', kind: 'damage', mult: 2.8, chance: 0.15, charge: true,
+          warn: '$N身上九重光環同時亮起，九個世界的力量正往它掌心匯聚……',
+          msg: '$N把九個世界的力量一口氣砸在$n身上，四周的景色像碎鏡一樣片片剝落！' },
+        { name: '星塵環', kind: 'aoe', mult: 1.5, chance: 0.12,
+          msg: '$N周身爆開一圈彗星的冰塵，像刀片一樣掃過所有人！' },
+        { name: '異界殘影', kind: 'summon', npc: 'comet-echo', count: 2, once: true, below: 0.6, chance: 0.6,
+          msg: '光核一陣脈動，兩道來自異界的殘影從穹頂的水面裡走了出來！' },
+        { name: '彗核燃燒', kind: 'enrage', mult: 1.4, below: 0.3, once: true, chance: 1,
+          msg: '$N不再模仿任何人，身體化作一團燃燒的藍白彗火——這才是它的真面目！' },
+      ],
+      drops: [
+        { item: 'common/comet-crystal', chance: 1 },
+        { item: 'common/comet-crystal', chance: 0.5 },
+        { item: 'common/jindan-pill', chance: 0.2 },
+      ],
+    },
+    'comet-echo': {
+      name: '異界殘影', ids: ['echo', '殘影', '異界殘影'], gender: 'none', level: 80,
+      desc: '一道從光核裡走出來的殘影，模樣在劍客、騎士、修士之間不停變換。',
+      flags: ['aggressive'],
+      attackMsgs: ['$N換成一名劍客的模樣，一劍刺向$n的$l！', '$N化作一名修士，掐訣打出一道雷光，擊向$n的$l。'],
+    },
   },
-  items: {},
+  items: {
+    'comet-heart': {
+      name: '彗心星環', ids: ['comet heart', 'ring', '彗心星環', '星環'], unit: '枚', type: 'armor',
+      armor: { slot: 'accessory', ac: 6 }, quality: 'legend', mods: { hp: 200, ward: 6, crit: 6 },
+      value: 4000, weight: 1,
+      desc: '彗星之影消散後留下的一枚光環，環內有九道細細的光在流轉，各自映著一個異界。戴上它，彷彿能同時聽見九個世界的心跳。',
+    },
+  },
 };
 
 
@@ -14453,6 +14550,8 @@ top tower 看登塔排行。
   areas             區域與異界的建議等級
 每個異界都有一條劇情線：找當地的關鍵人物打聽（劇情、任務），一路打倒小王，最後討伐魔王，完成可得稱號。
 有些人物出場時會唸詩號。quest 會顯示進行中的劇情步驟，travel quest 會帶你去下一個目標。
+星門大廳有錢莊分號（和王都相通）與懸賞榜（ask teller about 懸賞）。異界的菁英與首領會掉彗星碎晶。
+主線第二章會帶你走過異界，最後在星門深處面對「彗星之影」。
 `,
   set: `{HIY}◎ 個人設定 ◎{NOR}
   set brief on|off      移動時不顯示房間長描述
@@ -15113,6 +15212,11 @@ __exports.default = {
     for (const d of t.drops || []) {
       const id = w.resolveId(t.proto?.zone || 'common', d.item);
       if (w.protos.has(id) && w.rng.chance(d.chance ?? 1)) w.clone(id).moveTo(c);
+    }
+    // 異界的菁英與首領也會掉彗星碎晶（強化 +4 以上的材料），不必回星團才拿得到
+    const zone = w.zones.get(t.proto?.zone);
+    if (zone?.world && !t.summoned && (rank === 'boss' || rank === 'elite') && w.protos.has('common/comet-crystal')) {
+      if (w.rng.chance(rank === 'boss' ? 0.35 : 0.06)) w.clone('common/comet-crystal').moveTo(c);
     }
     // 掉落的兵器護具依怪物階級擲品質：精良 1 個詞綴、稀有 2 個、傳說 3 個（召喚物不掉好東西）
     if (w.d.items && !t.summoned) for (const it of c.inv) if (w.d.items.isGear(it) && it.quality === 'common') w.d.items.applyQuality(it, w.d.items.rollQuality(rank));
@@ -16354,7 +16458,7 @@ __exports.default = {
     const q = this.current(p);
     if (q) {
       o += `{HIY}【主線・星墜之子 ${p.quests.main.step + 1}/${MAIN.length}】${q.title}{NOR}\n  ${q.desc}\n`;
-      if (q.goal.count > 1) o += `  進度：${p.quests.main.progress.n || 0}/${q.goal.count}\n`;
+      if (q.goal.count > 1) o += `  進度：${this.progress(p, q)}/${q.goal.count}\n`;
     } else o += '{HIG}【主線】星墜之子 已完成。{NOR}\n';
     const s = p.quests.sect;
     if (s) o += `{HIY}【師門】{NOR}擊殺${s.name} ${s.n}/${s.count}${s.n >= s.count ? '　{HIG}已完成，回去向師父覆命（ask 師父 about 任務）{NOR}' : ''}\n`;
@@ -16379,18 +16483,18 @@ __exports.default = {
     if (r.title && !p.titles.includes(r.title)) {
       p.titles.push(r.title);
       p.title = r.title;
+      w.d.channel.system(`{HIY}【星團】${p.name}完成了主線「${q.title}」，獲得稱號「${r.title}」！{NOR}`);
     }
     p.tell(`{HIG}獎勵：${[r.exp && `${r.exp} 點經驗`, r.pot && `${r.pot} 點潛能`, r.gold && `${r.gold} 星團幣`, ...(r.items || []).map((i) => w.protos.get(i)?.name), r.title && `稱號「${r.title}」`].filter(Boolean).join('、')}{NOR}\n`);
     p.quests.main.step++;
     p.quests.main.progress = {};
     const next = this.current(p);
     if (next) p.tell(`\n{HIY}【主線】${next.title}{NOR}：${next.desc}\n`);
-    else {
-      p.tell('\n{HIW}光皇天照在王宮前庭接見了你。祂只是靜靜看了你一會兒，說了一句：「星團很大，去走走吧。」主線「星墜之子」到此告一段落。{NOR}\n');
-      w.d.channel.system(`{HIY}【星團】${p.name}完成了「星墜之子」的旅程，獲得稱號「星墜之子」！{NOR}`);
-    }
+    else p.tell('\n{HIW}史坦德彗星漸漸遠去，萬界星門的九重光環卻依然亮著。主線「星墜之子」全部完成——往後的路，由你自己決定。{NOR}\n');
     if (next?.goal.type === 'join' && p.family) this.complete(p);
     if (next?.goal.type === 'fatima' && p.fatima) this.complete(p);
+    if (next?.goal.type === 'lines' && this.progress(p, next) >= next.goal.count) this.complete(p);
+    if (next?.goal.type === 'world' && w.zones.get(p.room()?.zone)?.world) this.complete(p);
     w.d.login.save(p);
   },
 
@@ -16457,6 +16561,23 @@ __exports.default = {
     this.world.d.story?.onEnter(p, room);
     const q = this.current(p);
     if (q && q.goal.type === 'enter' && room.id === q.goal.room) this.complete(p);
+    if (q && q.goal.type === 'world' && this.world.zones.get(room.zone)?.world) this.complete(p);
+  },
+
+  // 完成一條異界劇情線之後
+  onLineDone(p) {
+    const q = this.current(p);
+    if (!q || q.goal.type !== 'lines') return;
+    const n = this.progress(p, q);
+    if (n >= q.goal.count) this.complete(p);
+    else p.tell(`{HIY}【主線】${q.title}：${n}/${q.goal.count}{NOR}\n`);
+  },
+
+  // 目前主線步驟的進度數字
+  progress(p, q = this.current(p)) {
+    if (!q) return 0;
+    if (q.goal.type === 'lines') return p.quests.linesDone?.length || 0;
+    return p.quests.main.progress.n || 0;
   },
 
   onJoin(p) {
@@ -16540,7 +16661,8 @@ __exports.default = {
 __defs["core/content/quests.js"] = function (__exports, __require) {
 // 主線「星墜之子」與師門任務、懸賞榜資料。
 // goal.type：ask（向 npc 打聽 topic）、kill（殺 target 原型 count 次）、give（把 item 交給 npc）、
-//            enter（走進 room）、join（拜入任一門派）、fatima（擁有法提瑪）、mhkill（搭乘 MH 擊殺 target）
+//            enter（走進 room）、join（拜入任一門派）、fatima（擁有法提瑪）、mhkill（搭乘 MH 擊殺 target）、
+//            world（走進任何一個異界）、lines（累計完成 count 條異界劇情線）
 
 const MAIN = [
   {
@@ -16592,6 +16714,42 @@ const MAIN = [
     done: '盜賊頭目的機體冒著黑煙倒下。不久，王宮派來使者：光皇天照想見見這位「從星空墜落的人」。',
     reward: { exp: 8000, pot: 2000, gold: 3000, title: '星墜之子' },
   },
+  // ---------- 第二章：萬界星門 ----------
+  {
+    id: 'gate', title: '星門異動',
+    desc: '光皇天照在王宮前庭接見了你，只說了一句：「星團很大，去走走吧。」離開王宮時，法提瑪工房的學徒氣喘吁吁地追上來：大師說晶片碎片又在發光了。回法提瑪工房問大師「星門」的事（ask meister about 星門）。',
+    goal: { type: 'ask', npc: 'capital/meister', topic: '星門|異界|彗星|碎片' },
+    done: '大師把碎片和星核並排放在光譜儀下：「星核裡的資料說，超帝國在王都中央廣場底下建了一座『萬界星門』，靠史坦德彗星落下的碎片點亮。彗星這次經過，九重光環全都醒了——每一重都通往另一個世界。你的碎片和它在共鳴。去看看吧，守門人諾瓦會告訴你怎麼走。」',
+    reward: { exp: 3000, pot: 1000, gold: 1000 },
+  },
+  {
+    id: 'portal', title: '初入異界',
+    desc: '從王都中央廣場往下（down）到萬界星門，輸入 portal 看九個異界的建議等級，挑一個適合你實力的走進去（portal 〈代號〉）。不知道選哪個，輸入 next。',
+    goal: { type: 'world' },
+    done: '另一個世界的風吹在你臉上，氣味、光線、連星空都不一樣了。懷裡的晶片碎片輕輕一震，好像在記下這裡的一切。看來每個異界的故事裡，都藏著彗星留下的痕跡。',
+    reward: { exp: 2000, pot: 800 },
+  },
+  {
+    id: 'echoes', title: '異界的回聲',
+    desc: '完成三條異界劇情線（stories 查看進度；異界入口附近的人通常知道當地的故事）。每完成一條，晶片碎片就會吸收一道彗星的回聲。',
+    goal: { type: 'lines', count: 3 },
+    done: '三道回聲在碎片裡交疊成一段模糊的影像：一團藍白的光，蹲踞在萬界星門的根部，正一點一點模仿著每個走過星門的人。',
+    reward: { exp: 30000, pot: 8000, gold: 10000, items: ['common/comet-crystal', 'common/comet-crystal'] },
+  },
+  {
+    id: 'six', title: '萬界行旅',
+    desc: '再完成更多異界劇情線，累計六條。碎片裡的影像越來越清楚了。',
+    goal: { type: 'lines', count: 6 },
+    done: '六道回聲合在一起，碎片終於指向了一個方向——萬界星門底下的螺旋階梯。守門人諾瓦看著你，輕輕點頭：「它已經學得夠像你了。下去吧。」',
+    reward: { exp: 60000, pot: 15000, gold: 20000, items: ['common/comet-crystal', 'common/comet-crystal'] },
+  },
+  {
+    id: 'source', title: '彗星之源',
+    desc: '從萬界星門往下到「星門深處」，擊敗模仿著你的「彗星之影」（建議實力 100 以上，可以組隊）。',
+    goal: { type: 'kill', target: 'gate/comet-shade', count: 1 },
+    done: '彗星之影的最後一絲光散進光核裡。光核安靜下來，九重光環同時發出一聲長長的鳴響，像是在道謝。你懷裡的晶片碎片化成了一枚光環——裡面流轉著九個世界的光。',
+    reward: { exp: 120000, pot: 30000, gold: 50000, items: ['gate/comet-heart'], title: '萬界行者' },
+  },
 ];
 
 // 師門任務：依玩家實力（約等於主要武功等級）挑選目標；不存在的原型會自動略過
@@ -16622,9 +16780,37 @@ const SECT_TARGETS = [
   { target: 'peak/thunder-ape', name: '雷紋巨猿', min: 65, max: 106 },
   { target: 'peak/lightning-serpent', name: '雷蛟', min: 70, max: 120 },
   { target: 'peak/fallen-cultivator', name: '墮修', min: 78, max: 400 },
+  // 異界（萬界星門 portal 過去；travel quest 會先帶你到星門）
+  { target: 'w-eastern/tengu', name: '謫仙妖鴉', min: 20, max: 39 },
+  { target: 'w-eastern/bone-soldier', name: '酆都鬼卒', min: 23, max: 47 },
+  { target: 'w-dream/page-bat', name: '皇極禁衛', min: 25, max: 49 },
+  { target: 'w-jianghu/cult-disciple', name: '神教教眾', min: 25, max: 49 },
+  { target: 'w-jianghu/renegade-monk', name: '少林叛僧', min: 27, max: 55 },
+  { target: 'w-xiake/wangfu-guard', name: '慕容世家家賊', min: 29, max: 58 },
+  { target: 'w-dream/moon-jelly', name: '龍泉妖魅', min: 30, max: 60 },
+  { target: 'w-jianghu/cliff-guard', name: '黑木崖守衛', min: 31, max: 61 },
+  { target: 'w-xiake/killer', name: '西夏一品堂殺手', min: 34, max: 68 },
+  { target: 'w-dream/nightmare-shade', name: '影魔侍從', min: 36, max: 72 },
+  { target: 'w-fengyun/lost-challenger', name: '金錢幫死士', min: 36, max: 73 },
+  { target: 'w-kok/bandit-knight', name: '暗影騎士', min: 36, max: 73 },
+  { target: 'w-xiake/snake-servant', name: '白駝山蛇奴', min: 39, max: 78 },
+  { target: 'w-kok/sewer-lich', name: '下水道巫妖', min: 42, max: 83 },
+  { target: 'w-fengyun/storm-puppet', name: '蝙蝠島暗衛', min: 42, max: 83 },
+  { target: 'w-lost/drowned-soldier', name: '坎德斯亡兵', min: 44, max: 88 },
+  { target: 'w-fengyun/gale-fiend', name: '西方魔教刺客', min: 47, max: 94 },
+  { target: 'w-lost/gargoyle', name: '聖堂石像鬼', min: 48, max: 96 },
+  { target: 'w-kok/winged-demon', name: '長翼惡魔', min: 51, max: 101 },
+  { target: 'w-lost/death-knight', name: '闇黑騎士', min: 52, max: 104 },
+  { target: 'w-lost/crypt-ghoul', name: '古墓食屍鬼', min: 56, max: 112 },
+  { target: 'w-pili/demon-soldier', name: '異度魔兵', min: 57, max: 114 },
+  { target: 'w-xiuzhen/underworld-guardian', name: '酆都四聖獸陰靈', min: 61, max: 122 },
+  { target: 'w-pili/blood-assassin', name: '血榜殺手', min: 62, max: 124 },
+  { target: 'w-pili/curse-puppet', name: '召陰式神', min: 68, max: 136 },
+  { target: 'w-xiuzhen/tribulation-guard', name: '紫霄天劫將', min: 73, max: 146 },
+  { target: 'w-pili/sand-rider', name: '赦生魔騎', min: 75, max: 150 },
 ];
 
-// 懸賞榜（王都酒館、哈斯哈傭兵公會）：min／max 是適合的玩家實力
+// 懸賞榜（王都酒館、哈斯哈傭兵公會、萬界星門帳房）：min／max 是適合的玩家實力
 const BOUNTIES = [
   { target: 'wilds/bandit-scout', count: 3, gold: 300, exp: 400, min: 15, max: 40, text: '北境荒原的盜賊斥候屢次搶劫商隊，討伐三名。' },
   { target: 'wilds/crystal-lizard', count: 3, gold: 250, exp: 350, min: 12, max: 35, text: '晶化蜥蜴咬傷了驛站的馱獸，討伐三隻。' },
@@ -16640,6 +16826,21 @@ const BOUNTIES = [
   { target: 'abyss/arc-guardian', count: 1, gold: 12000, exp: 20000, min: 70, max: 140, text: '學院懸賞：擊敗超帝國守護神「阿爾卡」。' },
   { target: 'peak/cloud-dragonling', count: 1, gold: 8000, exp: 14000, min: 80, max: 140, text: '雲龍幼體在雷劫峰上傷人，制伏它。' },
   { target: 'peak/peak-elder', count: 1, gold: 20000, exp: 35000, min: 95, max: 400, text: '讓守峰古修的殘魂安息。' },
+  // 異界的懸賞（萬界星門的帳房也收）
+  { target: 'w-eastern/nether-boss', count: 1, gold: 1600, exp: 2900, min: 30, max: 56, text: '雪亭四洲的幽冥地界出了個黑袍怪人，夜夜勾魂，討伐他。' },
+  { target: 'w-dream/hourglass-keeper', count: 1, gold: 2700, exp: 4900, min: 39, max: 73, text: '異想魔門的厲劍擎替魔道守關，擋了無數旅人，擊敗他。' },
+  { target: 'w-jianghu/yang-lianting', count: 1, gold: 3700, exp: 6700, min: 46, max: 85, text: '臨安江湖：楊蓮亭把持神教，假傳號令，擒下他。' },
+  { target: 'w-xiake/ouyang-ke', count: 1, gold: 4400, exp: 7800, min: 50, max: 92, text: '揚州古道：歐陽克仗著叔父的名頭橫行鄉里，教訓他。' },
+  { target: 'w-lost/death-knight', count: 3, gold: 6700, exp: 11500, min: 60, max: 112, text: '沉沒的坎德斯：闇黑騎士在廢城裡巡行，討伐三名。' },
+  { target: 'w-fengyun/heaven-champ', count: 1, gold: 6400, exp: 11500, min: 60, max: 112, text: '風雲城郭：上官金虹以金錢幫號令群雄，挫敗他。' },
+  { target: 'w-kok/modora', count: 1, gold: 7400, exp: 13300, min: 64, max: 120, text: '坦格拉美亞：惡魔莫多拉在地底召集魔物，討伐它。' },
+  { target: 'w-lost/court-mage', count: 1, gold: 8600, exp: 15600, min: 70, max: 130, text: '沉沒的坎德斯：宮廷法師尤麗被邪神蠱惑，阻止她。' },
+  { target: 'w-pili/blood-assassin', count: 3, gold: 9500, exp: 16200, min: 71, max: 133, text: '苦境武林：血榜殺手四處接單暗殺，清除三名。' },
+  { target: 'w-xiuzhen/qinguang-wang', count: 1, gold: 11000, exp: 19800, min: 79, max: 147, text: '太虛修真：秦廣王擅改生死簿，去和他講講道理。' },
+  { target: 'w-xiuzhen/wang-tianya', count: 1, gold: 27000, exp: 45600, min: 98, max: 182, text: '太虛修真：望天涯要以眾生為爐鼎飛昇，擊敗他。' },
+  { target: 'w-pili/bujianque', count: 1, gold: 17400, exp: 31400, min: 99, max: 185, text: '苦境武林：補劍缺為魔界鑄劍，打斷他的爐火。' },
+  { target: 'w-pili/jiuhuo', count: 1, gold: 18500, exp: 33300, min: 102, max: 190, text: '苦境武林：九禍坐鎮異度魔界的前線，擊退她。' },
+  { target: 'w-pili/zhuwu', count: 1, gold: 32300, exp: 54400, min: 106, max: 199, text: '苦境武林：銀鍠朱武率異度魔界叩關，正面擊敗他。' },
 ];
 
 Object.defineProperty(__exports, "MAIN", { enumerable: true, get: () => MAIN });
@@ -17370,8 +17571,13 @@ __exports.default = {
     return PLANET_OF_ZONE[zone] || 'delta';
   },
 
+  // 依建議等級由低到高排
   worlds() {
-    return [...this.world.zones.values()].filter((z) => z.world).map((z) => ({ zone: z.id, ...z.world, entry: z.world.entry || `${z.id}/entry` }));
+    const lo = (x) => Number(String(x.levels || '').match(/\d+/)?.[0] ?? 999);
+    return [...this.world.zones.values()]
+      .filter((z) => z.world)
+      .map((z) => ({ zone: z.id, ...z.world, entry: z.world.entry || `${z.id}/entry` }))
+      .sort((a, b) => lo(a) - lo(b));
   },
 
   // 跨行星或異界時，先要去的出入口
@@ -17450,6 +17656,8 @@ __exports.default = {
       if (g.type === 'join') return 'capital/training-yard';
       if (g.type === 'fatima') return 'capital/fatima-workshop';
       if (g.type === 'enter') return g.room;
+      // 異界篇：還沒進過異界就帶去星門；要累積劇情線時，有進行中的劇情就去那裡，否則回星門挑一個
+      if (g.type === 'world' || g.type === 'lines') return storyRoom || 'gate/hall';
     }
     if (me.quests.sect) return me.quests.sect.n >= me.quests.sect.count ? me.master && this.spawnRoomOf(me.master) : this.spawnRoomOf(me.quests.sect.target);
     if (me.quests.bounty) return this.spawnRoomOf(me.quests.bounty.target);
@@ -18034,6 +18242,7 @@ __exports.default = {
       w.d.items?.recallQuestItems(p, ids);
       if (line.finale) p.tell(`\n{HIW}${line.finale}{NOR}\n`);
       w.d.channel.system(`{HIM}【異界】${p.name}完成了劇情線「${line.title}」！{NOR}`);
+      w.d.quest?.onLineDone(p);
     } else {
       this.showStep(p, line);
       this.checkCollect(p, line);
@@ -18140,6 +18349,7 @@ __defs["core/daemons/items.js"] = function (__exports, __require) {
 
 const { REALMS } = __require("core/realms.js");
 const { Item } = __require("core/entity.js");
+const { AREAS } = __require("core/content/atlas.js");
 
 const QUALITY = {
   common: { name: '普通', color: '', affixes: 0 },
@@ -18187,14 +18397,76 @@ __exports.default = {
     return 1;
   },
 
-  // 需求境界：原型可以用 req: { realm: 'zhuji' } 指定，否則依強度自動算（tier 1 無需求）
+  // 需求境界：原型可以用 req: { realm: 'zhuji' } 指定。
+  // 沒指定時取兩者較低的：①依強度（傷害、護甲）②依出處等級（在哪裡拿得到）——
+  // 出處等級減 15 之後，那個實力的玩家通常修到什麼境界，就要求什麼境界，
+  // 這樣異界的商店貨、首領掉寶與劇情獎勵，在拿到它的地方就穿得上。
   reqRealm(it) {
     const r = it.req?.realm;
     if (r !== undefined) {
       const i = typeof r === 'number' ? r : REALMS.findIndex((x) => x.id === r);
       return Math.max(0, i);
     }
-    return this.isGear(it) ? this.tier(it) - 1 : 0;
+    if (!this.isGear(it)) return 0;
+    const byPower = this.tier(it) - 1;
+    const lv = this.sourceLevels().get(it.protoId);
+    return lv === undefined ? byPower : Math.min(byPower, this.typicalRealm(lv - 15));
+  },
+
+  // 實力 P 的玩家（技能練到上限）通常修到的境界：技能 ≈ P − 5，上限 = ∛(exp×10) × 境界倍率
+  typicalRealm(power) {
+    const S = Math.max(1, power - 5);
+    let r = 0;
+    for (let k = 0; k < REALMS.length; k++) {
+      const exp = (S / REALMS[r].mult) ** 3 / 10 - 100;
+      let nr = 0;
+      REALMS.forEach((x, i) => {
+        if (exp >= x.exp) nr = i;
+      });
+      if (nr <= r) return r;
+      r = nr;
+    }
+    return r;
+  },
+
+  // 區域的入口等級：異界看 world.levels，星團看區域表
+  zoneLevel(zoneId) {
+    const z = this.world.zones.get(zoneId);
+    const txt = z?.world?.levels || AREAS.find((a) => a.zone === zoneId)?.levels;
+    const m = String(txt || '').match(/\d+/);
+    return m ? Number(m[0]) : undefined;
+  },
+
+  // 每件物品「最早在哪個等級拿得到」：怪物身上的兵器護具與掉落看怪物等級、
+  // 商店與地上撿的看區域入口等級、劇情獎勵看該異界的最高等級
+  sourceLevels() {
+    if (this._levels) return this._levels;
+    const w = this.world;
+    const lv = new Map();
+    const note = (zone, ref, level) => {
+      if (!ref || level === undefined || Number.isNaN(level)) return;
+      const id = w.resolveId(zone, typeof ref === 'string' ? ref : ref.item);
+      if (!lv.has(id) || lv.get(id) > level) lv.set(id, level);
+    };
+    for (const z of w.content.zones || []) {
+      const zl = this.zoneLevel(z.id);
+      for (const n of Object.values(z.npcs || {})) {
+        if (n.level && !(n.flags || []).includes('nokill')) {
+          note(z.id, n.weapon, n.level);
+          for (const ref of n.wear || []) note(z.id, ref, n.level);
+          for (const ref of n.carry || []) note(z.id, ref, n.level);
+          for (const d of n.drops || []) note(z.id, d, n.level);
+        }
+        for (const ref of n.shop?.sells || []) note(z.id, ref, zl);
+      }
+      for (const r of Object.values(z.rooms || {})) for (const sp of r.spawns || []) if (sp.item) note(z.id, sp.item, zl);
+      if (z.story && z.world) {
+        const top = Number((String(z.world.levels).match(/\d+/g) || []).pop());
+        for (const st of z.story.steps || []) for (const ref of st.reward?.items || []) note(z.id, ref, top);
+      }
+    }
+    this._levels = lv;
+    return lv;
   },
 
   canEquip(me, it) {
@@ -18236,8 +18508,10 @@ __exports.default = {
   rename(it) {
     const base = it.baseName || it.name;
     it.baseName = base;
-    const q = { fine: 1.6, rare: 2.8, legend: 5 }[it.quality] || 1;
-    it.value = Math.round((this.world.protos.get(it.protoId)?.value ?? it.value) * q * (1 + (it.plus || 0) * 0.2));
+    const proto = this.world.protos.get(it.protoId);
+    // 原型自己寫好品質的（例如主線獎勵），價值已經算在原型裡
+    const q = proto?.quality ? 1 : { fine: 1.6, rare: 2.8, legend: 5 }[it.quality] || 1;
+    it.value = Math.round((proto?.value ?? it.value) * q * (1 + (it.plus || 0) * 0.2));
     const prefix = (it.affixNames || []).slice(0, 2).join('');
     it.name = `${it.plus ? `+${it.plus} ` : ''}${prefix}${base}`;
   },
@@ -18441,7 +18715,7 @@ const HINTS = {
   capital: '這裡是格利斯王都。不知道路的話，輸入 travel 看地標清單，travel 〈地標〉 會自動帶你過去。',
   gear: '你拿到了一件帶特殊屬性的裝備！look 它可以看詳細數值。到兵器鋪或防具鋪可以用 enhance 強化。',
   heavy: '你的背包快裝不下了。賣掉用不到的東西（當鋪 sell），或到錢莊用 store 寄存。',
-  gate: '萬界星門通往七個異界，每個都有自己的劇情線。輸入 portal 看清單，stories 看劇情進度。',
+  gate: '萬界星門通往九個異界，每個都有自己的劇情線。輸入 portal 看清單（含建議等級），stories 看劇情進度。大廳的帳房艾洛是錢莊分號，也收懸賞委託。',
 };
 
 __exports.default = {
@@ -18480,14 +18754,47 @@ __exports.default = {
     const next = REALMS[p.realm + 1];
     if (next && p.exp >= next.exp && tips.length < 3) tips.push(`經驗已夠突破到「${next.name}」：內力上限需要 ${next.neili}（目前 ${p.maxNeili}）${next.item ? `，還要準備突破材料` : ''}，然後 breakthrough。`);
     if (tips.length < 3) {
-      const fit = AREAS.find((a) => {
-        const [lo, hi] = a.levels.split('–').map(Number);
-        return power >= lo && power <= hi && a.zone !== 'village';
-      });
-      const z = fit && w.zones.get(fit.zone);
-      if (z) tips.push(`以你目前的實力（約 ${power}），適合去「${z.name}」練功：${fit.how}。`);
+      const spot = this.trainingSpot(p, power);
+      if (spot) tips.push(spot);
     }
     return tips.slice(0, 3);
+  },
+
+  // 依實力推薦練功地點：主線走到異界篇之後（或實力 25 以上），優先推薦劇情還沒完成的異界
+  trainingSpot(p, power) {
+    const w = this.world;
+    const range = (txt) => (String(txt).match(/\d+/g) || []).map(Number);
+    const fits = (txt, slack = 0) => {
+      const [lo, hi] = range(txt);
+      return lo !== undefined && power >= lo - slack && power <= (hi ?? lo) + slack;
+    };
+    const gap = (t) => {
+      const [lo, hi] = range(t);
+      return Math.abs((lo + (hi ?? lo)) / 2 - power);
+    };
+    const done = new Set(p.quests.linesDone || []);
+    const active = new Set(Object.keys(p.quests.lines || {}));
+    const worlds = w.d.nav?.worlds() || [];
+    const lineOf = (zone) => [...(w.d.story?.lines.values() || [])].find((l) => l.zone === zone);
+    const wantWorld = power >= 25 || p.quests.main.step >= MAIN.findIndex((q) => q.id === 'portal');
+    if (wantWorld) {
+      const pickWorld = worlds
+        .filter((x) => fits(x.levels))
+        .map((x) => ({ x, line: lineOf(x.zone) }))
+        .filter(({ line }) => line && !done.has(line.id) && !active.has(line.id) && power >= (line.min ?? 0))
+        // 等級區間的中點最接近目前實力的優先
+        .sort((a, b) => gap(a.x.levels) - gap(b.x.levels))[0];
+      if (pickWorld) {
+        const { x, line } = pickWorld;
+        return `以你目前的實力（約 ${power}），可以去異界「${x.name.replace(/^異界・/, '')}」：到萬界星門輸入 portal ${x.key}，那裡的劇情線「${line.title}」你還沒走過。`;
+      }
+    }
+    const home = AREAS.filter((a) => (a.zone !== 'village' || power < 10) && fits(a.levels)).sort((a, b) => gap(a.levels) - gap(b.levels))[0];
+    const z = home && w.zones.get(home.zone);
+    if (z) return z.id === 'village' ? `以你目前的實力（約 ${power}），先在星墜村附近練練：村東的野豬、墜落地點的晶化野獸，再到練武場 learn trainer 學基本功。` : `以你目前的實力（約 ${power}），適合去「${z.name}」練功：${home.how}。`;
+    const any = wantWorld && worlds.find((x) => fits(x.levels, 10));
+    if (any) return `以你目前的實力（約 ${power}），可以去異界「${any.name.replace(/^異界・/, '')}」練功（萬界星門 portal ${any.key}）。`;
+    return null;
   },
 };
 
@@ -18639,7 +18946,7 @@ __exports.default = {
     if (main) {
       entries.push({
         kind: 'main', title: main.title, step: p.quests.main.step + 1, total: MAIN.length, desc: main.desc,
-        progress: main.goal.count > 1 ? `${p.quests.main.progress.n || 0}/${main.goal.count}` : null,
+        progress: main.goal.count > 1 ? `${w.d.quest.progress(p, main)}/${main.goal.count}` : null,
       });
     }
     const s = p.quests.sect;
@@ -20417,6 +20724,279 @@ class MemoryStorage {
 
 Object.defineProperty(__exports, "MemoryStorage", { enumerable: true, get: () => MemoryStorage });
 };
+__defs["gfx/nations.js"] = function (__exports, __require) {
+// 萬王之王（單機版）：電腦國家、國戰事件、領地稅收與守衛增援。
+// 多人版的國家要靠其他玩家互相爭奪據點；單機版只有自己一個人，所以由電腦扮演三個對手國家。
+// 只使用核心既有的資料（world.state.nations／claims）與函式（spawnGuard、guardIn、claimText），不修改核心。
+
+const { Npc } = __require("core/entity.js");
+
+// 電腦國家：名字與君主都是原創
+const AI_NATIONS = [
+  { name: '赤焰王國', king: '赤焰女王', color: '#e0564f', treasury: 12000, claims: 2, desc: '以火焰紋章為旗的騎士王國，擅長正面衝鋒。' },
+  { name: '蒼穹聯邦', king: '蒼穹執政官', color: '#4fa3e0', treasury: 20000, claims: 1, desc: '商人與工匠組成的聯邦，國庫最充實，守衛也最強。' },
+  { name: '霜狼部族', king: '霜狼大汗', color: '#9fd8e8', treasury: 8000, claims: 1, desc: '從北方冰原南下的遊牧部族，喜歡趁虛而入。' },
+];
+
+const PALETTE = ['#f2c14e', '#7bd389', '#c38cff', '#ff9f68', '#5ad1c8', '#ff7aa2'];
+
+const TAX_PER_CLAIM = 30; // 每個據點每分鐘為國庫帶來的稅收
+const WAR_EVERY = 6; // 平均幾分鐘發生一次國戰事件
+const RESPAWN_MIN = 4; // 守衛被打倒後幾分鐘補上
+const LOG_MAX = 30;
+const PROTECT_MIN = 20; // 玩家剛占領的據點有幾分鐘不會被攻打
+
+function nationColor(world, id) {
+  const n = world.state.nations[id];
+  if (n?.color) return n.color;
+  let h = 0;
+  for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return PALETTE[h % PALETTE.length];
+}
+
+// 和核心 spawnGuard 的公式一致：國庫越多，守衛越強
+function guardLevel(n) {
+  return Math.min(80, 25 + Math.floor((n?.treasury || 0) / 2000));
+}
+
+function claimRooms(world) {
+  return [...world.rooms.values()].filter((r) => r.has('claimable'));
+}
+
+function claimsOf(world, nid) {
+  return Object.entries(world.state.claims || {}).filter(([, c]) => c === nid).map(([r]) => r);
+}
+
+class Rivals {
+  constructor(game) {
+    this.game = game;
+    this.enabled = true;
+  }
+
+  get w() {
+    return this.game.world;
+  }
+
+  get state() {
+    const s = this.w.state;
+    s.gfxRivals ||= { log: [], minute: 0, down: {}, protect: {}, owned: {} };
+    s.gfxRivals.protect ||= {};
+    s.gfxRivals.owned ||= {};
+    s.gfxRivals.log ||= [];
+    s.gfxRivals.down ||= {};
+    return s.gfxRivals;
+  }
+
+  aiNations() {
+    return Object.values(this.w.state.nations).filter((n) => n.ai);
+  }
+
+  // 第一次載入時建立電腦國家，把一部分無主據點分給它們
+  seed() {
+    const w = this.w;
+    if (this.state.seeded) return false;
+    w.state.claims ||= {};
+    const free = claimRooms(w).filter((r) => !w.state.claims[r.id]);
+    for (const def of AI_NATIONS) {
+      const id = `n${w.state.nextNation++}`;
+      w.state.nations[id] = { id, name: def.name, king: def.king, members: {}, treasury: def.treasury, created: Date.now(), ai: true, color: def.color, desc: def.desc };
+      for (let i = 0; i < def.claims && free.length; i++) {
+        const room = free.splice(w.rng.range(0, free.length - 1), 1)[0];
+        w.state.claims[room.id] = id;
+      }
+    }
+    this.state.seeded = Date.now();
+    w.d.nation.restoreGuards();
+    return true;
+  }
+
+  record(text, mine) {
+    const log = this.state.log;
+    log.unshift({ t: Date.now(), text, mine: !!mine });
+    log.length = Math.min(log.length, LOG_MAX);
+  }
+
+  // 對玩家說一句國戰訊息（會出現在訊息區，也會跳出提示）
+  tell(text) {
+    this.game.player?.tell(`{HIY}【國戰】${text}{NOR}\n`);
+  }
+
+  // 每分鐘呼叫一次：收稅、補守衛、偶爾發生國戰
+  tick() {
+    const w = this.w;
+    const p = this.game.player;
+    if (!p || !this.enabled) return;
+    const st = this.state;
+    st.minute = (st.minute || 0) + 1;
+    // 玩家新占領的據點：給一段保護期
+    const owned = {};
+    for (const [roomId, nid] of Object.entries(w.state.claims || {})) {
+      if (nid !== p.nation) continue;
+      owned[roomId] = 1;
+      if (!st.owned[roomId]) st.protect[roomId] = st.minute + PROTECT_MIN;
+    }
+    st.owned = owned;
+    // 稅收
+    for (const n of Object.values(w.state.nations)) {
+      const count = claimsOf(w, n.id).length;
+      n.treasury = (n.treasury || 0) + count * TAX_PER_CLAIM + (n.ai ? 15 : 0);
+    }
+    // 守衛增援
+    for (const [roomId, nid] of Object.entries(w.state.claims || {})) {
+      const room = w.room(roomId);
+      if (!room || !w.state.nations[nid]) continue;
+      if (w.d.nation.guardIn(room)) {
+        delete st.down[roomId];
+        continue;
+      }
+      st.down[roomId] ||= st.minute;
+      if (st.minute - st.down[roomId] >= RESPAWN_MIN && p.room() !== room) {
+        w.d.nation.spawnGuard(room, nid);
+        delete st.down[roomId];
+        if (nid === p.nation) this.tell(`${w.state.nations[nid].name}派出新的守衛進駐${room.name}。`);
+      }
+    }
+    if (this.resolveRaid()) return;
+    if (!st.raid && w.rng.chance(1 / WAR_EVERY)) this.war();
+  }
+
+  // 親自守城的結果：先鋒被打倒就守住；玩家離開或倒下時先鋒還在，據點就失守
+  resolveRaid() {
+    const w = this.w;
+    const p = this.game.player;
+    const raid = this.state.raid;
+    if (!raid) return false;
+    const room = w.room(raid.room);
+    const attacker = w.state.nations[raid.nation];
+    const g = room?.livings().find((l) => l.raider === raid.nation);
+    const alive = g && g.hp > 0 && g.unconscious <= 0;
+    if (!room || !attacker || w.state.claims[raid.room] !== p.nation) {
+      if (g) w.removeLiving(g);
+      delete this.state.raid;
+      return true;
+    }
+    if (!alive) {
+      if (g) w.removeLiving(g);
+      delete this.state.raid;
+      const n = w.state.nations[p.nation];
+      if (n) n.treasury += 500;
+      const text = `你在${room.name}擊退了「${attacker.name}」的先鋒，守住了據點！國庫獲得戰利品 500 星團幣。`;
+      this.record(text, true);
+      this.tell(text);
+      return true;
+    }
+    if (p.room() !== room || p.ghost) {
+      w.removeLiving(g);
+      delete this.state.raid;
+      this.flip(room, attacker.id);
+      const text = `你沒能守住${room.name}，「${attacker.name}」插上了他們的旗幟。`;
+      this.record(text, true);
+      this.tell(text);
+      return true;
+    }
+    return false;
+  }
+
+  // 國戰事件：電腦國家擴張、攻打玩家或彼此攻打
+  war() {
+    const w = this.w;
+    const p = this.game.player;
+    const ais = this.aiNations();
+    if (!ais.length) return null;
+    const attacker = w.rng.pick(ais);
+    const rooms = claimRooms(w);
+    const free = rooms.filter((r) => !w.state.claims[r.id]);
+    const st = this.state;
+    const mine = p.nation ? rooms.filter((r) => w.state.claims[r.id] === p.nation && (st.protect[r.id] || 0) <= st.minute) : [];
+    const others = rooms.filter((r) => w.state.claims[r.id] && w.state.claims[r.id] !== attacker.id && w.state.claims[r.id] !== p.nation);
+    // 受保護的玩家據點不會被選為目標（free／others 本來就不含玩家據點）
+    let target = null;
+    if (mine.length && w.rng.chance(0.55)) target = w.rng.pick(mine);
+    else if (free.length && w.rng.chance(0.6)) target = w.rng.pick(free);
+    else if (others.length) target = w.rng.pick(others);
+    else if (free.length) target = w.rng.pick(free);
+    if (!target) return null;
+    return this.attack(attacker, target);
+  }
+
+  attack(attacker, room) {
+    const w = this.w;
+    const p = this.game.player;
+    const N = w.d.nation;
+    const ownerId = w.state.claims[room.id];
+    const owner = ownerId ? w.state.nations[ownerId] : null;
+    const isMine = !!owner && ownerId === p.nation;
+    // 無主據點：直接插旗
+    if (!owner) {
+      this.flip(room, attacker.id);
+      const text = `「${attacker.name}」占領了無主的據點${room.name}。`;
+      this.record(text, false);
+      if (p.nation) this.tell(text);
+      return { kind: 'expand', room: room.id, nation: attacker.id };
+    }
+    // 玩家剛好在被攻打的據點：敵軍先鋒直接殺到眼前，由玩家親自迎戰
+    if (isMine && p.room() === room) {
+      const g = this.spawnRaider(room, attacker);
+      this.tell(`「${attacker.name}」的先鋒殺進了${room.name}！擊退${g.name}就能守住據點。`);
+      this.record(`「${attacker.name}」的先鋒突襲${room.name}。`, true);
+      return { kind: 'raid', room: room.id, nation: attacker.id };
+    }
+    const guard = N.guardIn(room);
+    const att = guardLevel(attacker) + w.rng.range(0, 18);
+    const def = (guard ? guard.level : 0) + (guard ? 8 : 0);
+    if (att > def) {
+      this.flip(room, attacker.id);
+      const text = `「${attacker.name}」攻陷了「${owner.name}」的據點${room.name}。`;
+      this.record(text, isMine);
+      if (isMine) this.tell(`${text}國庫越充實，守衛就越強；也可以親自去把它奪回來。`);
+      else if (p.nation) this.tell(text);
+      return { kind: 'won', room: room.id, nation: attacker.id, from: ownerId };
+    }
+    const text = `「${owner.name}」在${room.name}擊退了「${attacker.name}」的進攻。`;
+    this.record(text, isMine);
+    if (isMine) this.tell(text);
+    return { kind: 'held', room: room.id, nation: attacker.id, from: ownerId };
+  }
+
+  flip(room, nid) {
+    const w = this.w;
+    const N = w.d.nation;
+    const g = N.guardIn(room);
+    if (g) w.removeLiving(g);
+    w.state.claims[room.id] = nid;
+    delete this.state.down[room.id];
+    N.spawnGuard(room, nid);
+  }
+
+  spawnRaider(room, attacker) {
+    const w = this.w;
+    const level = Math.max(20, guardLevel(attacker) - 4);
+    const g = new Npc(w, {
+      name: `${attacker.name}先鋒`, ids: ['raider', 'vanguard', '先鋒', '敵軍先鋒'], gender: 'male', level,
+      desc: `一名舉著${attacker.name}旗幟的先鋒，正要拔掉這裡的旗子。`,
+      flags: ['aggressive'],
+    });
+    g.raider = attacker.id;
+    w.livings.add(g);
+    g.moveTo(room);
+    this.state.raid = { room: room.id, nation: attacker.id };
+    room.broadcast(`{HIR}${g.name}舉著${attacker.name}的旗幟衝了進來，直撲據點的旗桿！{NOR}\n`);
+    // 主動怪的反應交給核心：下一個脈動就會撲向玩家
+    const p = this.game.player;
+    if (p?.room() === room) w.d.life.checkAggro(room, p);
+    return g;
+  }
+}
+
+Object.defineProperty(__exports, "AI_NATIONS", { enumerable: true, get: () => AI_NATIONS });
+Object.defineProperty(__exports, "TAX_PER_CLAIM", { enumerable: true, get: () => TAX_PER_CLAIM });
+Object.defineProperty(__exports, "PROTECT_MIN", { enumerable: true, get: () => PROTECT_MIN });
+Object.defineProperty(__exports, "nationColor", { enumerable: true, get: () => nationColor });
+Object.defineProperty(__exports, "guardLevel", { enumerable: true, get: () => guardLevel });
+Object.defineProperty(__exports, "claimRooms", { enumerable: true, get: () => claimRooms });
+Object.defineProperty(__exports, "claimsOf", { enumerable: true, get: () => claimsOf });
+Object.defineProperty(__exports, "Rivals", { enumerable: true, get: () => Rivals });
+};
 __defs["gfx/mapview.js"] = function (__exports, __require) {
 // 區域地圖：用 canvas 畫出目前區域的地塊、道路、人物棋子與任務指標。可拖曳、縮放，點格子就走過去。
 
@@ -20424,6 +21004,7 @@ const { layoutZone, VEC } = __require("gfx/layout.js");
 const { terrainOf, roomIcon, paintTile, PALETTE, roundRect } = __require("gfx/terrain.js");
 const { classifyLiving, drawToken, itemIcon } = __require("gfx/tokens.js");
 const { Living, Item } = __require("core/entity.js");
+const { nationColor } = __require("gfx/nations.js");
 
 const TILE = 96;
 const GAP = 42;
@@ -20801,6 +21382,61 @@ class MapView {
     ctx.stroke();
   }
 
+  // 萬王之王的據點：格子外框染上國家顏色，左上角插一面旗（自己國家的旗上有金星，無主是灰旗）
+  drawTerritory(ctx, room, x, y) {
+    const w = this.world;
+    const nid = w.state.claims?.[room.id];
+    const n = nid ? w.state.nations[nid] : null;
+    const color = n ? nationColor(w, nid) : '#8a93a6';
+    const mine = n && nid === this.game.player?.nation;
+    if (n) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 3;
+      ctx.setLineDash(mine ? [] : [8, 5]);
+      roundRect(ctx, x + 2, y + 2, TILE - 4, TILE - 4, TILE * 0.13);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 旗子插在格子右上角、一半露出格子外，才不會被人物棋子蓋住
+    const px = x + TILE - 26;
+    const py = y - 12;
+    const wave = Math.sin(performance.now() / 300 + x) * 1.5;
+    ctx.save();
+    ctx.strokeStyle = '#e8e2d0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px, py + 30);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px + 1, py + 1);
+    ctx.quadraticCurveTo(px + 11, py - 2 + wave, px + 22, py + 2);
+    ctx.lineTo(px + 22, py + 15);
+    ctx.quadraticCurveTo(px + 11, py + 12 + wave, px + 1, py + 15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (mine) {
+      ctx.fillStyle = '#ffd36a';
+      ctx.font = `bold 10px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', px + 11.5, py + 8.5);
+    } else if (!n) {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.font = `bold 9px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('?', px + 11.5, py + 8.5);
+    }
+    ctx.restore();
+  }
+
   drawRoom(ctx, room, snap, here) {
     const c = this.center(room.id);
     const x = c.x - TILE / 2;
@@ -20819,7 +21455,8 @@ class MapView {
       ctx.stroke();
     }
     if (this.hover?.kind === 'room' && this.hover.data === room.id && !here) this.drawHoverRing(ctx, c);
-    const icon = roomIcon(room, this.world);
+    if (room.has('claimable')) this.drawTerritory(ctx, room, x, y);
+    const icon = room.has('claimable') ? null : roomIcon(room, this.world);
     if (icon) {
       ctx.font = `16px ${EMOJI}`;
       ctx.textAlign = 'center';
@@ -22228,6 +22865,7 @@ const { MAIN } = __require("core/content/quests.js");
 const { LANDMARKS, AREAS, ROUTES } = __require("core/content/atlas.js");
 const { classifyLiving, drawToken, itemIcon, DIFF_NAMES } = __require("gfx/tokens.js");
 const { terrainOf, TERRAIN_NAMES } = __require("gfx/terrain.js");
+const { nationColor, guardLevel, claimRooms, claimsOf, TAX_PER_CLAIM, PROTECT_MIN } = __require("gfx/nations.js");
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (s, root = document) => root.querySelector(s);
@@ -22527,7 +23165,11 @@ class UI {
       badges.push(`<span class="badge">${w.d.nature.isNight() ? '🌙 夜' : '☀️ 日'}・${wname}</span>`);
     }
     const claim = w.d.nation?.claimText(room);
-    if (claim) badges.push(`<span class="badge">${markup(claim, false)}</span>`);
+    if (claim) {
+      const nid = w.state.claims?.[room.id];
+      badges.push(`<span class="badge">${this.flag(nid)}${markup(claim.trim(), false)}</span>`);
+      if (nid && nid === this.p.nation) badges.push('<span class="badge c-HIG">本國領地・經驗 +10%</span>');
+    }
     $('#room-badges').innerHTML = badges.join('');
     $('#room-desc').textContent = room.desc;
     this.renderRoomActions(room);
@@ -22547,7 +23189,11 @@ class UI {
     for (const r of ROUTES[room.id] || []) acts.push([`🚀 搭船：${r.name}（${r.cost}）`, `fly ${r.key}`]);
     if (room.zone === 'gate') for (const z of w.d.nav.worlds()) acts.push([`🌀 ${z.name}（${z.levels}）`, `portal ${z.key}`]);
     if (room.has('portal')) acts.push(['🌀 返回萬界星門', 'portal home']);
-    if (room.has('claimable') && p.nation) acts.push(['🚩 占領據點', 'claim']);
+    if (room.has('claimable')) {
+      const nid = w.state.claims?.[room.id];
+      if (p.nation && nid !== p.nation) acts.push([w.d.nation.guardIn(room) && nid ? '🚩 占領據點（先擊敗守衛）' : '🚩 占領據點', 'claim']);
+      acts.push(['🏰 國家', () => this.openNation()]);
+    }
     if (w.d.items?.smithIn(room)) acts.push(['🔨 強化裝備', () => this.openInventory({ enhance: true })]);
     if (w.d.items?.atBank(p)) acts.push(['📦 錢莊倉庫', () => this.openBank()]);
     const items = room.inv.filter((o) => o instanceof Item && !o.has('noget'));
@@ -22578,6 +23224,8 @@ class UI {
       const tags = [];
       if (l.rank === 'boss') tags.push('<span class="c-HIR">首領</span>');
       else if (l.rank === 'elite') tags.push('<span class="c-HIY">菁英</span>');
+      if (l.claimGuard || l.raider) tags.push(this.nationName(l.claimGuard || l.raider));
+      if (l.raider) tags.push('<span class="c-HIR">敵軍先鋒</span>');
       if (l instanceof Player) tags.push('玩家');
       else if (l.isFatima) tags.push('<span class="c-HIM">法提瑪</span>');
       else if (l.shop) tags.push('商人');
@@ -22594,7 +23242,7 @@ class UI {
       const q = document.createElement('div');
       q.className = 'q';
       const quick = [];
-      if (l instanceof Npc && (Object.keys(l.ask).length || this.storyTopics(l).length)) quick.push(['💬', '對話', () => this.openDialog(l)]);
+      if (l instanceof Npc && this.canTalk(l)) quick.push(['💬', '對話', () => this.openDialog(l)]);
       if (l.shop) quick.push(['🛒', '商店', () => this.openShop(l)]);
       if (l instanceof Npc && !l.has('nokill') && !l.isFatima) quick.push(['⚔️', '攻擊', () => this.send(`kill ${this.livingRef(l)}`)]);
       for (const [ic, label, fn] of quick) {
@@ -22689,7 +23337,8 @@ class UI {
       acts.push(['💬 私聊…', () => this.prefill(`tell ${l.id} `)], ['🤺 切磋', () => this.send(`fight ${l.id}`)], ['🤝 結拜', () => this.send(`swear ${l.id}`)],
         ['👥 邀請組隊', () => this.send(`team invite ${l.id}`)]);
     } else {
-      if (Object.keys(l.ask || {}).length || this.storyTopics(l).length) acts.push(['💬 對話', () => this.openDialog(l)]);
+      if (this.canTalk(l)) acts.push(['💬 對話', () => this.openDialog(l)]);
+      if (l.has('bounty')) acts.push(['📜 懸賞榜', () => this.openDialog(l, null, '懸賞')]);
       if (l.shop) acts.push(['🛒 商店', () => this.openShop(l)]);
       if (l.master) acts.push(['🙇 拜師', () => this.send(`bai ${ref}`)], ['📖 學藝', () => this.openLearn(l)]);
       if (l.has('banker')) acts.push(['🏦 錢莊', () => this.openBank()]);
@@ -22791,7 +23440,7 @@ class UI {
     if (!this.p) return;
     const map = {
       inventory: () => this.openInventory(opts), skills: () => this.openSkills(), character: () => this.openCharacter(), quest: () => this.openQuest(),
-      cultivate: () => this.openCultivate(), atlas: () => this.openAtlas(), settings: () => this.openSettings(), help: () => this.openHelp(),
+      cultivate: () => this.openCultivate(), atlas: () => this.openAtlas(), nation: () => this.openNation(), settings: () => this.openSettings(), help: () => this.openHelp(),
     };
     map[kind]?.();
   }
@@ -22829,6 +23478,23 @@ class UI {
     return [...new Set(out)];
   }
 
+  // 核心在 ask 裡另外處理、不會列在 l.ask 的話題：懸賞、罰金、師門任務、借練習機
+  sysTopics(l) {
+    const p = this.p;
+    const out = [];
+    if (l.has('bounty')) {
+      out.push(['📜 懸賞', '懸賞']);
+      if (p.wanted > 0) out.push([`⚖️ 繳罰金（${p.wanted * 2}）`, '罰金']);
+    }
+    if (l.master && !l.master.public && p.family === l.master.family) out.push(['🏯 師門任務', '任務']);
+    if (l.has('mhdealer') && !p.mhOwned?.length) out.push(['🦾 借練習機', '借機']);
+    return out;
+  }
+
+  canTalk(l) {
+    return Object.keys(l.ask || {}).length > 0 || this.storyTopics(l).length > 0 || this.sysTopics(l).length > 0;
+  }
+
   giveGoals(l) {
     const p = this.p;
     const items = [];
@@ -22842,7 +23508,7 @@ class UI {
     return items.map((id) => p.inv.find((o) => o.protoId === id)).filter(Boolean);
   }
 
-  openDialog(l, first) {
+  openDialog(l, first, topic) {
     const body = this.showModal(`與${l.name}交談`, 'dialog');
     const ref = this.livingRef(l);
     body.innerHTML = `<div class="dialog"><div class="who"></div><div><div class="bubble">${esc(first || '')}</div><div class="topics"></div>
@@ -22864,6 +23530,7 @@ class UI {
       const story = this.storyTopics(l);
       const normal = Object.keys(l.ask || {}).filter((k) => k !== 'default').map(firstSyn).filter((t) => !story.includes(t));
       for (const t of story) topicsEl.appendChild(chip(`❗ ${t}`, () => ask(t), 'story'));
+      for (const [label, t] of this.sysTopics(l)) topicsEl.appendChild(chip(label, () => ask(t), 'sys'));
       for (const t of normal) topicsEl.appendChild(chip(t, () => ask(t)));
       for (const it of this.giveGoals(l)) {
         topicsEl.appendChild(chip(`🎁 交出${it.name}`, async () => {
@@ -22874,6 +23541,7 @@ class UI {
       }
     };
     renderTopics();
+    if (topic) ask(topic);
     $('.ask-form', body).addEventListener('submit', (e) => {
       e.preventDefault();
       const input = $('input', e.currentTarget);
@@ -23178,7 +23846,9 @@ class UI {
       <dt>經驗</dt><dd>${p.exp.toLocaleString()}</dd><dt>潛能</dt><dd>${p.pot.toLocaleString()}</dd>
       <dt>星團幣</dt><dd>${p.gold.toLocaleString()}（存款 ${p.bank.toLocaleString()}）</dd><dt>門派</dt><dd>${esc(w.d.rank.familyName(p.family))}</dd>
       <dt>實力</dt><dd>約 ${w.d.skills.power(p)}</dd><dt>名望</dt><dd>${p.fame}</dd><dt>擊殺／死亡</dt><dd>${p.kills}／${p.deaths}</dd>
-      <dt>試煉塔</dt><dd>第 ${p.tower || 0} 層</dd>${p.wanted > 0 ? '<dt>通緝</dt><dd class="c-HIR">通緝中</dd>' : ''}</dl></div></div>`);
+      <dt>試煉塔</dt><dd>第 ${p.tower || 0} 層</dd>${p.wanted > 0 ? '<dt>通緝</dt><dd class="c-HIR">通緝中</dd>' : ''}
+      <dt>國家</dt><dd>${p.nation && w.state.nations[p.nation] ? `${this.nationName(p.nation)}・${esc(w.state.nations[p.nation].members[p.id] || '國民')}` : '無國籍'}</dd>
+      <dt>配偶</dt><dd>${p.spouse ? esc(p.spouse.name) : '—'}</dd><dt>結拜</dt><dd>${p.sworn?.length ? p.sworn.map((x) => esc(x.name)).join('、') : '—'}</dd></dl></div></div>`);
     const out = document.createElement('div');
     out.className = 'textout';
     out.style.marginTop = '10px';
@@ -23186,6 +23856,7 @@ class UI {
       ['📋 詳細資料', async () => (out.innerHTML = markup(await this.game.capture('score')))],
       ['⚡ 嘗試突破', async () => (out.innerHTML = markup(await this.game.capture('breakthrough')))],
       ['🏆 排行榜', async () => (out.innerHTML = markup(await this.game.capture('top')))],
+      ['🏰 國家', () => this.openNation()],
     ]));
     body.appendChild(out);
   }
@@ -23259,17 +23930,131 @@ class UI {
     render();
   }
 
+  // 走到某個房間：找得到路就自己走，找不到就交給核心的 travel（會搭船、走星門）
+  goTo(roomId) {
+    this.closeModal();
+    const p = this.p;
+    if (this.w.d.nav.findPath(p, p.room().id, roomId)) this.game.walkTo(roomId);
+    else this.send(`travel ${roomId}`);
+  }
+
+  // ---------- 萬王之王：國家 ----------
+  flag(nid) {
+    const n = nid && this.w.state.nations[nid];
+    const color = n ? nationColor(this.w, nid) : '#8a93a6';
+    return `<span class="flag" style="--fc:${color}"></span>`;
+  }
+
+  nationName(nid) {
+    const n = nid && this.w.state.nations[nid];
+    return n ? `${this.flag(nid)}<span style="color:${nationColor(this.w, nid)}">${esc(n.name)}</span>` : '<span class="muted">無主</span>';
+  }
+
+  openNation() {
+    let confirmDisband = 0;
+    const render = (msg = '') => {
+      const w = this.w;
+      const p = this.p;
+      const N = w.d.nation;
+      const n = N.of(p);
+      const rv = this.game.rivals;
+      const st = rv.state;
+      const body = this.showModal('國家', 'nation');
+      const run = async (cmd) => render(strip(await this.game.capture(cmd)).trim());
+      body.innerHTML = '<div class="nation-top"></div><p class="muted msg"></p>';
+      $('.msg', body).textContent = msg;
+      const top = $('.nation-top', body);
+      if (!n) {
+        const okRealm = (p.realm || 0) >= 2;
+        const okGold = p.gold >= 10000;
+        top.innerHTML = `<p>在究加太陽星團建立自己的國家，到北境荒野占領據點。據點每分鐘為國庫帶來 ${TAX_PER_CLAIM} 星團幣的稅收，
+          國庫越多，據點守衛越強；在自己國家的領地裡打怪，經驗多一成。其他國家會來攻打你的據點，剛占領的據點有 ${PROTECT_MIN} 分鐘保護期。</p>
+          <ul class="reqs"><li class="${okRealm ? 'ok' : 'no'}">修真境界達到「築基」（目前：${esc(REALMS[p.realm || 0].name)}）</li>
+          <li class="${okGold ? 'ok' : 'no'}">建國資金 10000 星團幣（身上 ${p.gold}）</li></ul>
+          <form class="btnrow found"><input maxlength="6" placeholder="國名（2–6 個漢字）" style="width:180px"><button type="submit" class="primary">🏰 建國</button></form>`;
+        const form = $('form', top);
+        $('button', form).disabled = !(okRealm && okGold);
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = $('input', form).value.trim();
+          if (name) run(`nation found ${name}`);
+        });
+      } else {
+        const rank = n.members[p.id];
+        const mine = claimsOf(w, n.id);
+        top.innerHTML = `<div class="nation-head" style="--fc:${nationColor(w, n.id)}"><span class="flag big" style="--fc:${nationColor(w, n.id)}"></span>
+          <div><b>${esc(n.name)}</b><small>你的官職：${esc(rank)}・成員 ${Object.keys(n.members).length} 人・據點 ${mine.length} 處</small></div></div>
+          <dl class="kv"><dt>國庫</dt><dd>${(n.treasury || 0).toLocaleString()} 星團幣</dd><dt>守衛等級</dt><dd>${guardLevel(n)}（國庫每 2000 提升一級，最高 80）</dd>
+          <dt>稅收</dt><dd>每分鐘 ${mine.length * TAX_PER_CLAIM} 星團幣</dd></dl>
+          <form class="btnrow donate"><input type="number" min="1" placeholder="捐獻數目" style="width:130px"></form>`;
+        const form = $('form', top);
+        const input = $('input', form);
+        form.append(...this.btnRow([
+          ['捐獻', () => input.value && run(`nation donate ${Math.floor(input.value)}`)],
+          ['捐 1000', () => run('nation donate 1000')], ['捐 5000', () => run('nation donate 5000')],
+        ]).children);
+        form.addEventListener('submit', (e) => e.preventDefault());
+        top.insertAdjacentHTML('beforeend', '<h3 class="sec">成員</h3><div class="members"></div>');
+        $('.members', top).innerHTML = Object.entries(n.members).map(([id, r]) => `<span class="chip">${esc(id === p.id ? p.name : id)}・${esc(r)}</span>`).join('');
+        const leave = rank === '國王'
+          ? ['解散國家', () => {
+            if (Date.now() - confirmDisband < 4000) return run('nation disband yes');
+            confirmDisband = Date.now();
+            render('確定要解散嗎？所有據點都會變成無主。四秒內再按一次「解散國家」就會解散。');
+          }, 'danger']
+          : ['離開國家', () => run('nation leave'), 'danger'];
+        top.appendChild(this.btnRow([leave]));
+      }
+      // 天下大勢：所有據點
+      body.insertAdjacentHTML('beforeend', '<h3 class="sec">天下大勢・北境荒野的據點</h3><div class="list claims"></div>');
+      const list = $('.claims', body);
+      for (const room of claimRooms(w)) {
+        const nid = w.state.claims?.[room.id];
+        const owner = nid && w.state.nations[nid];
+        const g = N.guardIn(room);
+        const prot = nid && nid === p.nation ? Math.max(0, (st.protect[room.id] || 0) - (st.minute || 0)) : 0;
+        const row = document.createElement('div');
+        row.className = `li${nid && nid === p.nation ? ' own' : ''}`;
+        const guard = owner ? (g ? `守衛 ${g.level} 級` : '<span class="c-HIY">守衛空缺</span>') : '可以直接插旗';
+        row.innerHTML = `<div class="ic">${this.flag(nid)}</div><div>${esc(room.name)}<small>${this.nationName(nid)}・${guard}${prot ? `・<span class="c-HIG">保護期 ${prot} 分</span>` : ''}${room === p.room() ? '・<b>你在這裡</b>' : ''}</small></div>`;
+        row.appendChild(this.btnRow([['前往', () => this.goTo(room.id)]]));
+        list.appendChild(row);
+      }
+      // 列國
+      body.insertAdjacentHTML('beforeend', '<h3 class="sec">列國</h3><div class="list realms"></div>');
+      const realms = $('.realms', body);
+      const all = Object.values(w.state.nations);
+      if (!all.length) realms.innerHTML = '<p class="muted">星團上還沒有任何國家。</p>';
+      for (const x of all) {
+        const row = document.createElement('div');
+        row.className = 'li';
+        const who = x.ai ? `${esc(x.king)}（電腦）` : `國王 ${esc(x.king === p.id ? p.name : x.king)}`;
+        row.innerHTML = `<div class="ic">${this.flag(x.id)}</div><div>${this.nationName(x.id)}${x.id === p.nation ? ' <span class="c-HIY">（本國）</span>' : ''}
+          <small>${who}・據點 ${claimsOf(w, x.id).length}・守衛 ${guardLevel(x)} 級${x.desc ? `・${esc(x.desc)}` : ''}</small></div>`;
+        realms.appendChild(row);
+      }
+      // 國戰紀錄
+      body.insertAdjacentHTML('beforeend', `<h3 class="sec">國戰紀錄</h3><ul class="warlog"></ul>`);
+      const ul = $('.warlog', body);
+      if (!st.log.length) ul.innerHTML = `<li class="muted">${rv.enabled ? '目前天下太平。' : '電腦國家的國戰已在設定裡關閉。'}</li>`;
+      for (const e of st.log.slice(0, 12)) {
+        const li = document.createElement('li');
+        if (e.mine) li.className = 'mine';
+        const ago = Math.max(0, Math.round((Date.now() - e.t) / 60000));
+        li.innerHTML = `<span class="muted">${ago ? `${ago} 分鐘前` : '剛剛'}</span> `;
+        li.appendChild(document.createTextNode(e.text));
+        ul.appendChild(li);
+      }
+    };
+    render();
+  }
+
   // ---------- 世界 ----------
   openAtlas() {
     const w = this.w;
     const p = this.p;
     const body = this.showModal('世界', 'atlas');
-    const goto = (roomId, word) => {
-      this.closeModal();
-      const path = w.d.nav.findPath(p, p.room().id, roomId);
-      if (path) this.game.walkTo(roomId);
-      else this.send(`travel ${word}`);
-    };
+    const goto = (roomId) => this.goTo(roomId);
     body.insertAdjacentHTML('beforeend', '<h3 class="sec" style="margin-top:0">究加太陽星團</h3>');
     const list = document.createElement('div');
     list.className = 'list';
@@ -23320,6 +24105,7 @@ class UI {
       ['brief', '移動時不顯示長描述', '訊息區本來就只顯示一行；這個選項影響「看」的輸出', !!S.brief],
       ['hints', '新手提示', '重要時機第一次發生時跳出一句說明（每種只出現一次）', S.hints !== false],
     ];
+    const rivalsOn = prefs.get('rivals', true) !== false;
     for (const [k, label, help, on] of rows) {
       const d = document.createElement('div');
       d.className = 'setting';
@@ -23331,6 +24117,22 @@ class UI {
       b.addEventListener('click', async () => {
         const v = k === 'combat' ? (on ? 'full' : 'brief') : on ? 'off' : 'on';
         await this.game.capture(`set ${k} ${v}`);
+        this.openSettings();
+      });
+      d.appendChild(b);
+      body.appendChild(d);
+    }
+    {
+      const d = document.createElement('div');
+      d.className = 'setting';
+      d.innerHTML = '<div>電腦國家與國戰<small>單機版由電腦扮演三個對手國家，會擴張、攻打你的據點（關掉後天下太平）</small></div>';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = rivalsOn ? '開' : '關';
+      if (rivalsOn) b.className = 'primary';
+      b.addEventListener('click', () => {
+        prefs.set('rivals', !rivalsOn);
+        this.game.rivals.enabled = !rivalsOn;
         this.openSettings();
       });
       d.appendChild(b);
@@ -23423,9 +24225,10 @@ class UI {
       <li>點地圖上的格子：走過去（遠的地方會自動尋路）</li><li>點人物棋子或右側人物列：查看、對話、交易、拜師、戰鬥</li>
       <li>拖曳地圖可以平移，滾輪或兩指縮放，◎ 回到自己身上</li><li>伸出格子的藍色箭頭通往其他區域；📍 是任務目標</li>
       <li>鍵盤：方向鍵／WASD／數字鍵移動，PageUp／PageDown 上下樓，Enter 輸入指令</li>
-      <li>I 背包、K 武功、C 角色、J 任務、M 世界、L 看、Esc 關閉視窗</li>
+      <li>I 背包、K 武功、C 角色、J 任務、M 世界、N 國家、L 看、Esc 關閉視窗</li>
       <li>裝備名字的顏色是品質：<span class="q-fine">綠＝精良</span>、<span class="q-rare">藍＝稀有</span>、<span class="q-legend">金＝傳說</span>；🔒 表示修真境界還不夠，穿不上</li>
-      <li>到鐵匠鋪可以強化裝備，到錢莊可以把物品存進倉庫</li></ul></div>
+      <li>到鐵匠鋪可以強化裝備，到錢莊可以把物品存進倉庫</li>
+      <li>🏰 國家（N）：築基後可以建國，到北境荒野占領據點、捐獻國庫、抵禦其他國家的進攻</li></ul></div>
       <div><h3 class="sec" style="margin-top:0">棋子顏色（難度）</h3><ul style="line-height:1.9;padding-left:18px;margin:0">
       <li><span style="color:#6dff7a">亮綠</span> 輕而易舉　<span style="color:#3fbf4f">綠</span> 游刃有餘</li><li><span style="color:#ffe45c">亮黃</span> 旗鼓相當　<span style="color:#e0a030">黃</span> 略佔下風</li>
       <li><span style="color:#ff5a5a">紅</span> 凶險萬分　<span style="color:#d070ff">紫</span> 以卵擊石</li><li>👑 首領　⭐ 菁英　金框是商人、紫框是師父</li></ul></div></div>

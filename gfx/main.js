@@ -41,12 +41,13 @@ const title = new Title(game, {
 ui.onPrefs = () => {
   map.reveal = !!prefs.get('reveal', false);
 };
+game.rivals.enabled = prefs.get('rivals', true) !== false;
 ui.onLogout = async () => {
   await game.logout();
 };
 
 // ---------- 事件 ----------
-const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|【提示】|強化成功|強化失敗|◆|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
+const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|【提示】|【國戰】|【萬王】|強化成功|強化失敗|◆|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
 game.on('text', (t) => {
   ui.log(t);
   battle.pushText(t);
@@ -58,7 +59,13 @@ game.on('text', (t) => {
       continue;
     }
     const m = s.match(/^你的「(.+)」進步了！目前 (\d+) 級/);
-    ui.toast(m ? `📈 ${m[1]} 提升到 ${m[2]} 級` : s.length > 90 ? `${s.slice(0, 88)}…` : s, /獎勵|進步|突破|天劫|◆|強化成功/.test(s) ? 'gold' : /強化失敗/.test(s) ? 'warn' : '');
+    if (s.startsWith('【國戰】')) {
+      const mine = game.player?.nation && game.world.state.nations[game.player.nation]?.name;
+      const bad = /沒能守住|殺進了/.test(s) || (mine && s.includes(`攻陷了「${mine}」`));
+      ui.toast(`⚔️ ${s.slice(4)}`, bad ? 'warn' : 'gold', 7000);
+      continue;
+    }
+    ui.toast(m ? `📈 ${m[1]} 提升到 ${m[2]} 級` : s.length > 90 ? `${s.slice(0, 88)}…` : s, /獎勵|進步|突破|天劫|◆|強化成功|【萬王】/.test(s) ? 'gold' : /強化失敗/.test(s) ? 'warn' : '');
   }
 });
 game.on('echo', (line) => {
@@ -116,7 +123,7 @@ const KEYS = {
   Numpad8: 'north', Numpad2: 'south', Numpad4: 'west', Numpad6: 'east', Numpad7: 'northwest', Numpad9: 'northeast', Numpad1: 'southwest', Numpad3: 'southeast',
   PageUp: 'up', PageDown: 'down',
 };
-const OPEN = { i: 'inventory', k: 'skills', j: 'quest', m: 'atlas', c: 'character', h: 'help' };
+const OPEN = { i: 'inventory', k: 'skills', j: 'quest', m: 'atlas', n: 'nation', c: 'character', h: 'help' };
 document.addEventListener('keydown', (e) => {
   if (!playing) return;
   if (e.key === 'Escape') {

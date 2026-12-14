@@ -9,6 +9,7 @@ import { MAIN } from '../core/content/quests.js';
 import { LANDMARKS, AREAS, ROUTES } from '../core/content/atlas.js';
 import { classifyLiving, drawToken, itemIcon, DIFF_NAMES } from './tokens.js';
 import { terrainOf, TERRAIN_NAMES } from './terrain.js';
+import { nationColor, guardLevel, claimRooms, claimsOf, TAX_PER_CLAIM, PROTECT_MIN } from './nations.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = (s, root = document) => root.querySelector(s);
@@ -308,7 +309,11 @@ export class UI {
       badges.push(`<span class="badge">${w.d.nature.isNight() ? '🌙 夜' : '☀️ 日'}・${wname}</span>`);
     }
     const claim = w.d.nation?.claimText(room);
-    if (claim) badges.push(`<span class="badge">${markup(claim, false)}</span>`);
+    if (claim) {
+      const nid = w.state.claims?.[room.id];
+      badges.push(`<span class="badge">${this.flag(nid)}${markup(claim.trim(), false)}</span>`);
+      if (nid && nid === this.p.nation) badges.push('<span class="badge c-HIG">本國領地・經驗 +10%</span>');
+    }
     $('#room-badges').innerHTML = badges.join('');
     $('#room-desc').textContent = room.desc;
     this.renderRoomActions(room);
@@ -328,7 +333,11 @@ export class UI {
     for (const r of ROUTES[room.id] || []) acts.push([`🚀 搭船：${r.name}（${r.cost}）`, `fly ${r.key}`]);
     if (room.zone === 'gate') for (const z of w.d.nav.worlds()) acts.push([`🌀 ${z.name}（${z.levels}）`, `portal ${z.key}`]);
     if (room.has('portal')) acts.push(['🌀 返回萬界星門', 'portal home']);
-    if (room.has('claimable') && p.nation) acts.push(['🚩 占領據點', 'claim']);
+    if (room.has('claimable')) {
+      const nid = w.state.claims?.[room.id];
+      if (p.nation && nid !== p.nation) acts.push([w.d.nation.guardIn(room) && nid ? '🚩 占領據點（先擊敗守衛）' : '🚩 占領據點', 'claim']);
+      acts.push(['🏰 國家', () => this.openNation()]);
+    }
     if (w.d.items?.smithIn(room)) acts.push(['🔨 強化裝備', () => this.openInventory({ enhance: true })]);
     if (w.d.items?.atBank(p)) acts.push(['📦 錢莊倉庫', () => this.openBank()]);
     const items = room.inv.filter((o) => o instanceof Item && !o.has('noget'));
@@ -359,6 +368,8 @@ export class UI {
       const tags = [];
       if (l.rank === 'boss') tags.push('<span class="c-HIR">首領</span>');
       else if (l.rank === 'elite') tags.push('<span class="c-HIY">菁英</span>');
+      if (l.claimGuard || l.raider) tags.push(this.nationName(l.claimGuard || l.raider));
+      if (l.raider) tags.push('<span class="c-HIR">敵軍先鋒</span>');
       if (l instanceof Player) tags.push('玩家');
       else if (l.isFatima) tags.push('<span class="c-HIM">法提瑪</span>');
       else if (l.shop) tags.push('商人');
@@ -375,7 +386,7 @@ export class UI {
       const q = document.createElement('div');
       q.className = 'q';
       const quick = [];
-      if (l instanceof Npc && (Object.keys(l.ask).length || this.storyTopics(l).length)) quick.push(['💬', '對話', () => this.openDialog(l)]);
+      if (l instanceof Npc && this.canTalk(l)) quick.push(['💬', '對話', () => this.openDialog(l)]);
       if (l.shop) quick.push(['🛒', '商店', () => this.openShop(l)]);
       if (l instanceof Npc && !l.has('nokill') && !l.isFatima) quick.push(['⚔️', '攻擊', () => this.send(`kill ${this.livingRef(l)}`)]);
       for (const [ic, label, fn] of quick) {
@@ -470,7 +481,8 @@ export class UI {
       acts.push(['💬 私聊…', () => this.prefill(`tell ${l.id} `)], ['🤺 切磋', () => this.send(`fight ${l.id}`)], ['🤝 結拜', () => this.send(`swear ${l.id}`)],
         ['👥 邀請組隊', () => this.send(`team invite ${l.id}`)]);
     } else {
-      if (Object.keys(l.ask || {}).length || this.storyTopics(l).length) acts.push(['💬 對話', () => this.openDialog(l)]);
+      if (this.canTalk(l)) acts.push(['💬 對話', () => this.openDialog(l)]);
+      if (l.has('bounty')) acts.push(['📜 懸賞榜', () => this.openDialog(l, null, '懸賞')]);
       if (l.shop) acts.push(['🛒 商店', () => this.openShop(l)]);
       if (l.master) acts.push(['🙇 拜師', () => this.send(`bai ${ref}`)], ['📖 學藝', () => this.openLearn(l)]);
       if (l.has('banker')) acts.push(['🏦 錢莊', () => this.openBank()]);
@@ -572,7 +584,7 @@ export class UI {
     if (!this.p) return;
     const map = {
       inventory: () => this.openInventory(opts), skills: () => this.openSkills(), character: () => this.openCharacter(), quest: () => this.openQuest(),
-      cultivate: () => this.openCultivate(), atlas: () => this.openAtlas(), settings: () => this.openSettings(), help: () => this.openHelp(),
+      cultivate: () => this.openCultivate(), atlas: () => this.openAtlas(), nation: () => this.openNation(), settings: () => this.openSettings(), help: () => this.openHelp(),
     };
     map[kind]?.();
   }
@@ -610,6 +622,23 @@ export class UI {
     return [...new Set(out)];
   }
 
+  // 核心在 ask 裡另外處理、不會列在 l.ask 的話題：懸賞、罰金、師門任務、借練習機
+  sysTopics(l) {
+    const p = this.p;
+    const out = [];
+    if (l.has('bounty')) {
+      out.push(['📜 懸賞', '懸賞']);
+      if (p.wanted > 0) out.push([`⚖️ 繳罰金（${p.wanted * 2}）`, '罰金']);
+    }
+    if (l.master && !l.master.public && p.family === l.master.family) out.push(['🏯 師門任務', '任務']);
+    if (l.has('mhdealer') && !p.mhOwned?.length) out.push(['🦾 借練習機', '借機']);
+    return out;
+  }
+
+  canTalk(l) {
+    return Object.keys(l.ask || {}).length > 0 || this.storyTopics(l).length > 0 || this.sysTopics(l).length > 0;
+  }
+
   giveGoals(l) {
     const p = this.p;
     const items = [];
@@ -623,7 +652,7 @@ export class UI {
     return items.map((id) => p.inv.find((o) => o.protoId === id)).filter(Boolean);
   }
 
-  openDialog(l, first) {
+  openDialog(l, first, topic) {
     const body = this.showModal(`與${l.name}交談`, 'dialog');
     const ref = this.livingRef(l);
     body.innerHTML = `<div class="dialog"><div class="who"></div><div><div class="bubble">${esc(first || '')}</div><div class="topics"></div>
@@ -645,6 +674,7 @@ export class UI {
       const story = this.storyTopics(l);
       const normal = Object.keys(l.ask || {}).filter((k) => k !== 'default').map(firstSyn).filter((t) => !story.includes(t));
       for (const t of story) topicsEl.appendChild(chip(`❗ ${t}`, () => ask(t), 'story'));
+      for (const [label, t] of this.sysTopics(l)) topicsEl.appendChild(chip(label, () => ask(t), 'sys'));
       for (const t of normal) topicsEl.appendChild(chip(t, () => ask(t)));
       for (const it of this.giveGoals(l)) {
         topicsEl.appendChild(chip(`🎁 交出${it.name}`, async () => {
@@ -655,6 +685,7 @@ export class UI {
       }
     };
     renderTopics();
+    if (topic) ask(topic);
     $('.ask-form', body).addEventListener('submit', (e) => {
       e.preventDefault();
       const input = $('input', e.currentTarget);
@@ -959,7 +990,9 @@ export class UI {
       <dt>經驗</dt><dd>${p.exp.toLocaleString()}</dd><dt>潛能</dt><dd>${p.pot.toLocaleString()}</dd>
       <dt>星團幣</dt><dd>${p.gold.toLocaleString()}（存款 ${p.bank.toLocaleString()}）</dd><dt>門派</dt><dd>${esc(w.d.rank.familyName(p.family))}</dd>
       <dt>實力</dt><dd>約 ${w.d.skills.power(p)}</dd><dt>名望</dt><dd>${p.fame}</dd><dt>擊殺／死亡</dt><dd>${p.kills}／${p.deaths}</dd>
-      <dt>試煉塔</dt><dd>第 ${p.tower || 0} 層</dd>${p.wanted > 0 ? '<dt>通緝</dt><dd class="c-HIR">通緝中</dd>' : ''}</dl></div></div>`);
+      <dt>試煉塔</dt><dd>第 ${p.tower || 0} 層</dd>${p.wanted > 0 ? '<dt>通緝</dt><dd class="c-HIR">通緝中</dd>' : ''}
+      <dt>國家</dt><dd>${p.nation && w.state.nations[p.nation] ? `${this.nationName(p.nation)}・${esc(w.state.nations[p.nation].members[p.id] || '國民')}` : '無國籍'}</dd>
+      <dt>配偶</dt><dd>${p.spouse ? esc(p.spouse.name) : '—'}</dd><dt>結拜</dt><dd>${p.sworn?.length ? p.sworn.map((x) => esc(x.name)).join('、') : '—'}</dd></dl></div></div>`);
     const out = document.createElement('div');
     out.className = 'textout';
     out.style.marginTop = '10px';
@@ -967,6 +1000,7 @@ export class UI {
       ['📋 詳細資料', async () => (out.innerHTML = markup(await this.game.capture('score')))],
       ['⚡ 嘗試突破', async () => (out.innerHTML = markup(await this.game.capture('breakthrough')))],
       ['🏆 排行榜', async () => (out.innerHTML = markup(await this.game.capture('top')))],
+      ['🏰 國家', () => this.openNation()],
     ]));
     body.appendChild(out);
   }
@@ -1040,17 +1074,131 @@ export class UI {
     render();
   }
 
+  // 走到某個房間：找得到路就自己走，找不到就交給核心的 travel（會搭船、走星門）
+  goTo(roomId) {
+    this.closeModal();
+    const p = this.p;
+    if (this.w.d.nav.findPath(p, p.room().id, roomId)) this.game.walkTo(roomId);
+    else this.send(`travel ${roomId}`);
+  }
+
+  // ---------- 萬王之王：國家 ----------
+  flag(nid) {
+    const n = nid && this.w.state.nations[nid];
+    const color = n ? nationColor(this.w, nid) : '#8a93a6';
+    return `<span class="flag" style="--fc:${color}"></span>`;
+  }
+
+  nationName(nid) {
+    const n = nid && this.w.state.nations[nid];
+    return n ? `${this.flag(nid)}<span style="color:${nationColor(this.w, nid)}">${esc(n.name)}</span>` : '<span class="muted">無主</span>';
+  }
+
+  openNation() {
+    let confirmDisband = 0;
+    const render = (msg = '') => {
+      const w = this.w;
+      const p = this.p;
+      const N = w.d.nation;
+      const n = N.of(p);
+      const rv = this.game.rivals;
+      const st = rv.state;
+      const body = this.showModal('國家', 'nation');
+      const run = async (cmd) => render(strip(await this.game.capture(cmd)).trim());
+      body.innerHTML = '<div class="nation-top"></div><p class="muted msg"></p>';
+      $('.msg', body).textContent = msg;
+      const top = $('.nation-top', body);
+      if (!n) {
+        const okRealm = (p.realm || 0) >= 2;
+        const okGold = p.gold >= 10000;
+        top.innerHTML = `<p>在究加太陽星團建立自己的國家，到北境荒野占領據點。據點每分鐘為國庫帶來 ${TAX_PER_CLAIM} 星團幣的稅收，
+          國庫越多，據點守衛越強；在自己國家的領地裡打怪，經驗多一成。其他國家會來攻打你的據點，剛占領的據點有 ${PROTECT_MIN} 分鐘保護期。</p>
+          <ul class="reqs"><li class="${okRealm ? 'ok' : 'no'}">修真境界達到「築基」（目前：${esc(REALMS[p.realm || 0].name)}）</li>
+          <li class="${okGold ? 'ok' : 'no'}">建國資金 10000 星團幣（身上 ${p.gold}）</li></ul>
+          <form class="btnrow found"><input maxlength="6" placeholder="國名（2–6 個漢字）" style="width:180px"><button type="submit" class="primary">🏰 建國</button></form>`;
+        const form = $('form', top);
+        $('button', form).disabled = !(okRealm && okGold);
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = $('input', form).value.trim();
+          if (name) run(`nation found ${name}`);
+        });
+      } else {
+        const rank = n.members[p.id];
+        const mine = claimsOf(w, n.id);
+        top.innerHTML = `<div class="nation-head" style="--fc:${nationColor(w, n.id)}"><span class="flag big" style="--fc:${nationColor(w, n.id)}"></span>
+          <div><b>${esc(n.name)}</b><small>你的官職：${esc(rank)}・成員 ${Object.keys(n.members).length} 人・據點 ${mine.length} 處</small></div></div>
+          <dl class="kv"><dt>國庫</dt><dd>${(n.treasury || 0).toLocaleString()} 星團幣</dd><dt>守衛等級</dt><dd>${guardLevel(n)}（國庫每 2000 提升一級，最高 80）</dd>
+          <dt>稅收</dt><dd>每分鐘 ${mine.length * TAX_PER_CLAIM} 星團幣</dd></dl>
+          <form class="btnrow donate"><input type="number" min="1" placeholder="捐獻數目" style="width:130px"></form>`;
+        const form = $('form', top);
+        const input = $('input', form);
+        form.append(...this.btnRow([
+          ['捐獻', () => input.value && run(`nation donate ${Math.floor(input.value)}`)],
+          ['捐 1000', () => run('nation donate 1000')], ['捐 5000', () => run('nation donate 5000')],
+        ]).children);
+        form.addEventListener('submit', (e) => e.preventDefault());
+        top.insertAdjacentHTML('beforeend', '<h3 class="sec">成員</h3><div class="members"></div>');
+        $('.members', top).innerHTML = Object.entries(n.members).map(([id, r]) => `<span class="chip">${esc(id === p.id ? p.name : id)}・${esc(r)}</span>`).join('');
+        const leave = rank === '國王'
+          ? ['解散國家', () => {
+            if (Date.now() - confirmDisband < 4000) return run('nation disband yes');
+            confirmDisband = Date.now();
+            render('確定要解散嗎？所有據點都會變成無主。四秒內再按一次「解散國家」就會解散。');
+          }, 'danger']
+          : ['離開國家', () => run('nation leave'), 'danger'];
+        top.appendChild(this.btnRow([leave]));
+      }
+      // 天下大勢：所有據點
+      body.insertAdjacentHTML('beforeend', '<h3 class="sec">天下大勢・北境荒野的據點</h3><div class="list claims"></div>');
+      const list = $('.claims', body);
+      for (const room of claimRooms(w)) {
+        const nid = w.state.claims?.[room.id];
+        const owner = nid && w.state.nations[nid];
+        const g = N.guardIn(room);
+        const prot = nid && nid === p.nation ? Math.max(0, (st.protect[room.id] || 0) - (st.minute || 0)) : 0;
+        const row = document.createElement('div');
+        row.className = `li${nid && nid === p.nation ? ' own' : ''}`;
+        const guard = owner ? (g ? `守衛 ${g.level} 級` : '<span class="c-HIY">守衛空缺</span>') : '可以直接插旗';
+        row.innerHTML = `<div class="ic">${this.flag(nid)}</div><div>${esc(room.name)}<small>${this.nationName(nid)}・${guard}${prot ? `・<span class="c-HIG">保護期 ${prot} 分</span>` : ''}${room === p.room() ? '・<b>你在這裡</b>' : ''}</small></div>`;
+        row.appendChild(this.btnRow([['前往', () => this.goTo(room.id)]]));
+        list.appendChild(row);
+      }
+      // 列國
+      body.insertAdjacentHTML('beforeend', '<h3 class="sec">列國</h3><div class="list realms"></div>');
+      const realms = $('.realms', body);
+      const all = Object.values(w.state.nations);
+      if (!all.length) realms.innerHTML = '<p class="muted">星團上還沒有任何國家。</p>';
+      for (const x of all) {
+        const row = document.createElement('div');
+        row.className = 'li';
+        const who = x.ai ? `${esc(x.king)}（電腦）` : `國王 ${esc(x.king === p.id ? p.name : x.king)}`;
+        row.innerHTML = `<div class="ic">${this.flag(x.id)}</div><div>${this.nationName(x.id)}${x.id === p.nation ? ' <span class="c-HIY">（本國）</span>' : ''}
+          <small>${who}・據點 ${claimsOf(w, x.id).length}・守衛 ${guardLevel(x)} 級${x.desc ? `・${esc(x.desc)}` : ''}</small></div>`;
+        realms.appendChild(row);
+      }
+      // 國戰紀錄
+      body.insertAdjacentHTML('beforeend', `<h3 class="sec">國戰紀錄</h3><ul class="warlog"></ul>`);
+      const ul = $('.warlog', body);
+      if (!st.log.length) ul.innerHTML = `<li class="muted">${rv.enabled ? '目前天下太平。' : '電腦國家的國戰已在設定裡關閉。'}</li>`;
+      for (const e of st.log.slice(0, 12)) {
+        const li = document.createElement('li');
+        if (e.mine) li.className = 'mine';
+        const ago = Math.max(0, Math.round((Date.now() - e.t) / 60000));
+        li.innerHTML = `<span class="muted">${ago ? `${ago} 分鐘前` : '剛剛'}</span> `;
+        li.appendChild(document.createTextNode(e.text));
+        ul.appendChild(li);
+      }
+    };
+    render();
+  }
+
   // ---------- 世界 ----------
   openAtlas() {
     const w = this.w;
     const p = this.p;
     const body = this.showModal('世界', 'atlas');
-    const goto = (roomId, word) => {
-      this.closeModal();
-      const path = w.d.nav.findPath(p, p.room().id, roomId);
-      if (path) this.game.walkTo(roomId);
-      else this.send(`travel ${word}`);
-    };
+    const goto = (roomId) => this.goTo(roomId);
     body.insertAdjacentHTML('beforeend', '<h3 class="sec" style="margin-top:0">究加太陽星團</h3>');
     const list = document.createElement('div');
     list.className = 'list';
@@ -1101,6 +1249,7 @@ export class UI {
       ['brief', '移動時不顯示長描述', '訊息區本來就只顯示一行；這個選項影響「看」的輸出', !!S.brief],
       ['hints', '新手提示', '重要時機第一次發生時跳出一句說明（每種只出現一次）', S.hints !== false],
     ];
+    const rivalsOn = prefs.get('rivals', true) !== false;
     for (const [k, label, help, on] of rows) {
       const d = document.createElement('div');
       d.className = 'setting';
@@ -1112,6 +1261,22 @@ export class UI {
       b.addEventListener('click', async () => {
         const v = k === 'combat' ? (on ? 'full' : 'brief') : on ? 'off' : 'on';
         await this.game.capture(`set ${k} ${v}`);
+        this.openSettings();
+      });
+      d.appendChild(b);
+      body.appendChild(d);
+    }
+    {
+      const d = document.createElement('div');
+      d.className = 'setting';
+      d.innerHTML = '<div>電腦國家與國戰<small>單機版由電腦扮演三個對手國家，會擴張、攻打你的據點（關掉後天下太平）</small></div>';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = rivalsOn ? '開' : '關';
+      if (rivalsOn) b.className = 'primary';
+      b.addEventListener('click', () => {
+        prefs.set('rivals', !rivalsOn);
+        this.game.rivals.enabled = !rivalsOn;
         this.openSettings();
       });
       d.appendChild(b);
@@ -1204,9 +1369,10 @@ export class UI {
       <li>點地圖上的格子：走過去（遠的地方會自動尋路）</li><li>點人物棋子或右側人物列：查看、對話、交易、拜師、戰鬥</li>
       <li>拖曳地圖可以平移，滾輪或兩指縮放，◎ 回到自己身上</li><li>伸出格子的藍色箭頭通往其他區域；📍 是任務目標</li>
       <li>鍵盤：方向鍵／WASD／數字鍵移動，PageUp／PageDown 上下樓，Enter 輸入指令</li>
-      <li>I 背包、K 武功、C 角色、J 任務、M 世界、L 看、Esc 關閉視窗</li>
+      <li>I 背包、K 武功、C 角色、J 任務、M 世界、N 國家、L 看、Esc 關閉視窗</li>
       <li>裝備名字的顏色是品質：<span class="q-fine">綠＝精良</span>、<span class="q-rare">藍＝稀有</span>、<span class="q-legend">金＝傳說</span>；🔒 表示修真境界還不夠，穿不上</li>
-      <li>到鐵匠鋪可以強化裝備，到錢莊可以把物品存進倉庫</li></ul></div>
+      <li>到鐵匠鋪可以強化裝備，到錢莊可以把物品存進倉庫</li>
+      <li>🏰 國家（N）：築基後可以建國，到北境荒野占領據點、捐獻國庫、抵禦其他國家的進攻</li></ul></div>
       <div><h3 class="sec" style="margin-top:0">棋子顏色（難度）</h3><ul style="line-height:1.9;padding-left:18px;margin:0">
       <li><span style="color:#6dff7a">亮綠</span> 輕而易舉　<span style="color:#3fbf4f">綠</span> 游刃有餘</li><li><span style="color:#ffe45c">亮黃</span> 旗鼓相當　<span style="color:#e0a030">黃</span> 略佔下風</li>
       <li><span style="color:#ff5a5a">紅</span> 凶險萬分　<span style="color:#d070ff">紫</span> 以卵擊石</li><li>👑 首領　⭐ 菁英　金框是商人、紫框是師父</li></ul></div></div>

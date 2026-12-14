@@ -5,6 +5,7 @@ import { createWorld, restoreState } from '../core/index.js';
 import { Session } from '../core/session.js';
 import { ORIGINS } from '../core/realms.js';
 import { BrowserStorage, PREFIX } from './storage.js';
+import { Rivals } from './nations.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -23,6 +24,7 @@ export class Game {
     this.walkToken = 0;
     this.stepMs = opts.stepMs ?? 230;
     this.visited = new Set();
+    this.rivals = new Rivals(this);
     this.hookDaemons();
   }
 
@@ -45,8 +47,17 @@ export class Game {
 
   async boot() {
     await restoreState(this.world);
+    this.rivals.seed();
     if (typeof window !== 'undefined') {
       this.world.start();
+      // 萬王之王（單機版）：每分鐘結算一次稅收、守衛增援與國戰
+      setInterval(() => {
+        try {
+          if (this.playing) this.rivals.tick();
+        } catch (e) {
+          console.error(e);
+        }
+      }, 60000);
       const save = () => this.world.saveAll().catch(() => {});
       window.addEventListener('beforeunload', save);
       document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && save());

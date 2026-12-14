@@ -4,6 +4,7 @@ import { layoutZone, VEC } from './layout.js';
 import { terrainOf, roomIcon, paintTile, PALETTE, roundRect } from './terrain.js';
 import { classifyLiving, drawToken, itemIcon } from './tokens.js';
 import { Living, Item } from '../core/entity.js';
+import { nationColor } from './nations.js';
 
 export const TILE = 96;
 const GAP = 42;
@@ -381,6 +382,61 @@ export class MapView {
     ctx.stroke();
   }
 
+  // 萬王之王的據點：格子外框染上國家顏色，左上角插一面旗（自己國家的旗上有金星，無主是灰旗）
+  drawTerritory(ctx, room, x, y) {
+    const w = this.world;
+    const nid = w.state.claims?.[room.id];
+    const n = nid ? w.state.nations[nid] : null;
+    const color = n ? nationColor(w, nid) : '#8a93a6';
+    const mine = n && nid === this.game.player?.nation;
+    if (n) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.85;
+      ctx.lineWidth = 3;
+      ctx.setLineDash(mine ? [] : [8, 5]);
+      roundRect(ctx, x + 2, y + 2, TILE - 4, TILE - 4, TILE * 0.13);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 旗子插在格子右上角、一半露出格子外，才不會被人物棋子蓋住
+    const px = x + TILE - 26;
+    const py = y - 12;
+    const wave = Math.sin(performance.now() / 300 + x) * 1.5;
+    ctx.save();
+    ctx.strokeStyle = '#e8e2d0';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(px, py + 30);
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(px + 1, py + 1);
+    ctx.quadraticCurveTo(px + 11, py - 2 + wave, px + 22, py + 2);
+    ctx.lineTo(px + 22, py + 15);
+    ctx.quadraticCurveTo(px + 11, py + 12 + wave, px + 1, py + 15);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    if (mine) {
+      ctx.fillStyle = '#ffd36a';
+      ctx.font = `bold 10px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('★', px + 11.5, py + 8.5);
+    } else if (!n) {
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.font = `bold 9px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('?', px + 11.5, py + 8.5);
+    }
+    ctx.restore();
+  }
+
   drawRoom(ctx, room, snap, here) {
     const c = this.center(room.id);
     const x = c.x - TILE / 2;
@@ -399,7 +455,8 @@ export class MapView {
       ctx.stroke();
     }
     if (this.hover?.kind === 'room' && this.hover.data === room.id && !here) this.drawHoverRing(ctx, c);
-    const icon = roomIcon(room, this.world);
+    if (room.has('claimable')) this.drawTerritory(ctx, room, x, y);
+    const icon = room.has('claimable') ? null : roomIcon(room, this.world);
     if (icon) {
       ctx.font = `16px ${EMOJI}`;
       ctx.textAlign = 'center';

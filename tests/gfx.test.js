@@ -10,6 +10,7 @@ import { Game } from '../gfx/game.js';
 import { BrowserStorage, PREFIX } from '../gfx/storage.js';
 import { markup, esc } from '../gfx/ui.js';
 import { buildPage } from '../tools/bundle.mjs';
+import { AI_NATIONS, TAX_PER_CLAIM, PROTECT_MIN, claimRooms, claimsOf, guardLevel } from '../gfx/nations.js';
 
 test('地圖排版：每個區域的房間都有不重疊的格子，出口方向大致正確', () => {
   const w = makeWorld();
@@ -117,6 +118,100 @@ test('面板資料：背包品質、強化與倉庫指令用 @uid 指向', async
   await g.capture(`retrieve ${st[0].key}`);
   assert.equal(p.storage.length, 0);
   assert.ok(p.inv.some((o) => o.plus === 1 && o.quality === 'rare'), '取回的劍要保留品質與強化');
+});
+
+test('萬王之王：電腦國家建立、擴張、攻城與稅收', async () => {
+  const g = new Game({ seed: 11, stepMs: 0, logger() {} });
+  await g.boot();
+  await g.create({ id: 'king', name: '開國君', gender: 'male', gift: [20, 20, 20, 20], origin: 'commoner' });
+  const w = g.world;
+  const R = g.rivals;
+  const ais = R.aiNations();
+  assert.equal(ais.length, AI_NATIONS.length, '電腦國家沒有建立');
+  assert.equal(R.seed(), false, '重複 seed 不該再建國');
+  const rooms = claimRooms(w);
+  assert.equal(rooms.length, 6);
+  for (const n of ais) {
+    const mine = claimsOf(w, n.id);
+    assert.ok(mine.length >= 1, `${n.name}沒有據點`);
+    for (const id of mine) {
+      const guard = w.d.nation.guardIn(w.room(id));
+      assert.ok(guard, `${n.name}的據點沒有守衛`);
+      assert.equal(guard.level, guardLevel(n));
+    }
+  }
+  // 無主據點：電腦國家直接插旗
+  const free = rooms.find((r) => !w.state.claims[r.id]);
+  const [a, b] = ais;
+  let r = R.attack(a, free);
+  assert.equal(r.kind, 'expand');
+  assert.equal(w.state.claims[free.id], a.id);
+  assert.equal(w.d.nation.guardIn(free).claimGuard, a.id);
+  // 攻打別國：國庫極多的一方必定攻下
+  b.treasury = 200000;
+  r = R.attack(b, free);
+  assert.equal(r.kind, 'won');
+  assert.equal(w.state.claims[free.id], b.id);
+  assert.equal(w.d.nation.guardIn(free).claimGuard, b.id, '攻下後應該換上新主人的守衛');
+  assert.ok(R.state.log.length >= 2, '國戰紀錄沒有寫入');
+  // 稅收：每個據點每分鐘 TAX_PER_CLAIM，電腦國家另有基本收入
+  const before = b.treasury;
+  R.tick();
+  assert.equal(b.treasury, before + claimsOf(w, b.id).length * TAX_PER_CLAIM + 15);
+  R.enabled = false;
+  const frozen = b.treasury;
+  R.tick();
+  assert.equal(b.treasury, frozen, '關掉電腦國家後不該再跑國戰');
+});
+
+test('萬王之王：玩家建國占地、保護期、親自守城與失守', async () => {
+  const g = new Game({ seed: 12, stepMs: 0, logger() {} });
+  await g.boot();
+  await g.create({ id: 'guardian', name: '守城人', gender: 'male', gift: [20, 20, 20, 20], origin: 'commoner' });
+  const w = g.world;
+  const p = g.player;
+  const R = g.rivals;
+  p.realm = 2;
+  p.gold = 20000;
+  await g.capture('nation found 星火國');
+  assert.ok(p.nation, '建國失敗');
+  const mine = w.state.nations[p.nation];
+  assert.equal(mine.name, '星火國');
+  const room = claimRooms(w).find((r) => !w.state.claims[r.id]);
+  R.flip(room, p.nation);
+  // 剛占領的據點有保護期，不會被選為國戰目標
+  R.tick();
+  assert.equal(R.state.protect[room.id], R.state.minute + PROTECT_MIN);
+  for (let i = 0; i < 40; i++) {
+    const res = R.war();
+    if (res) assert.notEqual(res.room, room.id, '保護期內不該被攻打');
+    if (w.state.claims[room.id] !== p.nation) break;
+  }
+  assert.equal(w.state.claims[room.id], p.nation);
+  // 玩家就在據點裡：敵軍先鋒殺到眼前
+  w.d.move.teleport(p, room);
+  const [attacker] = R.aiNations();
+  let res = R.attack(attacker, room);
+  assert.equal(res.kind, 'raid');
+  let raider = room.livings().find((l) => l.raider === attacker.id);
+  assert.ok(raider, '沒有出現敵軍先鋒');
+  assert.ok(raider.flags.has('aggressive'));
+  // 擊倒先鋒：守住據點，國庫拿到戰利品
+  const t0 = mine.treasury;
+  raider.hp = 0;
+  assert.equal(R.resolveRaid(), true);
+  assert.equal(w.state.claims[room.id], p.nation);
+  assert.equal(mine.treasury, t0 + 500);
+  assert.ok(!R.state.raid);
+  assert.ok(!room.livings().includes(raider), '倒下的先鋒要移走');
+  // 再來一次，這次玩家逃走：據點失守
+  res = R.attack(attacker, room);
+  assert.equal(res.kind, 'raid');
+  w.d.move.teleport(p, w.room('village/clinic'));
+  assert.equal(R.resolveRaid(), true);
+  assert.equal(w.state.claims[room.id], attacker.id, '玩家離開後據點應該被奪走');
+  assert.ok(!room.livings().some((l) => l.raider), '先鋒沒有移走');
+  assert.equal(w.d.nation.guardIn(room).claimGuard, attacker.id);
 });
 
 test('遊戲外殼：建角、自動走路、擷取指令輸出、存檔前綴', async () => {
