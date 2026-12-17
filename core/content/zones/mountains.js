@@ -8,7 +8,7 @@ export default {
       name: '西山山道',
       desc: '出了王都西門，官道很快就變成一條沿著山腳蜿蜒的碎石山道。路旁的界碑上刻著「星隱山」三個古字，碑頂卻嵌著一枚早已失效的導航信標。山風從谷口吹來，帶著松脂與濕土的氣味，回頭還能望見王都的白色城牆。往西是一片松林。',
       exits: { east: 'capital/west-gate', west: 'pine-path' },
-      spawns: [{ npc: 'grey-wolf', max: 1 }],
+      spawns: [{ npc: 'grey-wolf', max: 1 }, { npc: 'mountain-muntjac', max: 2 }],
       flags: ['outdoor', 'nomh'],
       details: {
         '界碑|信標': '界碑是千年前的古物，信標卻是近百年才裝上去的，如今兩者都一樣斑駁，倒像是本來就長在一起。',
@@ -223,6 +223,7 @@ export default {
       desc: '一位身形清瘦的青年道士，眉目溫和，青色道袍的衣角被山風吹得獵獵作響。他手中的木劍輕輕一抖，便有三片落葉被劍尖串在一起。他負責在山門接引新入門的弟子。',
       gender: 'male',
       level: 80,
+      flags: ['nokill'],
       skills: {
         force: 80, sword: 80, dodge: 80, parry: 80,
         'taiyi-force': 80, 'flying-sword': 80, 'shrink-earth': 80, blade: 80, 'taiyi-blade': 80,
@@ -233,7 +234,6 @@ export default {
       master: {
         family: 'taiyi',
         rank: 1,
-        joinMaxExp: 50000,
         teaches: {
           force: 80, sword: 80, dodge: 80, parry: 80,
           'taiyi-force': 80, 'flying-sword': 80, 'shrink-earth': 80, blade: 80, 'taiyi-blade': 80,
@@ -306,6 +306,7 @@ export default {
       desc: '一位身穿灰色短打的青年，腳下踩在一根細細的木樁頂端，身子卻穩得像釘在那裡。他一邊看著師弟們練掌，一邊不時出聲指點，嗓門大，笑聲更大。',
       gender: 'male',
       level: 80,
+      flags: ['nokill'],
       skills: {
         force: 80, unarmed: 80, dodge: 80, parry: 80,
         'liuyun-force': 80, 'liuyun-palm': 80, 'cloud-step': 80, whip: 80, 'cloud-whip': 80,
@@ -315,7 +316,6 @@ export default {
       master: {
         family: 'liuyun',
         rank: 1,
-        joinMaxExp: 50000,
         teaches: {
           force: 80, unarmed: 80, dodge: 80, parry: 80,
           'liuyun-force': 80, 'liuyun-palm': 80, 'cloud-step': 80, whip: 80, 'cloud-whip': 80,
@@ -464,6 +464,19 @@ export default {
         '$N使出一招野路子，$w斜斜削向$n的$l！',
         '$N趁$n不備，一腳踹向$n的$l！',
       ],
+    },
+
+    // ---------- 練功路線：不主動攻擊的怪物人物 ----------
+    'mountain-muntjac': {
+      name: '山羌',
+      ids: ['mountain muntjac', 'muntjac', '山羌', '羌'],
+      desc: '一隻體型嬌小的山羌，紅褐色的短毛油亮，額前生著一對短小的叉角，嘴邊露出兩枚細長的獠牙。牠受驚時會發出像狗一樣短促的吠叫，然後一頭鑽進灌木叢不見蹤影。山裡人說，聽見林間有狗叫卻不見狗，多半就是牠。',
+      gender: 'male',
+      level: 8,
+      skills: { unarmed: 8, dodge: 8, parry: 6 },
+      flags: ['animal'],
+      chat: { chance: 0.02, lines: ['*豎起耳朵，警覺地朝四周張望。', '*忽然發出一聲短促的吠叫，嚇了你一跳。'] },
+      attackMsgs: ['$N低頭一衝，短角頂向$n的$l！', '$N猛地躍起，前蹄踢向$n的$l！', '$N齜出細長的獠牙，一口咬向$n的$l！'],
     },
   },
 

@@ -36,6 +36,18 @@ export default {
     return !!(it?.weapon || it?.armor);
   },
 
+  // 裝備比較：先比強度等級（tier 1–5），同級再比實際傷害／護甲（含強化與詞綴）
+  gearScore(it) {
+    if (it?.weapon) return this.tier(it) * 10000 + this.weaponDamage(it);
+    if (it?.armor) return this.tier(it) * 10000 + this.armorAc(it);
+    return 0;
+  },
+
+  // 新裝備是否比身上的好（身上沒有裝備也算好）
+  betterGear(next, cur) {
+    return this.isGear(next) && (!cur || this.gearScore(next) > this.gearScore(cur));
+  },
+
   // 物品強度等級 1–5，決定需求境界與詞綴數值
   tier(it) {
     if (it.weapon) {
@@ -104,7 +116,7 @@ export default {
     for (const z of w.content.zones || []) {
       const zl = this.zoneLevel(z.id);
       for (const n of Object.values(z.npcs || {})) {
-        if (n.level && !(n.flags || []).includes('nokill')) {
+        if (n.level && !(n.flags || []).includes('nokill') && !n.master) {
           note(z.id, n.weapon, n.level);
           for (const ref of n.wear || []) note(z.id, ref, n.level);
           for (const ref of n.carry || []) note(z.id, ref, n.level);
@@ -131,7 +143,7 @@ export default {
   canEquip(me, it) {
     const need = this.reqRealm(it);
     if (!me.isPlayer || (me.realm || 0) >= need) return null;
-    return `你的修為還不足以駕馭${it.name}（需要${REALMS[need].name}境界）。`;
+    return `你的修為還不足以駕馭${it.name}（需要${REALMS[need].name}境界）。突破境界：打坐把內力上限練夠、湊齊材料後 breakthrough（輸入 breakthrough 會列出還差什麼；help realm）。`;
   },
 
   // ---------- 品質與詞綴 ----------
@@ -224,6 +236,22 @@ export default {
     return room.livings().find((l) => this.isSmith(l)) || null;
   },
 
+  // 強化加成的說明：武器每級傷害 +6%，防具每級護甲 +1
+  plusText(it, plus = it.plus || 0) {
+    if (!plus) return '';
+    return it.weapon ? `傷害 +${plus * 6}%` : it.armor ? `護甲 +${plus}` : '';
+  },
+
+  // 強化前後的主要數值，例如「傷害 40 → 42」
+  plusPreview(it, plus) {
+    const now = it.plus || 0;
+    it.plus = plus;
+    const after = it.weapon ? this.weaponDamage(it) : this.armorAc(it);
+    it.plus = now;
+    const before = it.weapon ? this.weaponDamage(it) : this.armorAc(it);
+    return it.weapon ? `傷害 ${before} → ${after}（強化加成 +${now * 6}% → +${plus * 6}%）` : `護甲 ${before} → ${after}`;
+  },
+
   enhanceCost(it) {
     const next = (it.plus || 0) + 1;
     return {
@@ -242,24 +270,32 @@ export default {
     const c = this.enhanceCost(it);
     const crystals = me.inv.filter((o) => o.protoId === 'common/comet-crystal');
     if (me.gold < c.gold) return smith.say(`強化到 +${(it.plus || 0) + 1} 要 ${c.gold} 星團幣${c.crystals ? `和 ${c.crystals} 塊彗星碎晶` : ''}，你的錢不夠。`);
-    if (crystals.length < c.crystals) return smith.say(`強化到 +${(it.plus || 0) + 1} 需要 ${c.crystals} 塊彗星碎晶，你只有 ${crystals.length} 塊。`);
+    if (crystals.length < c.crystals) return smith.say(`強化到 +${(it.plus || 0) + 1} 需要 ${c.crystals} 塊彗星碎晶，你只有 ${crystals.length} 塊。彗星碎晶：異界的菁英與首領會掉（intel 碎晶 看哪些人帶著）。`);
     me.gold -= c.gold;
     for (const x of crystals.slice(0, c.crystals)) x.moveTo(null);
     me.room().broadcast(`${smith.name}把${it.name}放上鐵砧，叮叮噹噹地敲打起來。\n`, me);
     if (w.rng.chance(c.chance)) {
+      const diff = this.plusPreview(it, (it.plus || 0) + 1);
       it.plus = (it.plus || 0) + 1;
       this.rename(it);
       smith.say(`成了！${it.name}比之前更上一層樓。`);
-      me.tell(`{HIG}強化成功：${it.name}（${this.stats(it)}）{NOR}\n`);
+      me.tell(`{HIG}強化成功：${it.name}　${diff}（強化 +${it.plus} 合計${this.plusText(it)}）{NOR}\n`);
+      me.tell(`目前：${this.stats(it)}\n`);
+      if (it.plus < MAX_PLUS) {
+        const n = this.enhanceCost(it);
+        me.tell(`{CYN}下一級 +${it.plus + 1}：${this.plusPreview(it, it.plus + 1)}，要 ${n.gold} 星團幣${n.crystals ? `＋彗星碎晶 ${n.crystals} 塊` : ''}，成功率 ${Math.round(n.chance * 100)}%。{NOR}\n`);
+      } else me.tell('{HIY}已經強化到 +10 極限。{NOR}\n');
     } else {
       smith.say('唉，火候差了一點，這次沒成。東西沒壞，材料就可惜了。');
-      me.tell(`{YEL}強化失敗，${it.name}維持原樣。{NOR}\n`);
+      me.tell(`{YEL}強化失敗，${it.name}維持原樣（成功的話會是 ${this.plusPreview(it, (it.plus || 0) + 1)}）。{NOR}\n`);
     }
   },
 
   // ---------- 負重 ----------
+  MAX_CARRY: 987,
+
   maxWeight(l) {
-    return 40 + (l.attrs.str || 20) * 4;
+    return this.MAX_CARRY;
   },
 
   carried(l) {
@@ -272,13 +308,18 @@ export default {
   },
 
   // ---------- 倉庫（錢莊） ----------
+  bankHint(me) {
+    const n = this.world.d.service?.nearest(me, 'bank');
+    return n ? `最近的錢莊是「${n.room.name}」（${n.dist} 步，travel 錢莊）。` : '王都中央廣場南邊有錢莊，萬界星門大廳也有分號（travel 錢莊）。';
+  },
+
   atBank(me) {
     const room = me.room();
     return room.has('bank') || room.livings().some((l) => l.has?.('banker'));
   },
 
   store(me, it) {
-    if (!this.atBank(me)) return me.tell('得到錢莊才能存放物品。\n');
+    if (!this.atBank(me)) return me.tell(`得到錢莊才能存放物品。${this.bankHint(me)}\n`);
     if (it.equipped) return me.tell(`你得先卸下${it.name}。\n`);
     me.storage ||= [];
     if (me.storage.length >= STORAGE_CAP) return me.tell(`你的倉庫已經滿了（${STORAGE_CAP} 格）。\n`);
@@ -288,7 +329,7 @@ export default {
   },
 
   retrieve(me, word) {
-    if (!this.atBank(me)) return me.tell('得到錢莊才能取出物品。\n');
+    if (!this.atBank(me)) return me.tell(`得到錢莊才能取出物品。${this.bankHint(me)}\n`);
     me.storage ||= [];
     let idx = -1;
     const m = String(word || '').match(/^#?(\d+)$/);

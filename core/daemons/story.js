@@ -46,7 +46,7 @@ export default {
   },
 
   current(line, st) {
-    return line.steps[st.step] || null;
+    return line.steps[st?.step] || null;
   },
 
   // 已經寫成「某某說：「……」」的句子直接當敘述，不再包一層「某某說道：」
@@ -82,6 +82,7 @@ export default {
       const need = (line.requires || []).filter((id) => !p.quests.linesDone.includes(id));
       if (need.length) {
         this.speak(p, npc, line.locked || `這件事還輪不到你。先把「${need.map((id) => this.lines.get(id)?.title || id).join('」「')}」辦完再說。`);
+        p.tell(this.world.d.require.text(this.world.d.require.storyLock(p, line), ''));
         return true;
       }
       this.start(p, line);
@@ -95,6 +96,8 @@ export default {
     const power = w.d.skills.power(p);
     p.quests.lines[line.id] = { step: 0, n: 0 };
     p.tell(`\n{HIM}◆ 劇情線「${line.title}」開始{NOR}\n${line.intro || ''}\n`);
+    // 接了劇情就立刻存檔（網頁版關掉分頁、手機切走時才不會丟掉剛接的劇情）
+    w.d.login.save(p);
     if (line.min && power < line.min) p.tell(`{YEL}（提醒：這條劇情建議實力 ${line.min} 以上，你目前約 ${power}。）{NOR}\n`);
     this.showStep(p, line);
     this.checkCollect(p, line);
@@ -103,7 +106,11 @@ export default {
   showStep(p, line) {
     const st = p.quests.lines[line.id];
     const step = st && this.current(line, st);
-    if (step) p.tell(`{HIM}【${line.title} ${st.step + 1}/${line.steps.length}】${step.title}{NOR}：${step.desc}\n`);
+    if (step) {
+      const hint = this.stepHint(step);
+      p.tell(`{HIM}【${line.title} ${st.step + 1}/${line.steps.length}】${step.title}{NOR}：${step.desc}\n${hint ? `{CYN}去哪裡：${hint}（travel quest 自動帶路）{NOR}\n` : ''}`);
+      p.tell(this.world.d.require.text(this.extraHints(p, step), ''));
+    }
   },
 
   advance(p, line) {
@@ -217,13 +224,96 @@ export default {
     return null;
   },
 
+  // 這條劇情從誰開始：向某某（在某地）打聽某話題
+  startHint(line) {
+    const w = this.world;
+    const giver = w.protos.get(line.giver);
+    const room = w.room(w.d.nav.spawnRoomOf(line.giver) || '');
+    const topic = String(line.topic || '劇情').split('|')[0];
+    return `向${giver?.name || '?'}${room ? `（在「${room.name}」）` : ''}打聽「${topic}」開始（ask ${giver?.name || ''} about ${topic}）`;
+  },
+
+  // 現在這個世界（或星團）裡還沒接、也還沒完成的劇情與支線，依建議等級排序；everywhere 為真時列出所有世界的
+  available(p, everywhere = false) {
+    this.ensure(p);
+    const w = this.world;
+    const nav = w.d.nav;
+    const planet = nav.planet(p.room().id);
+    const out = [];
+    for (const line of this.lines.values()) {
+      if (p.quests.lines[line.id] || p.quests.linesDone.includes(line.id)) continue;
+      const giverRoom = nav.spawnRoomOf(line.giver);
+      if (!giverRoom || (!everywhere && nav.planet(giverRoom) !== planet)) continue;
+      const need = (line.requires || []).filter((id) => !p.quests.linesDone.includes(id));
+      const gear = line.steps.flatMap((st) => st.reward?.items || []).map((id) => w.protos.get(id)).filter((it) => w.d.service?.gearKind(it));
+      out.push({ line, locked: need.length > 0, gear });
+    }
+    return out.sort((a, b) => (a.line.min || 0) - (b.line.min || 0));
+  },
+
+  levelsOf(line) {
+    return line.levels || this.world.zones.get(line.zone)?.world?.levels || '?';
+  },
+
+  availableText(p, limit = 8) {
+    const list = this.available(p);
+    const elsewhere = this.available(p, true).length - list.length;
+    const more = elsewhere > 0 ? `{CYN}  其他世界還有 ${elsewhere} 條可接的劇情與支線（stories 看全部；網頁版任務分頁依世界列出）。{NOR}\n` : '';
+    if (!list.length) return more;
+    let o = '{HIC}【可接的劇情・支線（這個世界）】{NOR}\n';
+    for (const { line, locked, gear } of list.slice(0, limit)) {
+      o += `  ${line.title}（${this.levelsOf(line)}）：${this.startHint(line)}${gear.length ? `，可得 ${gear.map((g) => g.name).join('、')}` : ''}\n`;
+      if (locked) o += this.world.d.require.text(this.world.d.require.storyLock(p, line), '    ');
+    }
+    if (list.length > limit) o += `  ……還有 ${list.length - limit} 條，輸入 stories 看全部。\n`;
+    return o + more;
+  },
+
+  // 這一步要去哪裡、找誰：打怪寫出目標在哪，問話與交物寫出人在哪，收集寫出誰會掉
+  stepHint(step) {
+    const w = this.world;
+    const nav = w.d.nav;
+    const g = step.goal;
+    const at = (id) => (id ? w.room(id)?.name : null);
+    const name = (id) => w.protos.get(id)?.name || id;
+    if (g.type === 'kill') {
+      const r = at(nav.spawnRoomOf(g.target));
+      return r ? `${name(g.target)}在「${r}」` : '';
+    }
+    if (g.type === 'ask' || g.type === 'give') {
+      const r = at(nav.spawnRoomOf(g.npc));
+      return r ? `${name(g.npc)}在「${r}」` : '';
+    }
+    if (g.type === 'collect') {
+      const dropper = [...w.protos.values()].find((x) => x.kind === 'npc' && (x.drops || []).some((d) => w.resolveId(x.zone, d.item) === g.item));
+      const r = at(nav.dropRoomOf(g.item));
+      return dropper && r ? `${name(g.item)}從${dropper.name}身上取得，在「${r}」` : '';
+    }
+    return '';
+  },
+
+  // 這一步除了位置以外的額外條件（MH、等級、物品來源…）
+  extraHints(p, step) {
+    const R = this.world.d.require;
+    return R ? R.goalHints(p, step.goal).filter((l) => !/（travel [^）]*）。$/.test(l)) : [];
+  },
+
   logText(p) {
     let o = '';
     for (const [line, st] of this.active(p)) {
       const step = this.current(line, st);
-      if (!step) continue;
+      if (!step) {
+        o += `{HIM}【劇情・${line.title}】{NOR} 存檔進度異常（第 ${(Number(st?.step) || 0) + 1} 步，共 ${line.steps.length} 步）；請向開始劇情的人重新打聽，或回報巫師。\n`;
+        continue;
+      }
       const need = step.goal.count || 1;
-      o += `{HIM}【劇情・${line.title} ${st.step + 1}/${line.steps.length}】${step.title}{NOR}\n  ${step.desc}${need > 1 ? `（${st.n || 0}/${need}）` : ''}\n`;
+      const hint = this.stepHint(step);
+      o += `{HIM}【劇情・${line.title} ${st.step + 1}/${line.steps.length}】${step.title}{NOR}\n  ${step.desc}${need > 1 ? `（${st.n || 0}/${need}）` : ''}\n${hint ? `  {CYN}去哪裡：${hint}（travel quest 自動帶路）{NOR}\n` : ''}`;
+      o += this.world.d.require.text(this.extraHints(p, step));
+    }
+    for (const [id, st] of Object.entries(p.quests.lines || {})) {
+      if (this.lines.has(id)) continue;
+      o += `{HIM}【劇情・未知代號】{NOR} 存檔中的「${id}」（第 ${(Number(st?.step) || 0) + 1} 步）找不到對應內容；請回報巫師處理。\n`;
     }
     return o;
   },
@@ -242,6 +332,8 @@ export default {
       o += `  ${line.title}（${z?.world?.name || z?.name}，建議 ${line.levels || z?.world?.levels || '?'}）　${status}\n`;
       if (!st && !done && giver) o += `    開始：找${giver.name}打聽「${String(line.topic || '劇情').split('|')[0]}」\n`;
     }
+    const unknown = Object.keys(p.quests.lines || {}).filter((id) => !this.lines.has(id));
+    if (unknown.length) o += `{YEL}  存檔中有 ${unknown.length} 條對不到目前內容的劇情代號：${unknown.join('、')}（請回報巫師處理）。{NOR}\n`;
     p.tell(o);
   },
 };

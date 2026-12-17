@@ -2,6 +2,8 @@
 
 import { classifyLiving, drawToken } from './tokens.js';
 import { strip } from '../core/text.js';
+import { iconSvg } from './icons.js';
+import { perfCatLabel, perfCatOf, perfCategories } from './performs.js';
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -16,6 +18,7 @@ export class Battle {
     this.endAt = 0;
     this.lastDom = 0;
     this.actKey = '';
+    this.perfCat = '';
     root.innerHTML = `
       <div class="bt-title">— 交 鋒 —</div>
       <div class="bt-stage"><div class="bt-side" data-side="ally"></div><div class="bt-vs">VS</div><div class="bt-side" data-side="foe"></div></div>
@@ -26,8 +29,13 @@ export class Battle {
     this.logEl = root.querySelector('.bt-log');
     this.actEl = root.querySelector('.bt-actions');
     this.actEl.addEventListener('click', (e) => {
-      const b = e.target.closest('button[data-cmd]');
-      if (b) this.game.send(b.dataset.cmd);
+      const b = e.target.closest('button[data-cmd],button[data-pcat]');
+      if (!b) return;
+      if (b.dataset.pcat) {
+        this.perfCat = b.dataset.pcat;
+        return;
+      }
+      this.game.send(b.dataset.cmd);
     });
     this.foeEl.addEventListener('click', (e) => {
       const f = e.target.closest('.fighter');
@@ -172,16 +180,23 @@ export class Battle {
     const w = this.game.world;
     const pfs = w.d.skills.performStatus(p);
     const pill = p.inv.find((o) => o.pill?.effect === 'hp');
-    const key = JSON.stringify([pfs, pill?.protoId || null, p.neili >= 20]);
+    const cats = perfCategories(pfs);
+    if (!cats.includes(this.perfCat)) this.perfCat = cats[0] || '';
+    const shown = pfs.filter((pf) => perfCatOf(pf) === this.perfCat);
+    const key = JSON.stringify([pfs, pill?.protoId || null, p.neili >= 20, this.perfCat]);
     if (key === this.actKey) return;
     this.actKey = key;
     const kw = pill ? pill.protoId.split('/')[1] : '';
+    const tabs = cats.length > 1
+      ? `<span class="bt-tabs" role="tablist" aria-label="絕招類別">${cats.map((c) => `<button type="button" role="tab" aria-selected="${c === this.perfCat}" data-pcat="${esc(c)}" class="pftab${c === this.perfCat ? ' on' : ''}">${esc(perfCatLabel(c))}<small>${pfs.filter((pf) => perfCatOf(pf) === c).length}</small></button>`).join('')}</span>`
+      : '';
     this.actEl.innerHTML = [
-      ...pfs.map((pf) => `<button type="button" class="pf ${pf.wait || !pf.ok ? 'cd' : ''}" data-cmd="perform ${esc(pf.key)}" title="內力 ${pf.cost}">✴ ${esc(pf.name)}${pf.wait ? ` ${pf.wait}s` : ''}</button>`),
-      `<button type="button" data-cmd="defend">🛡 防禦</button>`,
-      `<button type="button" data-cmd="exert recover">💗 運功療傷</button>`,
-      pill ? `<button type="button" data-cmd="eat ${esc(kw)}">${esc('🩹 ' + pill.name)}</button>` : '',
-      `<button type="button" class="flee" data-cmd="flee">🏃 逃跑</button>`,
+      tabs,
+      ...shown.map((pf) => `<button type="button" class="pf ${pf.wait || !pf.ok ? 'cd' : ''}" data-cmd="perform ${esc(pf.key)}" title="內力 ${pf.cost}">${iconSvg('spark')}<span>${esc(pf.name)}${pf.wait ? ` ${pf.wait}s` : ''}</span></button>`),
+      `<button type="button" data-cmd="defend">${iconSvg('shield')}<span>防禦</span></button>`,
+      `<button type="button" data-cmd="exert recover">${iconSvg('heart')}<span>運功療傷</span></button>`,
+      pill ? `<button type="button" data-cmd="eat ${esc(kw)}">${iconSvg('pill')}<span>${esc(pill.name)}</span></button>` : '',
+      `<button type="button" class="flee" data-cmd="flee">${iconSvg('door')}<span>逃跑</span></button>`,
     ].join('');
   }
 

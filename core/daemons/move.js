@@ -42,6 +42,7 @@ export default {
       this.poems(l, target);
       w.d.login.sendRoom(l);
       w.d.quest?.onEnter(l, target);
+      if (from?.zone !== target.zone) w.d.sim?.onEnter(l, target);
       if (target.zone === 'capital') w.d.guide?.hint(l, 'capital');
       if (target.id === 'gate/hall') w.d.guide?.hint(l, 'gate');
     }
@@ -66,6 +67,7 @@ export default {
       this.poems(l, target);
       this.world.d.login.sendRoom(l);
       this.world.d.quest?.onEnter(l, target);
+      if (from?.zone !== target.zone) this.world.d.sim?.onEnter(l, target);
     }
     if (l.isPlayer) this.world.d.fatima?.follow(l);
   },
@@ -112,7 +114,9 @@ export default {
       out += S.dangerNote(me, room);
     }
     const exits = Object.keys(room.exits);
-    if (exits.length) out += `    這裡明顯的出口是 ${exits.map((d) => `{HIY}${link(d, d, 'dir')}{NOR}`).join('、')}。\n`;
+    const danger = me.isPlayer && S ? S.exitDangers(me, room) : {};
+    const exitText = (d) => danger[d] === 'deadly' ? `{HIR}${link(d, d, 'dir')}⚠{NOR}` : danger[d] === 'risky' ? `{YEL}${link(d, d, 'dir')}⚠{NOR}` : `{HIY}${link(d, d, 'dir')}{NOR}`;
+    if (exits.length) out += `    這裡明顯的出口是 ${exits.map(exitText).join('、')}。\n`;
     else out += '    這裡沒有任何明顯的出路。\n';
     if (room.has('dark') && !me.mech && !me.has?.('seedark')) {
       out += '    四周一片漆黑，你只能勉強分辨出一些輪廓。\n';
@@ -157,8 +161,8 @@ export default {
     else if (l.rank === 'elite') s += '{HIY}《菁英》{NOR}';
     const title = l instanceof Player ? w.d.rank.title(l) : l.title;
     if (title) s += `${title} `;
-    const name = linked ? link(`look ${this.keyword(l)}`, l.short(), l instanceof Player ? 'player' : 'npc') : l.short();
-    const color = viewer && !(l instanceof Player) && !l.has('nokill') && !l.isFatima ? w.d.combat.diffColor(viewer, l) : '';
+    const name = linked ? link(`look ${this.keyword(l)}`, l.short(), l instanceof Player ? 'player' : l.sim ? 'sim' : 'npc') : l.short();
+    const color = viewer && !(l instanceof Player) && !w.d.combat.isProtected(l) && !l.isFatima ? w.d.combat.diffColor(viewer, l) : '';
     s += color ? `${color}${name}{NOR}` : name;
     // 可以打的 NPC 標出等級；剛輸給他或打不過的另外標記
     if (color && l.level) {
@@ -207,7 +211,7 @@ export default {
         const lv = w.d.skills.power(target);
         const rank = target.rank === 'boss' ? '・首領' : target.rank === 'elite' ? '・菁英' : '';
         out += `{WHT}等級 ${lv}${rank}　氣血 ${target.hp}/${target.maxHp}（${Math.round((target.hp / Math.max(1, target.maxHp)) * 100)}%）{NOR}`;
-        if (!target.has('nokill')) {
+        if (!C.isProtected(target)) {
           out += `　勝算：${C.winText(me, target)}`;
           const block = C.challengeBlock(me, target);
           if (block) out += `\n${C.blockText(me, target, block)}`;
@@ -230,10 +234,11 @@ export default {
         out += `（${target.weapon ? '武器' : `防具，穿在${SLOT_NAMES[target.armor.slot]}`}：${I.stats(target)}）\n`;
         const need = I.reqRealm(target);
         if (need) out += `${(me.realm || 0) >= need ? '{GRN}' : '{HIR}'}需要${REALMS[need].name}境界才能使用。{NOR}\n`;
+        if (target.plus) out += `{HIC}強化 +${target.plus}：${I.plusText(target)}（每級武器傷害 +6%、防具護甲 +1，最多 +10）{NOR}\n`;
         if (target.env === me && I.smithIn(me.room()) && (target.plus || 0) < 10) {
           const c = I.enhanceCost(target);
-          out += `{CYN}在這裡強化到 +${(target.plus || 0) + 1}：${c.gold} 星團幣${c.crystals ? `＋彗星碎晶 ${c.crystals} 塊` : ''}，成功率 ${Math.round(c.chance * 100)}%（enhance）{NOR}\n`;
-        }
+          out += `{CYN}在這裡強化到 +${(target.plus || 0) + 1}：${I.plusPreview(target, (target.plus || 0) + 1)}；要 ${c.gold} 星團幣${c.crystals ? `＋彗星碎晶 ${c.crystals} 塊` : ''}，成功率 ${Math.round(c.chance * 100)}%（enhance）{NOR}\n`;
+        } else if ((target.plus || 0) < 10) out += '{CYN}可以到鐵匠那裡強化（help enhance）。{NOR}\n';
       } else {
         if (target.weapon) out += `（武器，使用${w.d.skills.name(target.weapon.skill)}，威力 ${target.weapon.damage}）\n`;
         if (target.armor) out += `（防具，穿在${SLOT_NAMES[target.armor.slot]}，防護 ${target.armor.ac}）\n`;
@@ -318,5 +323,5 @@ export default {
   },
 };
 
-export const SLOT_NAMES = { weapon: '手上', head: '頭上', body: '身上', hands: '手上', feet: '腳上', accessory: '身上配飾' };
+export const SLOT_NAMES = { weapon: '右手', offhand: '左手', head: '頭上', body: '身上', hands: '手上', feet: '腳上', accessory: '飾品一', accessory2: '飾品二' };
 export { Npc };

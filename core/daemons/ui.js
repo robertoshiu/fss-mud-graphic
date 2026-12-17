@@ -12,8 +12,9 @@ function canLearnFrom(me, npc) {
   const m = npc.master;
   if (!m) return false;
   if (m.public) return true;
-  if (me.family !== m.family) return false;
-  return m.rank === 1 || me.master === npc.protoId;
+  const sect = me.sectForFamily?.(m.family);
+  if (!sect) return false;
+  return m.rank === 1 || sect.master === npc.protoId || me.master === npc.protoId;
 }
 
 export default {
@@ -28,7 +29,7 @@ export default {
     const I = w.d.items;
     const room = p.room();
     const npcFlag = (f) => room.livings().some((l) => l instanceof Npc && l.has(f) && l.unconscious <= 0);
-    const canSell = npcFlag('pawn');
+    const canSell = room.livings().some((l) => l instanceof Npc && (l.has('pawn') || l.shop) && l.unconscious <= 0);
     const canStore = !!I?.atBank(p);
     const smith = !!I?.smithIn(room);
     const groups = new Map();
@@ -50,7 +51,10 @@ export default {
       if (it.book) actions.push('study');
       actions.push('look');
       if (!it.equipped && !quest) actions.push('drop');
-      if (canSell && !it.equipped && !quest && it.value > 0) actions.push('sell');
+      if (!it.equipped && !quest && it.value > 0 && w.d.service?.buyerFor(p, it)) {
+        actions.push('sell');
+        if (count > 1) actions.push('sellall');
+      }
       if (canStore && !it.equipped) actions.push('store');
       if (!it.equipped) actions.push('give');
       if (smith && I.isGear(it) && (it.plus || 0) < 10) actions.push('enhance');
@@ -60,7 +64,7 @@ export default {
         name: it.name,
         quality: it.quality || 'common',
         type: it.type || 'misc',
-        slot: it.weapon ? 'weapon' : it.armor?.slot || null,
+        slot: it.equipped || (it.weapon ? 'weapon' : it.armor?.slot || null),
         equipped: !!it.equipped,
         count,
         value: it.value || 0,
@@ -97,7 +101,7 @@ export default {
       .map((k) => {
         const d = S.def(k);
         const lv = p.skills[k] || 0;
-        const enabledAs = Object.entries(p.enabled).filter(([, v]) => v === k).map(([c]) => c);
+        const enabledAs = S.enabledAs(p, k);
         const pc = d.cats?.[0];
         return {
           id: k, name: d.name, type: d.type === 'basic' ? 'basic' : 'special',
@@ -116,7 +120,7 @@ export default {
         teaches: Object.entries(npc.master.teaches)
           .filter(([id]) => {
             const d = S.def(id);
-            return d && (!d.family || d.family === p.family);
+            return d && (!d.family || p.hasFamily(d.family));
           })
           .map(([id, max]) => {
             const lv = p.skills[id] || 0;
@@ -132,29 +136,70 @@ export default {
       performs: S.performsOf(p)
         .filter((pf) => (p.skills[pf.skill] || 0) >= pf.minLevel)
         .map((pf) => ({ key: `${pf.cat}.${pf.key}`, name: pf.name, cost: pf.cost, wait: S.cooldownLeft(p, pf), ok: p.neili >= pf.cost })),
+      lockedPerforms: S.performGuide(p).filter((g) => g.state !== 'ok').map((g) => ({ name: g.name, skill: g.skillName, need: g.need })),
     };
   },
 
   // ---------- 任務 ----------
+  // 任務屬於哪個世界：異界用世界名，星團本土統稱「星團」
+  worldOf(zoneId) {
+    const z = this.world.zones.get(zoneId);
+    return z?.world?.name || '星團';
+  },
+
+  // 有劇情的世界一覽（任務分類頁籤用）：就算某個世界目前沒有進行中或可接的任務，
+  // 也要留著它的分類（例如東方故事），玩家才不會以為那裡的任務整批消失。
+  questWorlds(p) {
+    const w = this.world;
+    const out = [];
+    const add = (x) => { if (x && !out.includes(x)) out.push(x); };
+    add('星團');
+    add(this.worldOf(p.room()?.zone));
+    for (const x of w.d.nav?.worlds?.() || []) add(x.name);
+    for (const z of w.zones.values()) add(z.world?.name);
+    return out;
+  },
+
   quest(p) {
     const w = this.world;
     const entries = [];
     const main = MAIN[p.quests.main.step];
     if (main) {
       entries.push({
-        kind: 'main', title: main.title, step: p.quests.main.step + 1, total: MAIN.length, desc: main.desc,
+        kind: 'main', world: '星團', title: main.title, step: p.quests.main.step + 1, total: MAIN.length, desc: [main.desc, ...w.d.require.goalHints(p, main.goal)].join('　▸ '),
         progress: main.goal.count > 1 ? `${w.d.quest.progress(p, main)}/${main.goal.count}` : null,
       });
     }
     const s = p.quests.sect;
-    if (s) entries.push({ kind: 'sect', title: '師門任務', step: null, total: null, desc: s.n >= s.count ? `已完成，回去向師父覆命（ask 師父 about 任務）。` : `擊殺${s.name}`, progress: `${s.n}/${s.count}` });
+    if (s) entries.push({ kind: 'sect', world: this.worldOf(w.protos.get(s.target)?.zone), title: `師門任務・${w.d.rank.familyName(s.family)}`, step: null, total: null, desc: s.n >= s.count ? `已完成，回去向${w.d.rank.familyName(s.family)}的師父覆命（ask 師父 about 任務）。` : [`擊殺${s.name}`, ...w.d.require.killHint(p, s.target)].join('　▸ '), progress: `${s.n}/${s.count}` });
     const b = p.quests.bounty;
-    if (b) entries.push({ kind: 'bounty', title: '懸賞', step: null, total: null, desc: b.text, progress: `${b.n}/${b.count}` });
+    if (b) entries.push({ kind: 'bounty', world: this.worldOf(w.protos.get(b.target)?.zone), title: '懸賞', step: null, total: null, desc: [b.text, ...(b.n < b.count ? w.d.require.bountyHints(p, b) : [])].join('　▸ '), progress: `${b.n}/${b.count}` });
     for (const [line, st] of w.d.story?.active(p) || []) {
-      const step = line.steps[st.step];
-      if (!step) continue;
+      const world = this.worldOf(line.zone);
+      const step = w.d.story.current(line, st);
+      if (!step) {
+        // 不無聲消失：存檔步數超出劇情長度時仍列出來，並說明怎麼處理
+        entries.push({
+          kind: 'story', world, title: line.title, step: null, total: line.steps.length,
+          desc: `存檔中的進度（第 ${(Number(st?.step) || 0) + 1} 步）超出這條劇情的 ${line.steps.length} 步；請向開始這條劇情的 NPC 重新打聽，或回報巫師處理。`,
+          progress: null,
+        });
+        continue;
+      }
       const need = step.goal.count || 1;
-      entries.push({ kind: 'story', title: `${line.title}：${step.title}`, step: st.step + 1, total: line.steps.length, desc: step.desc, progress: need > 1 ? `${st.n || 0}/${need}` : null });
+      const hint = w.d.story.stepHint(step);
+      entries.push({ kind: 'story', world, title: `${line.title}：${step.title}`, step: st.step + 1, total: line.steps.length, desc: [hint ? `${step.desc}（去哪裡：${hint}）` : step.desc, ...w.d.story.extraHints(p, step)].join('　▸ '), progress: need > 1 ? `${st.n || 0}/${need}` : null });
+    }
+    // 存檔裡有、但目前內容找不到的劇情代號也不無聲丟掉：盡量依代號前綴歸到對應世界並顯示異常
+    const activeIds = new Set((w.d.story?.active(p) || []).map(([line]) => line.id));
+    for (const [id, st] of Object.entries(p.quests.lines || {})) {
+      if (activeIds.has(id)) continue;
+      const zone = [...w.zones.keys()].sort((a, b) => b.length - a.length).find((z) => id === z || id.startsWith(`${z}-`));
+      entries.push({
+        kind: 'story', world: this.worldOf(zone), title: `未知劇情（${id}）`, step: null, total: null,
+        desc: `存檔中的劇情代號「${id}」（第 ${(Number(st?.step) || 0) + 1} 步）目前找不到對應內容；請回報巫師處理。`,
+        progress: null,
+      });
     }
     let canTravel = false;
     try {
@@ -164,7 +209,17 @@ export default {
     }
     // 任務本身已經列在上面，「下一步」挑別的建議（學武功、突破、去哪裡練功……）
     const tips = w.d.guide ? w.d.guide.next(p) : [];
-    return { entries, canTravel, next: tips.find((t) => !/^(主線|劇情)「/.test(t)) || null };
+    // 還沒接的劇情與支線（所有世界）：從誰開始、在哪裡、可得什麼裝備；網頁版依世界分頁
+    for (const { line, locked, gear } of w.d.story?.available(p, true) || []) {
+      entries.push({ kind: 'side', world: this.worldOf(line.zone), title: `${line.title}（${w.d.story.levelsOf(line)}）`, step: null, total: null, desc: [`${w.d.story.startHint(line)}${gear.length ? `；可得 ${gear.map((g) => g.name).join('、')}` : ''}`, ...(locked ? w.d.require.storyLock(p, line) : [])].join('　▸ '), progress: null });
+    }
+    // 已完成：主線各步與完成的劇情線
+    const done = [
+      ...MAIN.slice(0, p.quests.main.step).map((q) => ({ kind: 'done', world: '星團', title: `主線：${q.title}`, desc: q.desc })),
+      ...(p.quests.linesDone || []).map((id) => w.d.story?.lines.get(id)).filter(Boolean)
+        .map((line) => ({ kind: 'done', world: this.worldOf(line.zone), title: line.title, desc: line.finale || line.thanks || '' })),
+    ];
+    return { entries, done, worlds: this.questWorlds(p), here: this.worldOf(p.room()?.zone), canTravel, next: tips.find((t) => !/^(主線|劇情)「/.test(t)) || null };
   },
 
   // ---------- 商店 ----------

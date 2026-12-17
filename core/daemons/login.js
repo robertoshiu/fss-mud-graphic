@@ -37,6 +37,8 @@ export default {
     if (p.ghost) roomId = 'ghost/entry';
     let room = w.room(roomId) || w.room(p.recall) || w.room(w.config.startRoom);
     p.moveTo(room);
+    // 直接在異界裡上線：立刻生成那個區域的模擬玩家
+    w.d.sim?.onEnter(p, room);
     p.hp = Math.min(Math.max(1, p.hp), p.maxHp);
     p.jing = Math.min(p.jing, p.maxJing);
     p.neili = Math.min(p.neili, p.maxNeili);
@@ -168,6 +170,7 @@ export default {
       id: room.id, num: this.roomNum(room.id), name: room.name, zone: this.world.zones.get(room.zone)?.name, area: room.zone,
       exits: Object.keys(room.exits),
       exitMap: Object.fromEntries(Object.entries(room.exits).map(([d, to]) => [d, this.roomNum(to)])),
+      danger: this.world.d.service?.exitDangers(p, room) || {},
     });
     this.world.d.ui?.push(p, 'map');
     this.world.d.ui?.push(p, 'shop');

@@ -11,6 +11,15 @@ export default {
   heartBeat(l) {
     const w = this.world;
     if (l.dead) return;
+    // 模擬玩家自己、或正在和模擬玩家交手的人，這一回合用模擬玩家的亂數
+    if (w.d.sim && !w.rngSwapped && (l.sim || l.targets.some((t) => t.sim))) {
+      w.rngSwapped = true;
+      try {
+        return w.withRng(w.d.sim.rng, () => this.heartBeat(l));
+      } finally {
+        w.rngSwapped = false;
+      }
+    }
     if (l.busy > 0) l.busy--;
     if (l.guard > 0) l.guard--;
     if (l.deviation > 0) {
@@ -37,6 +46,7 @@ export default {
         if (!l.isFighting()) return;
       }
       w.d.combat.round(l);
+      if (l.sim && w.d.sim?.maybeFlee(l)) return;
       if (l.isPlayer) {
         if (l.hp > 0 && l.hp < l.maxHp * 0.3) w.d.guide?.hint(l, 'lowHp');
         w.d.login.sendVitals(l);
@@ -67,11 +77,12 @@ export default {
     const starving = l.isPlayer && (l.food <= 0 || l.water <= 0);
     const before = l.hp;
     if (!starving) {
-      l.hp = Math.min(l.maxHp, l.hp + Math.max(1, Math.floor(l.maxHp * 0.02 + l.attrs.con / 10)));
+      l.hp = Math.min(l.maxHp, l.hp + Math.max(1, Math.floor(l.maxHp * 0.02 + l.attr('con') / 10)));
       l.jing = Math.min(l.maxJing, l.jing + Math.max(1, Math.floor(l.maxJing * 0.03)));
     }
     l.neili = Math.min(l.maxNeili, l.neili + 1 + Math.floor(this.world.d.skills.eff(l, 'force') / 20));
     if (l.mech && l.mech.hp < l.mech.maxHp && l.room()?.has('hangar')) l.mech.hp = Math.min(l.mech.maxHp, l.mech.hp + 20);
+    if (l.hp >= l.maxHp) l.knockedOut = false; // 傷養好了，「昏倒過一次」的紀錄就清掉
     if (l.isPlayer && before !== l.hp && l.hp === l.maxHp) this.world.d.login.sendVitals(l);
   },
 
@@ -79,6 +90,8 @@ export default {
     const w = this.world;
     const room = npc.room();
     if (!room || npc.isFighting()) return;
+    // 模擬玩家：自己找怪練功、在練功路線上走動，從不主動攻擊玩家
+    if (npc.sim) return w.d.sim?.act(npc);
     if (npc.has('aggressive') || npc.has('guard')) {
       const victim = this.pickVictim(npc, room);
       if (victim) {
@@ -105,9 +118,17 @@ export default {
         continue;
       }
       // 剛打贏這個玩家、或對這個玩家來說是「不可挑戰」的，就不主動找他
-      if (npc.has('aggressive') && p.unconscious <= 0 && !this.world.d.combat.challengeBlock(p, npc)) return p;
+      // 比玩家低 10 級以上的主動怪也不主動找他（自知不敵）
+      if (npc.has('aggressive') && p.unconscious <= 0 && !this.tooWeakToAggro(npc, p) && !this.world.d.combat.challengeBlock(p, npc)) return p;
     }
     return null;
+  },
+
+  AGGRO_GAP: 10,
+
+  tooWeakToAggro(npc, p) {
+    const S = this.world.d.skills;
+    return S.power(npc) <= S.power(p) - this.AGGRO_GAP;
   },
 
   wander(npc, room) {

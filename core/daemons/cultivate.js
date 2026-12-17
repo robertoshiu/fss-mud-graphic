@@ -7,8 +7,77 @@ export default {
     this.world = world;
   },
 
+  // 打坐：內力上限的上限、每次打坐提升的內力上限都是原本的 DAZUO_MULT 倍
+  DAZUO_MULT: 2,
+
+  // 內力上限的上限＝有效內功×10×DAZUO_MULT；北冥神功之類的心法另有加成（capBonus，同時激發多門內功取最好的），
+  // 再乘上多門內功的加乘（forceSynergy：主內功之外，次高的兩門依等級比例加乘）
   forceCap(l) {
-    return this.world.d.skills.eff(l, 'force') * 10;
+    const S = this.world.d.skills;
+    return Math.floor(S.eff(l, 'force') * 10 * this.DAZUO_MULT * S.forceBest(l, 'capBonus', 1) * S.forceSynergy(l));
+  },
+
+  // 北冥神功：每回合第一次打中敵人時（發動機率 30%～50%，功夫越高越容易）吸取對方內力（按對方內力上限的比例），最多吸到對方只剩一成。
+  // 雙方等級差在 5 級以內基礎一成、你高出 5 級以上基礎三成、對方高出 5 級以上基礎半成，再乘上戰鬥吸取效率（北冥 540%～810%）。
+  // 戰鬥吸取效率是吸星大法的 3 倍（540%～810%）；滿溢時拓寬丹田、提升內力上限，但拓寬只計「吸星效率」那部分（180%～270%）。
+  // 吸星大法：absorb 是效率下限、absorbMax 是上限（功夫 200 級時）；180%～270%，吸取的內力直接補進自身內力
+  // （超過上限的部分散掉），不會拓寬丹田。同時激發兩門時取效率最好的一門（北冥 5.4～8.1 > 吸星 1.8～2.7，取北冥）。
+  absorbRate(l, fs) {
+    const d = this.world.d.skills.def(fs);
+    const lo = Number(d.absorb) || 0;
+    const hi = d.absorbMax ?? lo;
+    return lo + (hi - lo) * Math.min(1, (l.skills?.[fs] || 0) / 200);
+  },
+
+  // 拓寬丹田用的吸取效率：北冥神功「提升內力上限的吸取效率」與吸星大法相同（180%～270%）。
+  // 不拓寬丹田的內功回傳 0；戰鬥總吸取效率另由 absorbRate 決定。
+  growRate(l, fs) {
+    const d = this.world.d.skills.def(fs);
+    if (!d.grow) return 0;
+    const lo = Number(d.absorbGrow) || 0;
+    const hi = d.absorbGrowMax ?? lo;
+    return lo + (hi - lo) * Math.min(1, (l.skills?.[fs] || 0) / 200);
+  },
+
+  absorb(a, t) {
+    const w = this.world;
+    const S = w.d.skills;
+    const fs = S.forceWith(a, 'absorb');
+    if (!fs || !(t.maxNeili > 0)) return;
+    const round = Math.floor(w.pulses / 8);
+    if (a.absorbRound === round) return;
+    a.absorbRound = round;
+    if (!w.rng.chance(w.d.combat.procChance(a, fs))) return; // 發動機率 30%～50%
+    const gap = S.power(a) - S.power(t);
+    const rate = this.absorbRate(a, fs);
+    const grow = !!S.def(fs).grow;
+    const gRate = grow ? this.growRate(a, fs) : 0;
+    const pct = (gap > 5 ? 0.3 : gap < -5 ? 0.05 : 0.1) * rate;
+    const floor = Math.ceil(t.maxNeili * 0.1);
+    const before = a.neili;
+    const take = Math.min(Math.round(t.maxNeili * pct), t.neili - floor);
+    if (take <= 0) return;
+    // 北冥總吸取是吸星的 3 倍，但拓寬丹田只計「吸星效率」那部分（約總量的 1/3），
+    // 所以北冥提升內力上限的吸取效率等同吸星大法；多出的部分只補內力，超過上限就散掉。
+    const growTake = grow && rate > 0 ? take * (gRate / rate) : 0;
+    t.neili -= take;
+    a.neili += take;
+    let note = `{HIC}（${S.name(fs)}吸入對方 ${take} 點內力，約對方的 ${Math.round((take / t.maxNeili) * 1000) / 10}%）{NOR}`;
+    if (a.neili > a.maxNeili) {
+      const cap = this.forceCap(a);
+      const baseMax = a.maxNeiliBase;
+      const overGrow = grow ? Math.max(0, before + growTake - a.maxNeili) : 0;
+      const up = a.isPlayer && grow && overGrow > 0 ? Math.min(Math.max(0, cap - baseMax), Math.max(1, Math.floor(overGrow / 10))) : 0;
+      if (up > 0) {
+        a.maxNeiliBase = baseMax + up;
+        note += `{HIC}（丹田拓寬，內力上限 +${up}）{NOR}`;
+      } else if (!grow) note += `{CYN}（${S.name(fs)}無法拓寬丹田，多出來的真氣散掉了）{NOR}`;
+      else note += '{CYN}（多出的真氣散掉了）{NOR}';
+      a.neili = a.maxNeili;
+    }
+    if (t.neili <= floor) note += '{CYN}（對方的內力已經吸乾，只剩最後一成護住心脈）{NOR}';
+    if (a.isPlayer) a.tell(`${note}\n`);
+    if (t.isPlayer) t.tell(`{YEL}你覺得體內的真氣被一股吸力扯了出去（-${take} 內力）。{NOR}\n`);
   },
 
   dazuo(me, n) {
@@ -23,17 +92,17 @@ export default {
     me.act(`${me.name}盤膝坐下，閉目運起內功。\n`, '你盤膝坐下，閉上眼睛，緩緩運起內功……\n');
     w.callOut(() => {
       if (!me.env || me.unconscious > 0) return;
-      const fs = S.forceSkill(me);
-      const mult = (fs && S.def(fs)?.dazuo) || 0.8;
+      const mult = S.forceBest(me, 'dazuo', 0.8) * S.forceSynergy(me);
       const gain = Math.max(1, Math.round(n * (0.5 + S.eff(me, 'force') / 100) * mult));
       me.neili += gain;
       const cap = this.forceCap(me);
       let msg = `你將 ${n} 點氣血化為 ${gain} 點內力`;
       if (me.neili > me.maxNeili) {
-        if (me.maxNeili < cap) {
-          const up = Math.min(cap - me.maxNeili, Math.max(1, Math.floor(n / 30)));
-          me.maxNeili += up;
-          msg += `，丹田一陣溫熱，{HIC}內力上限提升了 ${up} 點{NOR}（目前 ${me.maxNeili}／上限 ${cap}）`;
+        const baseMax = me.maxNeiliBase;
+        if (baseMax < cap) {
+          const up = Math.min(cap - baseMax, Math.max(1, Math.floor(n / 30)) * this.DAZUO_MULT);
+          me.maxNeiliBase = baseMax + up;
+          msg += `，丹田一陣溫熱，{HIC}內力上限提升了 ${up} 點{NOR}（基礎 ${me.maxNeiliBase}／丹田上限 ${cap}，境界加成後 ${me.maxNeili}）`;
         } else {
           msg += `，但你的內功修為只能容納 ${cap} 點內力，多餘的真氣散入四肢百骸`;
         }
@@ -86,10 +155,13 @@ export default {
     if (!next) return me.tell('你已經到達這個世界所能容納的最高境界了。\n');
     if (me.isFighting()) return me.tell('戰鬥中無法突破！\n');
     const lacks = [];
-    if (me.exp < next.exp) lacks.push(`經驗需要 ${next.exp}（目前 ${me.exp}）`);
-    if (me.maxNeili < next.neili) lacks.push(`內力上限需要 ${next.neili}（目前 ${me.maxNeili}）`);
+    if (me.exp < next.exp) lacks.push(`經驗需要 ${next.exp}（目前 ${me.exp}）——打怪、切磋、劇情與懸賞都有經驗，hunt 看附近適合的對手`);
+    if (me.maxNeili < next.neili) lacks.push(`內力上限需要 ${next.neili}（目前 ${me.maxNeili}）——dazuo 〈氣血〉 打坐提升內力上限，最多到內功等級允許的 ${this.forceCap(me)}${this.forceCap(me) < next.neili ? '，先把內功練高' : ''}`);
     const pill = next.item ? me.inv.find((o) => o.pill?.effect === 'realm' && o.pill.realm === next.item) : null;
-    if (next.item && !pill) lacks.push(`需要突破材料（${ITEM_NAMES[next.item]}）`);
+    if (next.item && !pill) {
+      const mat = [...w.protos.values()].find((x) => x.pill?.effect === 'realm' && x.pill.realm === next.item);
+      lacks.push(`需要突破材料（${ITEM_NAMES[next.item]}）${mat ? `——${w.d.require.itemSource(mat.id) || '各地首領身上可能帶著'}（intel 材料 看全部）` : ''}`);
+    }
     if (me.hp < me.maxHp * 0.8) lacks.push('氣血要在八成以上');
     if (lacks.length) return me.tell(`你想要突破到{HIY}${next.name}{NOR}境界，但是：\n  ${lacks.join('\n  ')}\n`);
 
@@ -107,8 +179,8 @@ export default {
     }
 
     const S = w.d.skills;
-    const fs = S.forceSkill(me);
-    let chance = 0.6 + (me.attrs.con + me.attrs.luck - 40) / 100 - me.realm * 0.05 + ((fs && S.def(fs)?.breakthrough) || 0) / 100;
+    // 突破成功率吃有效根骨與福緣（玩家依境界加成）
+    let chance = 0.6 + (me.attr('con') + me.attr('luck') - 40) / 100 - me.realm * 0.05 + (S.forceBest(me, 'breakthrough', 0) * S.forceSynergy(me)) / 100;
     chance = Math.max(0.05, Math.min(0.95, chance));
     if (pill) pill.moveTo(null);
     me.trialPassed = null;
@@ -116,6 +188,8 @@ export default {
     if (w.rng.chance(chance)) {
       me.realm++;
       me.fullHeal();
+      me.food = me.maxFood;
+      me.water = me.maxWater;
       me.tell(`{HIY}一聲輕響在體內迴盪，桎梏應聲而破！你突破到了「${next.name}」境界！{NOR}\n`);
       w.d.channel.system(`{HIY}【天象】${me.name}突破至${next.name}境界，天邊隱隱傳來一聲清鳴。{NOR}`);
       w.d.login.save(me);

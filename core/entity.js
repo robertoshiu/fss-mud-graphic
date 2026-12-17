@@ -1,6 +1,6 @@
 // 物件模型：Obj → Room / Item / Living → Npc / Player（仿 LPMud 的 blueprint 與 clone：原型存在 world.protos，這裡都是實例）。
 
-import { REALMS } from './realms.js';
+import { FAMILIES, REALMS } from './realms.js';
 import { capitalize, isAscii, pronoun } from './text.js';
 
 let nextUid = 1;
@@ -177,6 +177,47 @@ export class Living extends Obj {
     return false;
   }
 
+  // 境界總加成：練氣 20%／築基 30%／金丹 50%／元嬰 70%／化神 90%。
+  // 所有屬性（五維＋氣血、精神、內力、食物、飲水）都乘這個倍率；NPC 維持 1（只依等級）。
+  get realmFactor() {
+    if (!this.isPlayer) return 1;
+    return 1 + (REALMS[this.realm || 0]?.attrBonus || 0);
+  }
+
+  // 有效屬性：玩家依境界加成（四捨五入），NPC 維持基礎值；attrs 本身永遠是基礎值（存檔相容）
+  attr(k) {
+    const base = this.attrs?.[k] ?? 20;
+    if (!this.isPlayer) return base;
+    const bonus = REALMS[this.realm || 0]?.attrBonus || 0;
+    return Math.round(base * (1 + bonus));
+  }
+
+  // 全部有效屬性（顯示、法提瑪評分共用）
+  effAttrs() {
+    const out = {};
+    for (const k of ['str', 'int', 'con', 'dex', 'luck']) out[k] = this.attr(k);
+    return out;
+  }
+
+  // 內力上限：玩家 = 基礎丹田上限 × 境界倍率（maxNeili 是有效上限，maxNeiliBase 是打坐／存檔用的基礎值）；
+  // NPC 沒有境界加成，兩者相同。
+  get maxNeiliBase() {
+    return this._maxNeili || 0;
+  }
+
+  set maxNeiliBase(v) {
+    this._maxNeili = Math.max(0, Math.round(Number(v) || 0));
+  }
+
+  get maxNeili() {
+    if (!this.isPlayer) return this.maxNeiliBase;
+    return Math.round(this.maxNeiliBase * this.realmFactor);
+  }
+
+  set maxNeili(v) {
+    this.maxNeiliBase = v;
+  }
+
   get pro() {
     return pronoun(this);
   }
@@ -186,21 +227,33 @@ export class Living extends Obj {
   }
 
   get maxHp() {
-    let v = 60 + this.attrs.con * 5 + this.eff('force') * 3 + REALMS[this.realm].hp + this.bonusHp + (this.world.d.items?.bonus(this, 'hp') || 0);
+    let v;
+    if (this.isPlayer) {
+      // 玩家的氣血：以基礎根骨＋基礎內功（不含境界加成）算出凡人基準，再乘境界倍率；
+      // 這樣練氣／築基／金丹／元嬰／化神剛好是 +20%／+30%／+50%／+70%／+90%。
+      const S = this.world.d.skills;
+      const baseForce = S?.baseEff ? S.baseEff(this, 'force') : Math.floor((this.skills.force || 0) / 2);
+      v = (60 + (this.attrs.con ?? 20) * 5 + baseForce * 3 + this.bonusHp + (this.world.d.items?.bonus(this, 'hp') || 0)) * this.realmFactor;
+    } else {
+      v = 60 + this.attr('con') * 5 + this.eff('force') * 3 + REALMS[this.realm].hp + this.bonusHp + (this.world.d.items?.bonus(this, 'hp') || 0);
+    }
     if (this.deviation > 0) v = Math.floor(v * 0.8);
-    return Math.max(1, v);
+    return Math.max(1, Math.round(v));
   }
 
   get maxJing() {
-    return 50 + this.attrs.int * 3 + REALMS[this.realm].jing + this.bonusJing;
+    if (this.isPlayer) return Math.round((50 + (this.attrs.int ?? 20) * 3 + this.bonusJing) * this.realmFactor);
+    return 50 + this.attr('int') * 3 + REALMS[this.realm].jing + this.bonusJing;
   }
 
   get maxFood() {
-    return (this.attrs.str + 10) * 10;
+    if (this.isPlayer) return Math.round(((this.attrs.str ?? 20) + 10) * 10 * this.realmFactor);
+    return (this.attr('str') + 10) * 10;
   }
 
   get maxWater() {
-    return (this.attrs.str + 10) * 10;
+    if (this.isPlayer) return Math.round(((this.attrs.str ?? 20) + 10) * 10 * this.realmFactor);
+    return (this.attr('str') + 10) * 10;
   }
 
   get ac() {
@@ -211,7 +264,18 @@ export class Living extends Obj {
   }
 
   weapon() {
-    return this.equip.weapon || null;
+    return this.equip.weapon || this.equip.offhand || null;
+  }
+
+  // 雙手兵器：右手（weapon）＋左手（offhand），傷害與詞綴直接疊加
+  weapons() {
+    return [this.equip.weapon, this.equip.offhand].filter((x) => x?.weapon);
+  }
+
+  // 戰鬥敘述裡的 $w：雙持時寫成「鐵劍與精鋼刀」
+  weaponLabel() {
+    const ws = this.weapons();
+    return ws.length ? ws.map((x) => x.name).join('與') : '雙手';
   }
 
   isFighting() {
@@ -318,6 +382,7 @@ export class Player extends Living {
     this.created = data.created || Date.now();
     this.playTime = data.playTime || 0;
     this.betrayals = data.betrayals || 0;
+    this.enabledSet = data.enabledSet || {};
     this.deaths = data.deaths || 0;
     this.kills = data.kills || 0;
     this.ghost = data.ghost || false;
@@ -331,6 +396,8 @@ export class Player extends Living {
     this.friends = data.friends || [];
     this.hintsSeen = data.hintsSeen || [];
     this.master = data.master || null;
+    // 多師門：families[區域] = { family, master, contrib }；同一區域只能有一位師父，不同區域可同時拜師
+    this.families = data.families && typeof data.families === 'object' ? { ...data.families } : {};
     this.blocked = data.blocked || {};
     this.lastTell = null;
     this.linkdead = false;
@@ -339,6 +406,97 @@ export class Player extends Living {
 
   get isPlayer() {
     return true;
+  }
+
+  // 舊存檔（只有 family/master/contrib）自動轉成一筆區域師門
+  ensureSects() {
+    if (!this.families || typeof this.families !== 'object' || Array.isArray(this.families)) this.families = {};
+    // 清掉壞掉的存檔資料（null、字串、未知門派、區域對不上），避免整個角色載不進來
+    for (const [region, s] of Object.entries(this.families)) {
+      const fam = s && typeof s === 'object' ? FAMILIES[s.family] : null;
+      if (!fam || fam.world !== region) {
+        delete this.families[region];
+        continue;
+      }
+      this.families[region] = {
+        family: s.family,
+        master: typeof s.master === 'string' ? s.master : null,
+        contrib: Number.isFinite(Number(s.contrib)) ? Number(s.contrib) : 0,
+      };
+    }
+    // 舊存檔／舊測試只有 family 欄位：轉成一筆區域師門；若 families 已有其他區域也補上這個 family
+    const known = Object.values(this.families).some((s) => s.family === this.family);
+    if (this.family && FAMILIES[this.family] && !known) {
+      const region = FAMILIES[this.family].world;
+      if (!this.families[region]) this.families[region] = { family: this.family, master: typeof this.master === 'string' ? this.master : null, contrib: Number(this.contrib) || 0 };
+    }
+    return this.families;
+  }
+
+  sectList() {
+    this.ensureSects();
+    return Object.entries(this.families).map(([region, s]) => ({ region, family: s.family, master: s.master || null, contrib: s.contrib || 0 }));
+  }
+
+  sectInRegion(region) {
+    this.ensureSects();
+    const s = this.families[region];
+    return s ? { region, family: s.family, master: s.master || null, contrib: s.contrib || 0 } : null;
+  }
+
+  sectForFamily(family) {
+    if (!family) return null;
+    this.ensureSects();
+    for (const [region, s] of Object.entries(this.families)) {
+      if (s.family === family) return { region, family: s.family, master: s.master || null, contrib: s.contrib || 0 };
+    }
+    // 相容舊測試／舊資料：直接設定 me.family 但還沒有 families 的情況
+    if (this.family === family) return { region: FAMILIES[family]?.world || '星團', family, master: this.master || null, contrib: this.contrib || 0, legacy: true };
+    return null;
+  }
+
+  hasFamily(family) {
+    return !!this.sectForFamily(family);
+  }
+
+  masterForFamily(family) {
+    return this.sectForFamily(family)?.master || null;
+  }
+
+  setSect(region, family, master, contrib = 0) {
+    this.ensureSects();
+    this.families[region] = { family, master: master || null, contrib: contrib || 0 };
+    this.syncPrimarySect();
+    return this.families[region];
+  }
+
+  removeSect(region) {
+    this.ensureSects();
+    const old = this.families[region];
+    if (!old) return null;
+    delete this.families[region];
+    this.syncPrimarySect();
+    return { region, family: old.family, master: old.master || null, contrib: old.contrib || 0 };
+  }
+
+  clearSects() {
+    this.families = {};
+    this.syncPrimarySect();
+  }
+
+  // 主要門派（family/master/contrib）給舊程式與單一顯示用；多師門時取最後拜入的那個
+  syncPrimarySect() {
+    const list = Object.values(this.families || {});
+    if (list.length) {
+      const s = list[list.length - 1];
+      this.family = s.family;
+      this.master = s.master || null;
+      this.contrib = s.contrib || 0;
+    } else {
+      this.family = null;
+      this.master = null;
+      this.contrib = 0;
+    }
   }
 
   tell(text) {
@@ -351,10 +509,10 @@ export class Player extends Living {
       v: 1,
       id: this.id, name: this.name, gender: this.gender, pwHash: this.pwHash,
       attrs: this.attrs, origin: this.origin, title: this.title,
-      hp: this.hp, jing: this.jing, neili: this.neili, maxNeili: this.maxNeili,
+      hp: this.hp, jing: this.jing, neili: this.neili, maxNeili: this.maxNeiliBase,
       exp: this.exp, pot: this.pot, gold: this.gold, bank: this.bank, realm: this.realm,
-      skills: this.skills, pts: this.pts, enabled: this.enabled,
-      family: this.family, master: this.master, contrib: this.contrib, betrayals: this.betrayals,
+      skills: this.skills, pts: this.pts, enabled: this.enabled, enabledSet: this.enabledSet,
+      family: this.family, master: this.master, contrib: this.contrib, families: this.families, betrayals: this.betrayals,
       food: this.food, water: this.water, enforce: this.enforce, deviation: this.deviation,
       fame: this.fame, wanted: this.wanted, kills: this.kills, deaths: this.deaths, ghost: this.ghost,
       quests: this.quests, fatima: this.fatima, mhOwned: this.mhOwned, mhLoan: this.mhLoan,
@@ -386,6 +544,8 @@ export class Player extends Living {
       }
     }
     p.savedLocation = data.location;
+    p.ensureSects();
+    if (Object.keys(p.families).length) p.syncPrimarySect();
     return p;
   }
 }

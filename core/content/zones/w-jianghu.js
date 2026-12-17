@@ -18,8 +18,8 @@ export default {
 
     'town-gate': {
       name: '臨安城門',
-      desc: '高大的「臨安」城樓矗立在江南煙雨中，城門洞裡擠滿佩刀負劍的武林人士，有少林、武當、桃花島，也有晚月莊與威武營的豪傑。城牆上貼著一張墨跡未乾的告示，引得眾人議論紛紛。南邊是城隍廟亭，北面進臨安大街。',
-      exits: { south: 'entry', north: 'street' },
+      desc: '高大的「臨安」城樓矗立在江南煙雨中，城門洞裡擠滿佩刀負劍的武林人士，有少林、武當、桃花島，也有晚月莊與威武營的豪傑。城牆上貼著一張墨跡未乾的告示，引得眾人議論紛紛。南邊是城隍廟亭，北面進臨安大街。往東有一條通往江畔蘆蕩的小路，越往深處對手越強，是練功的去處。',
+      exits: { south: 'entry', north: 'street', east: 'train-28' },
       flags: ['outdoor', 'city'],
       details: {
         '告示': '告示上寫道：「日月神教東方教主重出江湖，黑木崖號令天下！」旁有人以劍氣刻下一行：「各派速至臨安武林廣場共議！」',
@@ -71,8 +71,8 @@ export default {
 
     crossroads: {
       name: '長江北渡口',
-      desc: '出臨安北行來到江水浩蕩的長江北渡口，古道由此分岔：西北通往險峻華山，西邊官道赴嵩山少林寺，東北竹徑深處隱著晚月莊綠竹精舍，東邊則是陰沉肅殺的黑松林與黑木崖。地上散落著被撕碎的門派腰牌。南邊回臨安武林廣場。往北一條石階路通上泰山。',
-      exits: { south: 'plaza', northwest: 'huashan-foot', west: 'shaolin-gate', east: 'blackwood-foot', northeast: 'bamboo', north: 'taishan-path' },
+      desc: '出臨安北行來到江水浩蕩的長江北渡口，古道由此分岔：西邊通往險峻華山，西北官道赴嵩山少林寺，東北竹徑深處隱著晚月莊綠竹精舍，東邊則是陰沉肅殺的黑松林與黑木崖。地上散落著被撕碎的門派腰牌。南邊回臨安武林廣場。往北一條石階路通上泰山。',
+      exits: { south: 'plaza', west: 'huashan-foot', northwest: 'shaolin-gate', east: 'blackwood-foot', northeast: 'bamboo', north: 'taishan-path' },
       flags: ['water', 'outdoor'],
       spawns: [{ npc: 'renegade', max: 2 }, { npc: 'cult-disciple', max: 1 }],
       details: {
@@ -93,8 +93,8 @@ export default {
 
     'huashan-foot': {
       name: '華山思過崖下',
-      desc: '華山山門立於蒼松絕壁之間，石壁上「華山派」三字被一道陰冷劍氣劃破。山門前幾名撕去門派徽記的叛派弟子鬼祟徘徊。東南方回北渡口，往上是蒼龍嶺，往西小徑通往華山隱秘之地「思過崖」。北邊石階上去是華山派的正氣堂。',
-      exits: { southeast: 'crossroads', up: 'huashan-ridge', west: 'siguo-cliff', north: 'zhengqi-hall' },
+      desc: '華山山門立於蒼松絕壁之間，石壁上「華山派」三字被一道陰冷劍氣劃破。山門前幾名撕去門派徽記的叛派弟子鬼祟徘徊。東邊回北渡口，往上是蒼龍嶺，往西小徑通往華山隱秘之地「思過崖」。北邊石階上去是華山派的正氣堂。',
+      exits: { east: 'crossroads', up: 'huashan-ridge', west: 'siguo-cliff', north: 'zhengqi-hall' },
       flags: ['outdoor'],
       spawns: [{ npc: 'renegade', max: 2 }],
       details: {
@@ -126,8 +126,8 @@ export default {
 
     'shaolin-gate': {
       name: '嵩山少林山門',
-      desc: '嵩山蒼松掩映著千年古剎「少林寺」山門，石階前橫著幾截斷裂禪杖。數名破戒投敵的少林叛僧在山門外叫囂喧嘩。東邊回長江北渡口，北面進入少林方丈院。山門西側另有一條石徑，通往嵩山派的峻極禪院。',
-      exits: { east: 'crossroads', north: 'shaolin-hall', west: 'songshan-temple' },
+      desc: '嵩山蒼松掩映著千年古剎「少林寺」山門，石階前橫著幾截斷裂禪杖。數名破戒投敵的少林叛僧在山門外叫囂喧嘩。東南邊回長江北渡口，北面進入少林方丈院，東邊山道通往泰山十八盤；山門西側另有一條石徑，通往嵩山派的峻極禪院。',
+      exits: { southeast: 'crossroads', north: 'shaolin-hall', east: 'taishan-path', west: 'songshan-temple' },
       flags: ['outdoor'],
       spawns: [{ npc: 'renegade-monk', max: 2 }],
       details: {
@@ -211,8 +211,8 @@ export default {
 
     'taishan-path': {
       name: '泰山・十八盤',
-      desc: '石階像一條灰白長帶從山腰折進雲裡，每轉一彎就陡上幾分，挑山的腳夫走幾步便得歇口氣。今天階上不見香客，只有幾名嵩山弟子守在轉角，逐一盤問上山的人。一名身材魁梧的老者大剌剌坐在石欄上，雙掌擱在膝頭，像一座搬不動的鐵塔。往上登玉皇頂，西邊山路通往恆山，南邊下山回長江北渡口。',
-      exits: { south: 'crossroads', up: 'taishan-summit', west: 'hengshan-north' },
+      desc: '石階像一條灰白長帶從山腰折進雲裡，每轉一彎就陡上幾分，挑山的腳夫走幾步便得歇口氣。今天階上不見香客，只有幾名嵩山弟子守在轉角，逐一盤問上山的人。一名身材魁梧的老者大剌剌坐在石欄上，雙掌擱在膝頭，像一座搬不動的鐵塔。往上登玉皇頂，北邊山路通往恆山，西邊山道通往嵩山少林山門，南邊下山回長江北渡口。',
+      exits: { south: 'crossroads', up: 'taishan-summit', north: 'hengshan-north', west: 'shaolin-gate' },
       flags: ['outdoor'],
       spawns: [{ npc: 'songshan-disciple', max: 2 }, { npc: 'ding-mian', max: 1 }],
       details: { '石階|十八盤': '石階一級比一級高，邊上的鐵鍊被無數隻手握得烏亮。往下望去，來時的路已縮成一條細線。' },
@@ -229,8 +229,8 @@ export default {
 
     'hengshan-north': {
       name: '恆山・見性峰',
-      desc: '見性峰上松柏蒼翠，幾座素樸的庵堂依山勢錯落，簷下掛著銅磬，風一吹便叮噹輕響。本該是早課時分，院裡的小尼姑卻三三兩兩聚在一處低聲說話，不時回頭望向北邊山谷。庵堂前，一位清瘦的老師太手撥念珠，眉間鎖著一層淡淡的憂色。東邊回泰山十八盤，北面山谷裡便是懸空寺。',
-      exits: { east: 'taishan-path', north: 'xuankong-temple' },
+      desc: '見性峰上松柏蒼翠，幾座素樸的庵堂依山勢錯落，簷下掛著銅磬，風一吹便叮噹輕響。本該是早課時分，院裡的小尼姑卻三三兩兩聚在一處低聲說話，不時回頭望向北邊山谷。庵堂前，一位清瘦的老師太手撥念珠，眉間鎖著一層淡淡的憂色。南邊山路回泰山十八盤，北面山谷裡便是懸空寺。',
+      exits: { south: 'taishan-path', north: 'xuankong-temple' },
       flags: ['outdoor', 'safe'],
       spawns: [{ npc: 'dingxian', max: 1 }, { npc: 'yilin', max: 1 }],
       details: { '庵堂|銅磬': '庵堂門楣上沒有匾額，只刻著一朵小小的蓮花。銅磬擦得發亮，看得出天天有人照料。' },
@@ -279,6 +279,111 @@ export default {
       flags: ['safe'],
       spawns: [{ npc: 'ning-zhongze', max: 1 }, { npc: 'yue-lingshan', max: 1 }],
       details: { '牌位|供桌|劍痕': '供桌一角刻著一道很深的劍痕，據說是早年華山氣宗、劍宗兩派相爭時留下的。寧中則從不許人把它磨平，說要讓後來的弟子記住，同門刀劍相向是什麼代價。' },
+    },
+
+    // ---------- 練功路線（Lv28–88） ----------
+    'train-28': {
+      name: '江畔蘆蕩',
+      desc: '江水在這裡拐了個彎，岸邊蘆葦長得比人還高，白花花的蘆絮隨風飄散，沾了一身。泥灘上散落著漁人丟棄的破網與魚骨，幾隻水鳥被腳步聲驚起，撲棱棱飛進蘆葦深處。往西回到臨安城門；往東再深入是荒廢茶坡，那裡的對手更強。',
+      exits: { west: 'town-gate', east: 'train-33' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-reed-otter', max: 1 }],
+    },
+
+    'train-33': {
+      name: '荒廢茶坡',
+      desc: '一層層茶壟沿著山坡鋪開，茶樹早已無人修剪，長得又高又亂，枝葉間結滿蛛網。坡頂一間焙茶的土屋塌了半邊，灶口積著冷灰，只剩幾只裂開的竹匾在風裡輕輕晃蕩。往西回到江畔蘆蕩；往東再深入是破落驛道，那裡的對手更強。',
+      exits: { west: 'train-28', east: 'train-38' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-tea-wildcat', max: 1 }],
+    },
+
+    'train-38': {
+      name: '破落驛道',
+      desc: '一條青石鋪成的舊驛道蜿蜒入山，石板被雜草頂得東倒西歪。路旁驛亭的瓦頂早已掀光，只剩四根焦黑的柱子，柱上釘著一張泛黃的懸賞榜，字跡被雨水泡得模糊不清。往西回到荒廢茶坡；往東再深入是幽篁深處，那裡的對手更強。',
+      exits: { west: 'train-33', east: 'train-43' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-road-cutpurse', max: 1 }],
+    },
+
+    'train-43': {
+      name: '幽篁深處',
+      desc: '竹林在這裡密得不透風，竹竿粗如碗口，一根挨著一根直插天際，陽光只剩點點碎金灑在厚厚的落葉上。四下靜得出奇，偶爾一陣風過，滿林竹葉齊聲沙沙作響，像有人在低語。往西回到破落驛道；往東再深入是廢棄兵寨，那裡的對手更強。',
+      exits: { west: 'train-38', east: 'train-48' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-bamboo-viper', max: 1 }],
+    },
+
+    'train-48': {
+      name: '廢棄兵寨',
+      desc: '半山腰上圍著一圈腐朽的木柵，寨門歪倒在泥裡，門楣上的旗號早被撕去，只剩幾個釘孔。營房裡散落著破鍋、斷矛與發霉的草蓆，牆角一堆灰燼尚有餘溫，看來最近還有人落腳。往西回到幽篁深處；往東再深入是紅楓古道，那裡的對手更強。',
+      exits: { west: 'train-43', east: 'train-53' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-deserter', max: 1 }],
+    },
+
+    'train-53': {
+      name: '紅楓古道',
+      desc: '古道兩旁的楓樹紅得像要燒起來，落葉鋪了厚厚一層，踩下去軟綿綿的，底下卻藏著尖銳的碎石。一塊里程石碑斜倒在路旁，刻字已經磨平，碑腳的泥地上印著一串碗口大的爪印。往西回到廢棄兵寨；往東再深入是斷橋溪谷，那裡的對手更強。',
+      exits: { west: 'train-48', east: 'train-58' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-maple-wolf', max: 1 }],
+    },
+
+    'train-58': {
+      name: '斷橋溪谷',
+      desc: '一座石拱橋從中間斷成兩截，殘段孤零零地伸向對岸，底下溪水湍急，打著白沫衝過滿河亂石。溪邊大石都裹著厚厚的青苔，有幾塊形狀古怪，乍看像是蹲著的人影，教人心裡發毛。往西回到紅楓古道；往東再深入是松濤陡坡，那裡的對手更強。',
+      exits: { west: 'train-53', east: 'train-63' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-moss-stone-sprite', max: 1 }],
+    },
+
+    'train-63': {
+      name: '松濤陡坡',
+      desc: '山勢陡然拔高，滿坡古松斜斜地扎在岩縫裡，山風一過，松濤聲像潮水般一波波湧來。幾棵老松的樹皮被抓得稀爛，露出底下淌著松脂的白木，空氣中瀰漫著一股濃烈的腥臊味。往西回到斷橋溪谷；往東再深入是荒山野廟，那裡的對手更強。',
+      exits: { west: 'train-58', east: 'train-68' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-black-bear', max: 1 }],
+    },
+
+    'train-68': {
+      name: '荒山野廟',
+      desc: '半截坍塌的山神廟蹲在崖邊，神像的頭顱滾落在供桌底下，臉上的彩漆剝得斑駁。供桌上卻擺著新鮮的雞血與一圈黑燭，牆上用硃砂畫滿看不懂的符紋，燭火在穿堂風裡忽明忽暗。往西回到松濤陡坡；往東再深入是亂石虎嶺，那裡的對手更強。',
+      exits: { west: 'train-63', east: 'train-73' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-shrine-witch', max: 1 }],
+    },
+
+    'train-73': {
+      name: '亂石虎嶺',
+      desc: '嶺上寸草不生，巨大的亂石東倒西歪地堆疊著，石縫間積著發白的獸骨，有的還連著一截撕爛的皮毛。風在石陣裡打著旋，發出低低的嗚咽，偶爾夾著一聲悶雷般的低吼，震得碎石滾落。往西回到荒山野廟；往東再深入是寒潭古洞，那裡的對手更強。',
+      exits: { west: 'train-68', east: 'train-78' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-ridge-tiger', max: 1 }],
+    },
+
+    'train-78': {
+      name: '寒潭古洞',
+      desc: '山腹裂開一道幽深的洞口，洞內寒氣逼人，石壁上結著一層薄霜。洞底是一汪黑沉沉的深潭，水面平得像一塊墨玉，偶爾泛起一圈漣漪，便有一股腥冷的氣味從潭底悠悠升起。往西回到亂石虎嶺；往東再深入是懸崖斷棧，那裡的對手更強。',
+      exits: { west: 'train-73', east: 'train-83' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-pool-python', max: 1 }],
+    },
+
+    'train-83': {
+      name: '懸崖斷棧',
+      desc: '一條朽爛的木棧道貼著絕壁蜿蜒，許多木板早已脫落，只剩插在岩孔裡的木樁，底下是望不見底的深淵。崖風穿過岩孔，發出尖細的嗚咽，像有人躲在暗處啜泣。往西回到寒潭古洞；往東再深入是風雪絕巔，那裡的對手更強。',
+      exits: { west: 'train-78', east: 'train-88' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-one-leg-imp', max: 1 }],
+    },
+
+    'train-88': {
+      name: '風雪絕巔',
+      desc: '山頂終年積雪，狂風捲著冰粒打在臉上，像刀割一樣疼，四下白茫茫一片，分不清天與地。幾塊黑色巨岩從雪中探出，岩下壓著半截凍僵的鹿屍，雪面上一行梅花般的足印延伸進風雪深處。往西回到懸崖斷棧；這裡已經是這條路的盡頭。',
+      exits: { west: 'train-83' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-snow-leopard', max: 1 }],
     },
   },
 
@@ -555,8 +660,9 @@ export default {
       ids: ['yue buqun', 'yue', '岳不群', '君子劍'],
       desc: '面目儒雅、長鬚飄灑的華山派掌門，江湖人稱「君子劍」，實則工於心計。為了奪取五嶽霸權，他不惜暗中與魔教勾連、更自宮修成陰毒迅疾的《辟邪劍法》，面容已泛起幾分詭異陰柔。',
       gender: 'male',
-      level: 52,
-      skills: { sword: 52, parry: 50, dodge: 54, force: 48 },
+      // 華山派掌門兼練紫霞神功與辟邪劍法，實力與五嶽掌門同級（寧中則 160、定閒 170、莫大 165、天門 160）。
+      level: 170,
+      skills: { sword: 170, parry: 165, dodge: 175, force: 160 },
       weapon: 'azure-steel-sword',
       wear: ['scholar-headscarf', 'huashan-blue-robe'],
       gold: [120, 300],
@@ -1067,7 +1173,12 @@ export default {
           '*望著蒼龍嶺方向輕嘆一聲：「沖兒是我一手帶大的，他絕非忘恩負義之輩……」',
         ],
       },
+      master: {
+        family: 'huashan', rank: 1,
+        teaches: { force: 160, sword: 160, parry: 160, dodge: 140, literate: 100, 'zixia-shengong': 160 },
+      },
       ask: {
+        '拜師|入門|加入': '華山派以氣馭劍，首重根基。你若願入華山門下，向我拜師（bai）便是；入門後可學基本劍法、內功與華山鎮派《紫霞神功》。',
         '併派|五嶽|左冷禪': '左冷禪口口聲聲說五派合一才鬥得過神教，其實是想把五家掌門都變成他嵩山的堂主。華山的祖師牌位在這正氣堂裡供了幾百年，誰也別想憑一紙盟書就搬到嵩山去。只要我寧中則還站得住，華山便不會點這個頭。',
         '岳不群|師兄|掌門': '師兄他……近來常一個人上蒼龍嶺練劍，回來時臉色白得嚇人，連嗓音都變了些許。我們夫妻幾十年，從沒像現在這樣，覺得他心裡藏著我不認得的東西。',
         '令狐沖|沖兒': '沖兒是我一手帶大的，他愛喝酒、愛胡鬧，可心地最是光明正大，絕不會做偷雞摸狗、盜竊劍譜的事！聽說他在臨安春風樓落腳，你若見到他，叫他少喝兩碗，記得回華山看看師娘。',
@@ -1098,6 +1209,179 @@ export default {
         '岳不群|爹爹|爹': '爹爹這陣子好奇怪，整天待在蒼龍嶺上，連娘都不讓靠近。上回我偷偷上去送飯，遠遠看見他出劍快得像鬼影一樣，一點也不像華山劍法。',
         '林平之|小林子|師弟|山歌': '小林子是福州人，家裡遭了大禍，一個人孤零零的怪可憐。他練劍好刻苦，歇息時還會教我唱他家鄉的福建山歌，調子柔柔的，真好聽。',
       },
+    },
+
+    // ---------- 練功路線（Lv28–88）人物 ----------
+    'tr-reed-otter': {
+      id: 'tr-reed-otter',
+      name: '偷網老獺',
+      ids: ['reed otter', 'otter', '偷網老獺', '老獺', '水獺'],
+      desc: '一隻體型肥碩的老水獺，油亮的褐毛上沾著蘆絮，鬍鬚已經花白。牠在這片蘆蕩裡活了不知多少年，專挑漁人的網子下手，咬破網眼叼走最肥的魚，被人追打也不慌不忙。',
+      gender: 'male',
+      level: 28,
+      flags: ['animal'],
+      skills: { unarmed: 28, dodge: 28, parry: 22 },
+      chat: { chance: 0.02, lines: ['*叼著半條魚鑽進蘆葦，只露出一截濕漉漉的尾巴。', '*人立起來，鼻頭一抽一抽地嗅著你身上的味道。'] },
+      attackMsgs: ['$N從泥灘上猛地竄起，一口咬住$n的$l！', '$N甩動粗壯的尾巴，重重抽在$n的$l上！', '$N貼地一滾，利爪撓向$n的$l！'],
+    },
+
+    'tr-tea-wildcat': {
+      id: 'tr-tea-wildcat',
+      name: '黃斑山貓',
+      ids: ['spotted wildcat', 'wildcat', 'cat', '黃斑山貓', '山貓', '貓'],
+      desc: '一隻比家貓大上兩圈的山貓，土黃色的皮毛上散著深褐斑點，耳尖豎著兩撮黑毛。牠把塌了的焙茶屋當成窩，白天蜷在茶樹叢裡打盹，一雙琥珀色的眼睛卻始終半睜著。',
+      gender: 'female',
+      level: 33,
+      flags: ['animal'],
+      skills: { unarmed: 33, dodge: 33, parry: 26 },
+      chat: { chance: 0.02, lines: ['*在茶樹枝上磨了磨爪子，抖落一片乾枯的老葉。', '*伏低身子，尾巴尖一下一下地拍著地面。'] },
+      attackMsgs: ['$N從茶叢裡無聲撲出，前爪抓向$n的$l！', '$N弓背一躍，尖牙咬向$n的$l！', '$N一個翻身，後爪狠狠蹬在$n的$l上！'],
+    },
+
+    'tr-road-cutpurse': {
+      id: 'tr-road-cutpurse',
+      name: '剪徑毛賊',
+      ids: ['road bandit', 'bandit', '剪徑毛賊', '毛賊', '賊'],
+      desc: '一個瘦得像竹竿的漢子，臉上抹著鍋灰，頭上胡亂纏著一條破布巾。他整天蹲在驛亭殘柱後頭，專等落單的行商路過，跳出來吆喝要買路錢，見對方不好惹便拔腿就跑。',
+      gender: 'male',
+      level: 38,
+      flags: [],
+      skills: { unarmed: 38, dodge: 38, parry: 30 },
+      chat: { chance: 0.02, lines: ['*蹲在殘柱後頭，探出半個腦袋打量你的錢袋。', '*把破布巾往下拉了拉，粗著嗓子咳了一聲。'] },
+      attackMsgs: ['$N從殘柱後頭跳出，一腳踹向$n的$l！', '$N抄起一把碎石，劈頭蓋臉砸向$n的$l！', '$N使個下三濫的絆子，趁勢一拳搗在$n的$l上！'],
+      drops: [{ item: 'common/salve', chance: 0.2 }],
+    },
+
+    'tr-bamboo-viper': {
+      id: 'tr-bamboo-viper',
+      name: '竹節青蛇',
+      ids: ['bamboo viper', 'viper', 'snake', '竹節青蛇', '青蛇', '蛇'],
+      desc: '一條通體翠綠的長蛇，每隔數寸便有一圈淡白環紋，盤在竹竿上活像一截竹節，不湊近根本看不出來。牠的頭呈三角形，吐信時嘶嘶作響，牙尖上總掛著一滴淡黃的毒液。',
+      gender: 'female',
+      level: 43,
+      flags: ['animal'],
+      skills: { unarmed: 43, dodge: 43, parry: 34 },
+      chat: { chance: 0.02, lines: ['*纏在竹竿上一動不動，只有蛇信偶爾吐出又縮回。', '*沿著竹竿緩緩滑下，鱗片擦過竹皮，沙沙輕響。'] },
+      attackMsgs: ['$N猛地從竹枝上彈射而出，一口咬向$n的$l！', '$N身子一捲，纏住$n的$l狠狠收緊！', '$N昂首吐信，冷不防噬向$n的$l！'],
+    },
+
+    'tr-deserter': {
+      id: 'tr-deserter',
+      name: '逃營潰卒',
+      ids: ['deserter', 'soldier', '逃營潰卒', '潰卒', '逃兵'],
+      desc: '一個身穿破舊號衣的漢子，胸前的營號被他自己用刀刮掉了，鬍子拉碴，眼窩深陷。他從邊關一路逃回江南，不敢回鄉，只好躲進這座廢寨，聽見一點風吹草動就握緊拳頭跳起身來。',
+      gender: 'male',
+      level: 48,
+      flags: [],
+      skills: { unarmed: 48, dodge: 48, parry: 38 },
+      chat: { chance: 0.02, lines: ['*蹲在灰燼旁烤著一個乾癟的山芋，不時警覺地抬頭四望。', '*低聲咒罵著什麼，把破號衣的領子拉得更高了些。'] },
+      attackMsgs: ['$N使出軍中練就的蠻橫拳腳，一拳轟向$n的$l！', '$N低頭撞上前來，肩膀狠狠頂在$n的$l上！', '$N一把揪住$n，膝蓋猛頂$n的$l！'],
+      drops: [{ item: 'common/salve', chance: 0.2 }],
+    },
+
+    'tr-maple-wolf': {
+      id: 'tr-maple-wolf',
+      name: '赤鬣孤狼',
+      ids: ['red-maned wolf', 'wolf', '赤鬣孤狼', '孤狼', '狼'],
+      desc: '一頭離群獨行的大狼，頸後一叢鬣毛帶著鐵鏽般的赤紅，和滿山楓葉一個顏色，伏在落葉裡幾乎看不見。牠左耳缺了一角，肋下留著一道舊疤，眼神冷靜得不像野獸，倒像在盤算什麼。',
+      gender: 'male',
+      level: 53,
+      flags: ['animal'],
+      skills: { unarmed: 53, dodge: 53, parry: 42 },
+      chat: { chance: 0.02, lines: ['*伏在落葉堆裡，只有一雙黃眼睛在楓影間閃動。', '*仰頭朝遠山低嗥一聲，卻始終沒有同伴回應。'] },
+      attackMsgs: ['$N從落葉中暴起，獠牙直取$n的$l！', '$N繞到$n身側，一口撕向$n的$l！', '$N前爪按地一撲，將全身重量壓向$n的$l！'],
+    },
+
+    'tr-moss-stone-sprite': {
+      id: 'tr-moss-stone-sprite',
+      name: '苔衣石精',
+      ids: ['moss stone sprite', 'sprite', 'stone', '苔衣石精', '石精'],
+      desc: '一塊半人高的溪石，渾身裹著墨綠苔衣，石面上天然生著兩個凹坑，像一對深陷的眼窩。它平時一動也不動，混在亂石堆裡，有人走近才會緩緩站起，石縫間不住滲出冰冷的溪水。',
+      gender: 'none',
+      level: 58,
+      flags: [],
+      skills: { unarmed: 58, dodge: 58, parry: 46 },
+      chat: { chance: 0.02, lines: ['*石縫裡滴下一串水珠，發出空洞的滴答聲。', '*慢吞吞地轉過身來，身上的青苔簌簌抖落。'] },
+      attackMsgs: ['$N掄起石塊般的手臂，沉沉砸向$n的$l！', '$N整個身子撞了過來，碾向$n的$l！', '$N石縫一張，噴出一股冰寒的溪水打在$n的$l上！'],
+    },
+
+    'tr-black-bear': {
+      id: 'tr-black-bear',
+      name: '黑鬃山熊',
+      ids: ['black bear', 'bear', '黑鬃山熊', '山熊', '熊'],
+      desc: '一頭站起來比人還高的大黑熊，背脊上一道鬃毛又粗又硬，胸口一彎月牙形的白毛。牠常在松樹上蹭癢、刨松脂吃，掌上黏滿松香，一掌拍在樹幹上就是一聲悶響，松針簌簌直落。',
+      gender: 'male',
+      level: 63,
+      flags: ['animal'],
+      skills: { unarmed: 63, dodge: 63, parry: 50 },
+      chat: { chance: 0.02, lines: ['*抱著一棵老松使勁蹭背，蹭得整棵樹都在搖晃。', '*舔著掌上的松脂，鼻子裡發出滿足的呼嚕聲。'] },
+      attackMsgs: ['$N人立而起，一掌拍向$n的$l！', '$N張開大口，狠狠咬向$n的$l！', '$N猛衝上前，一身蠻力撞向$n的$l！'],
+    },
+
+    'tr-shrine-witch': {
+      id: 'tr-shrine-witch',
+      name: '野廟妖巫',
+      ids: ['shrine witch', 'witch', '野廟妖巫', '妖巫', '巫婆'],
+      desc: '一個披頭散髮的婦人，身上裹著碎布拼成的法衣，脖子上掛滿獸牙與銅鈴。她自稱能通山鬼，在野廟裡設壇作法，哄騙山下村民送來雞鴨供品，一雙枯瘦的手上沾滿洗不掉的硃砂。',
+      gender: 'female',
+      level: 68,
+      flags: [],
+      skills: { unarmed: 68, dodge: 68, parry: 54 },
+      chat: { chance: 0.02, lines: ['*搖著頸上的銅鈴，嘴裡念念有詞，聲音忽高忽低。', '*用指尖蘸了雞血，在牆上又添了一道歪斜的符紋。'] },
+      attackMsgs: ['$N尖叫一聲，十根長指甲抓向$n的$l！', '$N揚起一把香灰迷住$n的眼，趁勢一掌拍在$n的$l上！', '$N搖響銅鈴，枯瘦的手肘狠狠撞向$n的$l！'],
+      drops: [{ item: 'common/salve', chance: 0.2 }],
+    },
+
+    'tr-ridge-tiger': {
+      id: 'tr-ridge-tiger',
+      name: '斑斕山虎',
+      ids: ['mountain tiger', 'tiger', '斑斕山虎', '山虎', '老虎', '虎'],
+      desc: '一頭身長丈餘的猛虎，金黃的皮毛上綴滿墨黑條紋，額上的紋路擠成一團，像個歪斜的字。牠把整道山嶺當成自己的地盤，每日沿著亂石巡行一圈，所過之處，連山鴉都不敢出聲。',
+      gender: 'male',
+      level: 73,
+      flags: ['animal'],
+      skills: { unarmed: 73, dodge: 73, parry: 58 },
+      chat: { chance: 0.02, lines: ['*趴在一塊大石上曬太陽，尾巴尖懶洋洋地甩動。', '*低頭嗅了嗅石縫裡的獸骨，喉嚨裡滾出一串悶雷似的低吼。'] },
+      attackMsgs: ['$N一聲咆哮從石後撲出，巨掌拍向$n的$l！', '$N長尾橫掃，鋼鞭似地抽中$n的$l！', '$N張開血盆大口，咬向$n的$l！'],
+    },
+
+    'tr-pool-python': {
+      id: 'tr-pool-python',
+      name: '墨鱗潭蟒',
+      ids: ['pool python', 'python', 'serpent', '墨鱗潭蟒', '潭蟒', '蟒'],
+      desc: '一條水桶粗細的巨蟒，鱗片黑得發亮，盤在潭邊時一圈疊著一圈，看不出究竟有多長。牠常年泡在寒潭裡，身子冰涼如鐵，一雙眼睛泛著幽幽綠光，吐出的蛇信足有一尺來長。',
+      gender: 'female',
+      level: 78,
+      flags: ['animal'],
+      skills: { unarmed: 78, dodge: 78, parry: 62 },
+      chat: { chance: 0.02, lines: ['*半截身子沉在潭水裡，水面只露出兩點綠光。', '*緩緩盤緊身軀，鱗片摩擦石壁，發出刺耳的沙沙聲。'] },
+      attackMsgs: ['$N從潭中暴起，巨口咬向$n的$l！', '$N粗大的身軀一甩，重重砸在$n的$l上！', '$N一圈圈纏上$n，死命勒緊$n的$l！'],
+    },
+
+    'tr-one-leg-imp': {
+      id: 'tr-one-leg-imp',
+      name: '獨腳山魈',
+      ids: ['mountain imp', 'imp', '獨腳山魈', '山魈'],
+      desc: '一個佝僂的怪物，只生一條粗壯的腿，腳掌反著長，全身披著灰黑長毛，臉孔卻像個皺巴巴的老人。它能單腿在木樁間跳躍如飛，夜裡學人哭笑，引過路客回頭張望，再一把推下深淵。',
+      gender: 'none',
+      level: 83,
+      flags: [],
+      skills: { unarmed: 83, dodge: 83, parry: 66 },
+      chat: { chance: 0.02, lines: ['*蹲在木樁頂上，學著人聲嘻嘻笑了兩聲。', '*單腿一蹬，輕飄飄地跳到另一根木樁上，回頭望著你。'] },
+      attackMsgs: ['$N單腿一蹬撲了過來，長爪抓向$n的$l！', '$N怪笑一聲，反長的腳掌狠狠踹向$n的$l！', '$N借著崖風一躍而起，從頭頂撲落，撞向$n的$l！'],
+    },
+
+    'tr-snow-leopard': {
+      id: 'tr-snow-leopard',
+      name: '雪嶺白豹',
+      ids: ['snow leopard', 'leopard', '雪嶺白豹', '白豹', '豹'],
+      desc: '一頭毛色灰白的大豹，身上綴著煙灰色的環斑，長尾粗得像一條毛圍巾，伏在雪裡便與山岩融為一體。牠在這片絕頂上獨來獨往，從不浪費一分力氣，出手卻快得叫人來不及眨眼。',
+      gender: 'female',
+      level: 88,
+      flags: ['animal'],
+      skills: { unarmed: 88, dodge: 88, parry: 70 },
+      chat: { chance: 0.02, lines: ['*把長尾圍在身前，伏在巨岩下靜靜地望著你。', '*抖了抖身上的積雪，無聲無息地換了一個位置。'] },
+      attackMsgs: ['$N從雪中無聲躍起，利爪劃過$n的$l！', '$N身形一閃繞到$n背後，一口咬向$n的$l！', '$N在岩上一蹬，凌空撲落，壓向$n的$l！'],
     },
   },
 
@@ -1471,9 +1755,9 @@ export default {
       name: '《紫霞秘笈》',
       ids: ['zixia manual', 'manual', 'book', '紫霞秘笈', '秘笈'],
       unit: '冊',
-      desc: '華山派鎮派內功心法《紫霞秘笈》，扉頁題著「華山九功，紫霞第一」，研讀可深厚內功根基。',
+      desc: '華山派鎮派內功心法《紫霞秘笈》，扉頁題著「華山九功，紫霞第一」，研讀可練成紫霞神功。',
       type: 'book',
-      book: { skill: 'force', max: 85 },
+      book: { skill: 'zixia-shengong', max: 85 },
       value: 3200,
       weight: 1,
     },
@@ -1533,7 +1817,7 @@ export default {
       unit: '冊',
       desc: '左冷禪為克制吸星大法苦心創製的至陰至寒內功心訣，紙頁猶帶絲絲冷意。',
       type: 'book',
-      book: { skill: 'force', max: 115 },
+      book: { skill: 'hanbing-zhenqi', max: 115 },
       value: 6200,
       weight: 1,
     },
@@ -1917,6 +2201,108 @@ export default {
       ],
       finale: '回雁樓上，莫大先生又拉起了胡琴，這一回的曲子輕快得多。劉正風如願金盆洗手，和曲洋在衡山腳下隱居；恆山的晨鐘照常響起；泰山玉皇頂的雲海依舊。江湖上都說，封禪台那一天，五嶽劍派欠了一個外鄉人一份人情。',
       thanks: '莫大先生點點頭，胡琴聲裡帶了一點笑意：「五嶽劍俠，這名號你擔得起。」',
+    },
+    {
+      id: 'w-jianghu-side-weapon',
+      title: '風雷關奪刀',
+      giver: 'smith',
+      topic: '兵器情報|神兵',
+      min: 52,
+      levels: '52–67',
+      intro: '薛慶年把一口雁翎刀擱回爐邊，搖頭道：「我打了半輩子刀，見過最邪的一口，是黑風寨李艷紅的血紅刀。刀身泛血光，出手快得看不清刀影。她如今替黑木崖守風雷關。想要一口真正的好刀，先去黑木崖下找向問天，關上的底細他摸得清。」',
+      steps: [
+        {
+          title: '崖下問刀',
+          desc: '從臨安武林廣場往北到長江北渡口，再往東到黑木崖下，向「向問天」打聽李艷紅的刀（ask 向問天 about 血紅刀）。',
+          goal: { type: 'ask', npc: 'w-jianghu/xiang', topic: '血紅刀|李艷紅' },
+          done: '向問天冷笑一聲：「那婆娘一出手就是十連斬，接不住就退半步，等她換氣。她還有一招刀風鎖人，被纏上別慌，熬過兩回合自然鬆開。從這裡往上攀就是風雷關。」',
+          reward: { exp: 4560, pot: 1425, gold: 1425 },
+        },
+        {
+          title: '血刀落地',
+          desc: '從黑木崖下往上（up）攀上黑木崖・風雷關，擊敗把關的「李艷紅」。關前的黑木崖守衛也會出手，先清掉再戰。',
+          goal: { type: 'kill', target: 'w-jianghu/tiger-elder', count: 1 },
+          done: '李艷紅刀勢一滯，你搶進一步扣住她的手腕。血紅刀脫手插進石縫，刀身的暗紅光芒閃了幾下才慢慢黯淡。你拔起刀，掌心一陣微麻。',
+          reward: { exp: 22800, pot: 5700, gold: 6840, items: ['w-jianghu/blood-red-blade'] },
+        },
+        {
+          title: '鏢局回話',
+          desc: '從長江北渡口往南回臨安武林廣場，再往南到臨安大街、往東進臨安打鐵鋪・龍門鏢局，向「薛慶年」回報（ask 薛慶年 about 回報）。',
+          goal: { type: 'ask', npc: 'w-jianghu/smith', topic: '覆命|消息|回報' },
+          done: '薛慶年對著爐火看了刃口又看刀脊：「好鋼，可惜跟錯了主人。這刀殺氣重，每回出手前先定住心神，別讓刀帶著你走。」說罷把刀鄭重還你。',
+          reward: { exp: 4560, pot: 1425, gold: 1425 },
+        },
+      ],
+      finale: '龍門鏢局走黑松林的鏢車終於敢上路了。薛慶年在牆上空出一格掛鉤，說是留給那口血紅刀，等你哪天想讓它歇歇。',
+      thanks: '薛慶年拍拍你的肩：「那口刀若崩了缺口，拿回來，我親手替你回火。」',
+    },
+    {
+      id: 'w-jianghu-side-armor',
+      title: '衡山城鐵護手',
+      giver: 'waiter',
+      topic: '防具情報|寶甲',
+      min: 63,
+      levels: '63–78',
+      intro: '店小二把抹布往肩上一甩，湊過來小聲說：「客官，昨晚幾位從衡山城回來的客人罵了一整夜。嵩山派的費彬守在劉府門口，誰的賀禮都要翻，他那對鐵護手一拍，整擔壽桃全成了泥。那護手可是好東西！劉府裡的曲老先生天天看著他，您先去問問。」',
+      steps: [
+        {
+          title: '劉府問掌',
+          desc: '從臨安武林廣場往西到衡山城・大街，再往北進衡山城・劉府，向屏風後的「曲洋」打聽費彬的護手（ask 曲洋 about 鐵護手）。',
+          goal: { type: 'ask', npc: 'w-jianghu/qu-yang', topic: '鐵護手|費彬' },
+          done: '曲洋睜開眼，指尖在琴弦上輕輕一按：「那人出掌前，護手上的鐵片會先響一聲，像琴弦繃得太緊。他左掌一晃，右手就要來扣你肩頭，聽見那聲就側身。人就在門外石獅旁，不必找。」',
+          reward: { exp: 5440, pot: 1700, gold: 1700 },
+        },
+        {
+          title: '石獅之側',
+          desc: '從衡山城・劉府往南回到衡山城・大街，擊敗抱臂守在石獅旁的「費彬」。街口還有嵩山派弟子，別被圍住。',
+          goal: { type: 'kill', target: 'w-jianghu/fei-bin', count: 1 },
+          done: '費彬一掌拍空，被你從側面截住手腕，整個人撞上石獅滑坐在地。你解下他那對嵌鐵護手，街邊排隊的挑夫們這才敢把擔子挑進劉府。',
+          reward: { exp: 27200, pot: 6800, gold: 8160, items: ['w-jianghu/songyang-bracers'] },
+        },
+        {
+          title: '春風樓回報',
+          desc: '從衡山城・大街往東回臨安武林廣場，往南到臨安大街再往西進春風樓，向「店小二」回報（ask 店小二 about 回報）。',
+          goal: { type: 'ask', npc: 'w-jianghu/waiter', topic: '覆命|消息|回報' },
+          done: '店小二一見那對護手，眼睛都直了，連忙替你倒滿一碗燒刀子：「這下樓上那幾位客人可有得說了！客官今天的酒錢，掌櫃說記在春風樓帳上。」',
+          reward: { exp: 5440, pot: 1700, gold: 1700 },
+        },
+      ],
+      finale: '衡山城的賀禮挑子一擔擔順利抬進了劉府。春風樓的客人說起這件事，總要補一句：那對鐵護手，如今戴在一個外鄉人手上。',
+      thanks: '店小二笑嘻嘻地抹著桌子：「客官又來啦？今天樓上有新鮮八卦，邊喝邊聽！」',
+    },
+    {
+      id: 'w-jianghu-side-book',
+      title: '紫霞歸處',
+      giver: 'historian',
+      topic: '秘笈情報|武學秘笈',
+      min: 47,
+      levels: '47–62',
+      intro: '藍止萍在石碑上添了一筆，眉頭微蹙：「華山掌門岳不群改練了一門陰狠的劍法，卻仍把本派的《紫霞秘笈》揣在懷裡，不肯放手。這等內功心法若跟著他一起沉淪，未免可惜。思過崖的風清揚老前輩看了他幾十年，你去問問他。」',
+      steps: [
+        {
+          title: '思過崖問書',
+          desc: '從臨安武林廣場往北到長江北渡口，往西北到華山思過崖下，再往西上華山・思過崖，向「風清揚」打聽紫霞秘笈（ask 風清揚 about 紫霞秘笈）。',
+          goal: { type: 'ask', npc: 'w-jianghu/feng-qingyang', topic: '紫霞秘笈|紫霞|秘笈' },
+          done: '風清揚望著雲海，淡淡道：「那本書他早就不練了，只是捨不得放手。人在蒼龍嶺上。他如今的劍快而偏，一劍會分成三道寒光，別去看劍，看他的肩；他身上紫氣一冒，就是要橫掃了。」',
+          reward: { exp: 4160, pot: 1300, gold: 1300 },
+        },
+        {
+          title: '蒼龍嶺上',
+          desc: '從華山・思過崖往東回華山思過崖下，再往上（up）登上華山・蒼龍嶺，擊敗「岳不群」。他的劍氣會橫掃全場，組隊時要散開站。',
+          goal: { type: 'kill', target: 'w-jianghu/huashan-traitor', count: 1 },
+          done: '岳不群的劍尖在你眼前停住，再也遞不出去。他長嘆一聲，從懷中取出一冊舊書擲在巨石上。山風翻開書頁，扉頁的字跡端正，與他方才的劍路判若兩人。',
+          reward: { exp: 20800, pot: 5200, gold: 6240, items: ['w-jianghu/zixia-manual'] },
+        },
+        {
+          title: '廣場覆命',
+          desc: '從華山思過崖下往東南回長江北渡口，再往南回臨安武林廣場，向「藍止萍」回報（ask 藍止萍 about 覆命）。',
+          goal: { type: 'ask', npc: 'w-jianghu/historian', topic: '覆命|消息|回報' },
+          done: '藍止萍翻了兩頁便闔上，推回給你：「這是華山的東西，我不看。你好好練，哪天正氣堂用得著，記得抄一份送回去。」說罷在叛師名冊上岳不群的名字旁，補了一行小字。',
+          reward: { exp: 4160, pot: 1300, gold: 1300 },
+        },
+      ],
+      finale: '華山正氣堂的燈又亮到深夜，蒼龍嶺上的詭異劍痕被山風慢慢磨平。你入定時，丹田裡隱隱升起一縷溫和的紫氣。',
+      thanks: '藍止萍點頭道：「紫霞一路最忌心浮氣躁，你練得慢些，反倒快些。」',
     },
   ],
 };

@@ -31,8 +31,8 @@ export default {
 
     'west-road': {
       name: '諾頓大陸・遠風鎮大道',
-      desc: '穿過西方海渡，眼前是東方故事最古老的西幻大地「諾頓大陸」。遠風鎮外的石板大道穿過麥田，里程石指著諾達尼亞城與精靈村的方向。田埂與灌木間不時竄出矮小的綠皮哥布林與野豬人，咯咯怪笑著四處劫掠。東邊回雪亭鎮，西邊通往諾達尼亞城。',
-      exits: { east: 'ferry', west: 'castle-yard' },
+      desc: '穿過西方海渡，眼前是東方故事最古老的西幻大地「諾頓大陸」。遠風鎮外的石板大道穿過麥田，里程石指著諾達尼亞城與精靈村的方向。田埂與灌木間不時竄出矮小的綠皮哥布林與野豬人，咯咯怪笑著四處劫掠。東邊回雪亭鎮，西邊通往諾達尼亞城。往南有一條通往荒麥田埂的小路，越往深處對手越強，是練功的去處。',
+      exits: { east: 'ferry', west: 'castle-yard', south: 'train-18' },
       flags: ['outdoor'],
       spawns: [{ npc: 'goblin', max: 2 }],
       details: {
@@ -199,6 +199,55 @@ export default {
       details: {
         '聖木|斷樁': '曾棲息金色烏鴉的太古聖木被攔腰砍斷，切口至今仍冒著漆黑混沌妖煙。',
       },
+    },
+
+    // ---------- 練功路線（Lv18–43） ----------
+    'train-18': {
+      name: '荒麥田埂',
+      desc: '收割過後無人照料的麥田，殘稈東倒西歪，田埂上滿是被啃斷的麥穗與細小蹄印。歪斜的稻草人帽簷上停著幾隻烏鴉，風一吹，枯黃麥浪沙沙作響，偶有毛茸茸的影子從稈間一竄而過。往北回到諾頓大陸・遠風鎮大道；往南再深入是廢棄磨坊，那裡的對手更強。',
+      exits: { north: 'west-road', south: 'train-23' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-horned-hare', max: 1 }],
+    },
+
+    'train-23': {
+      name: '廢棄磨坊',
+      desc: '河邊一座水車早已停轉的老磨坊，木葉片爛了大半，屋頂塌出一個大洞。屋內散落著翻倒的麵粉袋、生鏽的鐵鍋與啃剩的骨頭，牆上用木炭畫滿歪扭的記號，空氣裡混著霉味與刺鼻的腥臊。往北回到荒麥田埂；往南再深入是霧松菇林，那裡的對手更強。',
+      exits: { north: 'train-18', south: 'train-28' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-goblin-scavenger', max: 1 }],
+    },
+
+    'train-28': {
+      name: '霧松菇林',
+      desc: '老松林底下終年不見天日，地面鋪著厚厚的松針與青苔，大大小小的菇傘從樹根間冒出，有的比人還高。白霧在樹幹間緩緩流動，四下靜得只聽見水珠從傘緣滴落，偶爾某朵菇傘還會自己挪動位置。往北回到廢棄磨坊；往南再深入是斷垣哨塔，那裡的對手更強。',
+      exits: { north: 'train-23', south: 'train-33' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-mushroom-sprite', max: 1 }],
+    },
+
+    'train-33': {
+      name: '斷垣哨塔',
+      desc: '山坡上一座早已廢棄的石砌哨塔，塔頂塌了半邊，旗桿只剩一截焦黑木樁。塔下圍著一圈殘破木柵，地上散著鏽蝕的箭頭與爛掉的皮靴，火堆餘燼還帶著溫度，顯然有人才剛在這裡歇過腳。往北回到霧松菇林；往南再深入是鹽風海崖，那裡的對手更強。',
+      exits: { north: 'train-28', south: 'train-38' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-tower-deserter', max: 1 }],
+    },
+
+    'train-38': {
+      name: '鹽風海崖',
+      desc: '林地在這裡驟然斷開，崖下是灰黑色的海。崖頂寸草不生，岩石被鹽霧蝕出蜂窩般的孔洞，崖縫裡堆著乾枯的海草和魚骨。海風又鹹又冷，夾著浪頭拍岸的轟響，頭頂不時掠過一道巨大的翅影。往北回到斷垣哨塔；往南再深入是雷殛礁岸，那裡的對手更強。',
+      exits: { north: 'train-33', south: 'train-43' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-brine-eagle', max: 1 }],
+    },
+
+    'train-43': {
+      name: '雷殛礁岸',
+      desc: '海崖底下一片漆黑礁岸，岩石被雷火劈得焦裂，縫隙裡積著冒泡的海水。烏雲終年壓在頭頂，紫白電光在雲層裡無聲遊走。礁石間立著幾尊面目被浪磨平的古老石像，有幾尊的位置似乎和上次不太一樣。往北回到鹽風海崖；這裡已經是這條路的盡頭。',
+      exits: { north: 'train-38' },
+      flags: ['outdoor', 'nomh'],
+      spawns: [{ npc: 'tr-reef-gargoyle', max: 1 }],
     },
   },
 
@@ -368,7 +417,12 @@ export default {
       level: 85,
       flags: ['spar', 'nokill'],
       chat: { chance: 0.02, lines: ['*輕按玄蘇劍柄，遠眺雪吟莊頂的妖火。', '封山劍道，貴在心神氣芒合一。'] },
+      master: {
+        family: 'fengshan', rank: 1,
+        teaches: { force: 85, sword: 85, parry: 85, dodge: 85, literate: 60, 'fengshan-force': 85 },
+      },
       ask: {
+        '拜師|入門|加入': '封山劍派收徒不看家世，只問心志。想學封山劍法與封山心法，向我拜師（bai）便是；入門後先從基本劍法與內功紮根。',
         '封山|蔑天劍': '蔑天劍乃本門鎮派神兵，上不敬天神、下無視鬼怪，唯心志堅定者方能駕馭。',
         '魚鐵山': '雪吟莊魚鐵山與哭笑門暗中勾結，已成天朝大患。',
       },
@@ -635,6 +689,87 @@ export default {
         '$N捲起漫天魔風抽向$n的$l！',
       ],
     },
+
+    // ---------- 練功路線（Lv18–43）人物 ----------
+    'tr-horned-hare': {
+      id: 'tr-horned-hare',
+      name: '麥穗角兔',
+      ids: ['horned hare', 'hare', '麥穗角兔', '角兔', '兔子'],
+      desc: '一隻比家貓還壯的野兔，額前生著一支短而尖的螺旋小角，毛色和熟麥穗一樣金黃。牠專挑最飽滿的麥穗啃，被人撞見時會豎起長耳、後腿猛蹬地面示威；若還不退，便低頭用角頂過來。',
+      gender: 'female',
+      level: 18,
+      flags: ['animal'],
+      skills: { unarmed: 18, dodge: 18, parry: 14 },
+      chat: { chance: 0.02, lines: ['*豎起長耳朵，鼻頭飛快地抽動。', '*叼著半截麥穗，一蹦就鑽進稈叢裡不見了。'] },
+      attackMsgs: ['$N後腿一蹬，額上小角直頂$n的$l！', '$N從麥稈間竄出，一口咬住$n的$l！', '$N凌空翻身，後腿狠狠踹向$n的$l！'],
+    },
+
+    'tr-goblin-scavenger': {
+      id: 'tr-goblin-scavenger',
+      name: '哥布林拾荒者',
+      ids: ['goblin scavenger', 'scavenger', 'goblin', '哥布林拾荒者', '拾荒者', '哥布林'],
+      desc: '一個個頭只到人腰間的綠皮小怪，背著塞滿破鍋、銅釘與碎布的大麻袋，走起路來叮噹作響。牠缺了半隻耳朵，眼珠滴溜溜地轉，見什麼都想往袋裡塞；被逼急了，就掄起釘滿鐵釘的木棒亂砸。',
+      gender: 'male',
+      level: 23,
+      flags: [],
+      skills: { unarmed: 23, dodge: 23, parry: 18 },
+      chat: { chance: 0.02, lines: ['*把一隻破鞋塞進麻袋，得意地咯咯怪笑。', '亮亮的……那個亮亮的給我！'] },
+      attackMsgs: ['$N掄起釘滿鐵釘的木棒，砸向$n的$l！', '$N把麻袋一甩，滿袋破鍋撞上$n的$l！', '$N尖叫著撲上來，一口咬在$n的$l上！'],
+      drops: [{ item: 'common/salve', chance: 0.2 }],
+    },
+
+    'tr-mushroom-sprite': {
+      id: 'tr-mushroom-sprite',
+      name: '菇傘林精',
+      ids: ['mushroom sprite', 'sprite', 'mushroom', '菇傘林精', '林精', '菇精'],
+      desc: '一朵半人高的大菇，傘蓋上綴著乳白斑點，傘柄底下分出幾條細根當腳，搖搖晃晃地在林間踱步。它沒有眼睛，卻總能轉向有人的方向；受到驚擾時傘蓋一抖，便噴出一大團嗆人的灰綠孢子。',
+      gender: 'none',
+      level: 28,
+      flags: [],
+      skills: { unarmed: 28, dodge: 28, parry: 22 },
+      chat: { chance: 0.02, lines: ['*傘蓋輕輕一抖，灑下一陣細細的孢粉。', '*挪動根腳，慢吞吞地換到另一棵松樹底下。'] },
+      attackMsgs: ['$N傘蓋一抖，嗆人的孢子撲向$n的$l！', '$N用粗壯的傘柄狠狠撞向$n的$l！', '$N甩出濕黏的根鬚，抽向$n的$l！'],
+    },
+
+    'tr-tower-deserter': {
+      id: 'tr-tower-deserter',
+      name: '哨塔逃卒',
+      ids: ['tower deserter', 'deserter', '哨塔逃卒', '逃卒'],
+      desc: '一個穿著褪色舊軍袍的漢子，胸前的徽記被刀刮得一乾二淨。他鬍子拉碴、眼窩深陷，腰間掛著一柄缺口短劍，整天縮在哨塔陰影裡烤火。他從不提從前的事，有人靠近，手就不自覺按上劍柄。',
+      gender: 'male',
+      level: 33,
+      flags: [],
+      skills: { unarmed: 33, dodge: 33, parry: 26 },
+      chat: { chance: 0.02, lines: ['這座塔沒人守了……也不會有人來找我。', '*往火堆裡添了根柴，警覺地抬頭四望。'] },
+      attackMsgs: ['$N抽出缺口短劍，斜劈$n的$l！', '$N掄起劍柄，重重砸向$n的$l！', '$N使出一記軍中摔絆，狠狠撞向$n的$l！'],
+      drops: [{ item: 'common/salve', chance: 0.2 }],
+    },
+
+    'tr-brine-eagle': {
+      id: 'tr-brine-eagle',
+      name: '鹽霧海鷲',
+      ids: ['brine eagle', 'eagle', '鹽霧海鷲', '海鷲', '鷲'],
+      desc: '一頭展翅足有一丈寬的灰白巨鷲，羽毛上結著一層薄薄的鹽霜，在日光下閃著細碎白光。牠在崖縫裡築巢，專抓海中大魚，鐵鉤似的爪子能在礁石上刮出白痕；誰走得太靠近巢穴，牠便從高空直撲而下。',
+      gender: 'male',
+      level: 38,
+      flags: ['animal'],
+      skills: { unarmed: 38, dodge: 38, parry: 30 },
+      chat: { chance: 0.02, lines: ['*張開雙翼，乘著海風在崖頂盤旋。', '*用鉤喙梳理羽毛，抖落一層細白的鹽霜。'] },
+      attackMsgs: ['$N從高空俯衝而下，鐵爪抓向$n的$l！', '$N巨翼一拍，挾著鹽霧掃向$n的$l！', '$N鉤喙猛啄，直取$n的$l！'],
+    },
+
+    'tr-reef-gargoyle': {
+      id: 'tr-reef-gargoyle',
+      name: '礁岸石像',
+      ids: ['reef gargoyle', 'gargoyle', 'statue', '礁岸石像', '石像'],
+      desc: '一尊比人還高的灰黑石像，雕的是一頭蹲踞的怪獸，面目早被海浪磨得模糊。雷雨夜裡它會被電光喚醒，石縫中流竄著藍白電弧，沉重的腳步每踏一下，整片礁岸就跟著一震；天一放晴，它又靜止不動。',
+      gender: 'none',
+      level: 43,
+      flags: [],
+      skills: { unarmed: 43, dodge: 43, parry: 34 },
+      chat: { chance: 0.02, lines: ['*石縫間竄過一道細細的電弧，發出劈啪輕響。', '*緩緩轉動石首，空洞的眼窩對準了你。'] },
+      attackMsgs: ['$N掄起沉重的石臂，轟然砸向$n的$l！', '$N周身電弧一閃，雷勁撞上$n的$l！', '$N石爪橫掃，刮向$n的$l！'],
+    },
   },
 
   items: {
@@ -714,6 +849,40 @@ export default {
       value: 2400,
       weight: 4,
     },
+
+    // ---------- 裝備支線的獎勵 ----------
+    'side-thunder-relic-sword': {
+      name: '紫霆遺劍',
+      ids: ['thunder relic sword', 'sword', '紫霆遺劍', '遺劍', '劍'],
+      unit: '把',
+      desc: '不知哪位劍客棄在天山棄劍石上的長劍，百年來任雷雲劈打，劍脊滲出一道細細的紫紋，揮動時隱隱帶著雷鳴。',
+      type: 'weapon',
+      weapon: { skill: 'sword', damage: 14 },
+      value: 5400,
+      weight: 4,
+    },
+
+    'side-oath-silver-helm': {
+      name: '守誓銀盔',
+      ids: ['oath silver helm', 'helm', 'helmet', '守誓銀盔', '銀盔', '頭盔'],
+      unit: '頂',
+      desc: '諾頓聖騎士的銀白頭盔，盔頂插著一根白翎，盔沿內側刻著一行守城誓詞，字跡已被黑焰燻得發暗。',
+      type: 'armor',
+      armor: { slot: 'head', ac: 4 },
+      value: 3600,
+      weight: 3,
+    },
+
+    'side-earthvein-record': {
+      name: '《地脈伏息錄》',
+      ids: ['earthvein record', 'manual', 'book', '地脈伏息錄', '手錄', '秘笈'],
+      unit: '本',
+      desc: '黑袍怪人貼身收藏的黑皮手錄，以朱砂記載如何伏身吐納、引地脈之氣護住經脈。紙頁冰涼，翻動時隱隱有脈搏般的跳動。',
+      type: 'book',
+      book: { skill: 'force', max: 60 },
+      value: 8000,
+      weight: 1,
+    },
   },
 
   story: {
@@ -762,4 +931,109 @@ export default {
     finale: '你回到雪亭鎮老榕樹廣場時，飲風客棧的燈籠溫暖明亮，四洲星象重歸平靜。於蘭兼毅親自為你斟上一碗烈酒，安惜迩在亭上微笑點頭：「少年，這段東方故事，如今有了新的傳奇。」',
     thanks: '於蘭兼毅抱拳笑道：「天朝與四洲得閣下相助，方保千年太平。飲風客棧的酒，永遠為閣下留著。」',
   },
+
+  stories: [
+    {
+      id: 'w-eastern-side-weapon',
+      title: '棄劍石取劍',
+      giver: 'adventurer',
+      topic: '兵器情報|神兵',
+      min: 31,
+      levels: '31–46',
+      intro: '安惜迩合上帳本，朝北邊海面努了努嘴：「少年，想要一把好劍？謫仙島棄劍石上，神我人將軍身邊有一柄紫霆遺劍，是他從崖邊歷代遺刃裡親手挑出來的，劍身養了百年雷氣。神兵不必強求，趁手才要緊。上島先去靈雲道觀問林正陽，那片雷雲他天天看著。」',
+      steps: [
+        {
+          title: '靈雲問路',
+          desc: '從雪亭鎮老榕樹廣場往北過謫仙島渡口，再往北進靈雲道觀，向「林正陽」打聽將軍的佩劍（ask 林正陽 about 佩劍）。',
+          goal: { type: 'ask', npc: 'w-eastern/mage', topic: '佩劍|紫霆遺劍' },
+          done: '林正陽以拂塵指向東邊竹林：「出觀往東穿過幽篁桃林，再往北便是棄劍石。將軍收刀入鞘、頭頂雷雲翻滾時，就是要出殺招了，立刻防禦。那柄劍他從不離身，要拿就得正面勝他。」',
+          reward: { exp: 2880, pot: 900, gold: 900 },
+        },
+        {
+          title: '雷崖奪劍',
+          desc: '從靈雲道觀往東入幽篁桃林，再往北登上天山・棄劍石，擊敗「神我人將軍」。林間謫仙妖鴉成群，養足氣力再上崖。',
+          goal: { type: 'kill', target: 'w-eastern/isle-boss', count: 1 },
+          done: '鬼面將軍單膝跪倒，雲間的紫電一道道熄滅。你從他身側解下那柄紫霆遺劍，劍脊上細細的紫紋一閃，揮動時隱隱帶著雷鳴。',
+          reward: { exp: 14400, pot: 3600, gold: 4320, items: ['w-eastern/side-thunder-relic-sword'] },
+        },
+        {
+          title: '回亭覆命',
+          desc: '帶著紫霆遺劍從雪亭鎮老榕樹廣場往上回到天朝觀渡亭，向「安惜迩」回報（ask 安惜迩 about 覆命）。',
+          goal: { type: 'ask', npc: 'w-eastern/adventurer', topic: '覆命|消息|回報' },
+          done: '安惜迩接過劍掂了掂，又遞還給你：「劍不必有名，用劍的人有名就夠了。棄劍石上那麼多劍沒人要，偏偏這一柄被你帶了回來，可見有緣。」',
+          reward: { exp: 2880, pot: 900, gold: 900 },
+        },
+      ],
+      finale: '觀渡亭外海風吹過，你腰間的紫霆遺劍輕輕作響。北邊棄劍石的雷雲淡了些，往返謫仙島的渡船又多了起來。',
+      thanks: '安惜迩笑道：「那柄劍用得還順手吧？哪天劍鈍了，雪亭鎮的磨刀石隨你用。」',
+    },
+    {
+      id: 'w-eastern-side-armor',
+      title: '深淵取盔',
+      giver: 'merchant',
+      topic: '防具情報|寶甲',
+      min: 25,
+      levels: '25–40',
+      intro: '莊思啞把算盤一推，壓低聲音：「客官，這陣子從諾頓回來的冒險者，十個有八個丟了頭盔。聽說死亡迷宮裡的闇天使亞奇芬德，專把敗者的頭盔收去當戰利品，其中有一頂諾頓騎士的銀盔鍛得極好。你若有膽，先去諾達尼亞城的聖騎士大廳問傑特。」',
+      steps: [
+        {
+          title: '大廳探聽',
+          desc: '從老榕樹廣場往西經遠風鎮大道到諾達尼亞城前庭，再往北進聖騎士大廳，向「傑特」打聽銀盔（ask 傑特 about 銀盔）。',
+          goal: { type: 'ask', npc: 'w-eastern/knight', topic: '銀盔|守誓銀盔|頭盔' },
+          done: '傑特握緊劍柄：「那頂銀盔是我一位同袍的遺物，闇天使把它擺在黑焰旁示威。從這裡往下穿過鐵柵就是深淵廳。他傷得越重，黑焰燒得越旺，最後幾招務必穩住。同袍若在，也會希望它戴在敢下深淵的人頭上。」',
+          reward: { exp: 2400, pot: 750, gold: 750 },
+        },
+        {
+          title: '黑焰之下',
+          desc: '從聖騎士大廳往下（down）進入死亡迷宮・深淵廳，擊敗闇天使「亞奇芬德」。多帶金創藥，前庭的江述仁可替你療傷。',
+          goal: { type: 'kill', target: 'w-eastern/west-boss', count: 1 },
+          done: '黑翼在烈焰中收攏，亞奇芬德的笑聲終於停了。黑焰旁那頂守誓銀盔沾滿灰燼，你拭淨後戴上，盔沿內側的誓詞貼著額頭，沉沉壓住了深淵的寒氣。',
+          reward: { exp: 12000, pot: 3000, gold: 3600, items: ['w-eastern/side-oath-silver-helm'] },
+        },
+        {
+          title: '客棧回話',
+          desc: '從諾達尼亞城前庭往東經遠風鎮大道回到雪亭鎮老榕樹廣場，向「莊思啞」回報（ask 莊思啞 about 回報）。',
+          goal: { type: 'ask', npc: 'w-eastern/merchant', topic: '覆命|消息|回報' },
+          done: '莊思啞瞧了瞧你頭上的銀盔，笑得山羊鬍直抖：「好！明天起我就跟客人說，深淵廳那位不收頭盔了。今天別喝西北風，上一壺真酒，算我的。」',
+          reward: { exp: 2400, pot: 750, gold: 750 },
+        },
+      ],
+      finale: '前往諾頓的冒險者又多了起來，回來時頭盔都還好好戴著。飲風客棧的說書人添了一段新故事，主角戴著一頂從黑焰裡撿回的銀盔。',
+      thanks: '莊思啞拱手道：「客官，那頂銀盔記得常擦，深淵的灰最容易讓銀發黑。」',
+    },
+    {
+      id: 'w-eastern-side-book',
+      title: '地氣塔奪錄',
+      giver: 'healer',
+      topic: '秘笈情報|武學秘笈',
+      min: 35,
+      levels: '35–50',
+      intro: '江述仁替傷兵收了針，抬頭道：「魔氣入體，最難的是拔不乾淨。聽說地獄地氣塔的黑袍怪人有一本手錄，寫著如何引地脈之氣護住經脈。若能取來，習武之人大有益處。亂葬崗一帶，喬陰縣街的吳長貴最熟，先去問他。」',
+      steps: [
+        {
+          title: '喬陰問路',
+          desc: '從雪亭鎮老榕樹廣場往東到天朝・喬陰縣街，向瑯夷派的「吳長貴」打聽黑袍怪人的手錄（ask 吳長貴 about 手錄）。',
+          goal: { type: 'ask', npc: 'w-eastern/rogue', topic: '手錄|地脈伏息錄' },
+          done: '吳長貴把銅錢一彈：「我年輕時摸進地氣塔一回，見那黑袍怪人邊翻黑皮冊子邊吐納。從廣場往南渡河，過丱天樹往下就是塔心。他那面鏡子一照人就動不了，打到一半地縫還會爬出鬼卒。」',
+          reward: { exp: 3200, pot: 1000, gold: 1000 },
+        },
+        {
+          title: '塔心奪錄',
+          desc: '從老榕樹廣場往南到黑暗大陸・地下河岸，再往南到亂葬崗・丱天樹下，往下（down）進入地獄・地氣塔，擊敗「黑袍怪人」。',
+          goal: { type: 'kill', target: 'w-eastern/nether-boss', count: 1 },
+          done: '黑袍委地，塔心翻湧的地氣漸漸平息。斗篷內襯裡縫著一本黑皮冊子，封面以朱砂寫著《地脈伏息錄》，紙頁冰涼，卻隱隱有脈搏般的跳動。',
+          reward: { exp: 16000, pot: 4000, gold: 4800, items: ['w-eastern/side-earthvein-record'] },
+        },
+        {
+          title: '前庭覆命',
+          desc: '從老榕樹廣場往西經遠風鎮大道回到諾達尼亞城前庭，向「江述仁」回報（ask 江述仁 about 覆命）。',
+          goal: { type: 'ask', npc: 'w-eastern/healer', topic: '覆命|消息|回報' },
+          done: '江述仁翻了幾頁，眼睛一亮：「原來要把地氣沉到丹田下三寸，再緩緩吐出……書你留著練，我記下這幾句就夠了。往後替傷兵拔毒，又多一條路。」',
+          reward: { exp: 3200, pot: 1000, gold: 1000 },
+        },
+      ],
+      finale: '前庭的藥爐換了新方子，傷兵身上的黑氣退得比從前快。你每回吐納，都覺得腳下的大地比以前更穩了些。',
+      thanks: '江述仁拱手道：「那本手錄別練得太急，地氣厚重，要一層一層沉下去。」',
+    },
+  ],
 };

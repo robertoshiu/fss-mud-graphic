@@ -14,11 +14,17 @@ export default [
       const R = w.d.rank;
       const t = REALMS[me.realm];
       const L = (s) => `  ${s}\n`;
+      const sects = me.sectList?.() || (me.family ? [{ family: me.family, master: me.master, contrib: me.contrib, region: '星團' }] : []);
+      const sectText = sects.length ? sects.map((s) => `${R.familyName(s.family)}（${s.region}）`).join('、') : R.familyName(null);
+      const masterText = sects.length ? sects.map((s) => (s.master ? w.protos.get(s.master)?.name || '？' : '無')).join('、') : '無';
+      const contribText = sects.length <= 1 ? (sects[0]?.contrib || 0) : sects.map((s) => `${R.familyName(s.family)} ${s.contrib}`).join('、');
       let o = `${R.title(me)} ${me.short()}\n`;
       o += ' ─────────────────────────────────────────\n';
-      o += L(`性別：${me.gender === 'female' ? '女' : '男'}　出身：${ORIGINS[me.origin]?.name || '？'}　境界：{HIY}${t.name}{NOR}　門派：${R.familyName(me.family)}`);
-      o += L(`師父：${me.master ? w.protos.get(me.master)?.name || '？' : '無'}　師門貢獻：${me.contrib}　叛師：${me.betrayals} 次`);
-      o += L(GIFTS.map(([k, n]) => `${n}：{HIW}${me.attrs[k]}{NOR}`).join('　'));
+      o += L(`性別：${me.gender === 'female' ? '女' : '男'}　出身：${ORIGINS[me.origin]?.name || '？'}　境界：{HIY}${t.name}{NOR}　門派：${sectText}${sects.length > 1 ? `（共 ${sects.length} 區）` : ''}`);
+      o += L(`師父：${masterText}　師門貢獻：${contribText}　叛師：${me.betrayals} 次`);
+      // 顯示有效屬性（已含境界加成）；基礎值仍存在 me.attrs
+      o += L(GIFTS.map(([k, n]) => `${n}：{HIW}${me.attr(k)}{NOR}`).join('　'));
+      o += L(`境界加成：${t.attrBonus ? `所有屬性 +${Math.round(t.attrBonus * 100)}%、基本功夫 +${Math.round(t.basicBonus * 100)}%（含氣血、精神、內力、食物、飲水）` : '無（凡人）'}`);
       o += L(`氣血：${pad(`${me.hp}/${me.maxHp}`, 11)}精神：${pad(`${me.jing}/${me.maxJing}`, 11)}內力：${me.neili}/${me.maxNeili}（加力 ${me.enforce}）`);
       o += L(`等級：{HIY}${w.d.skills.power(me)}{NOR}（依武功與內力綜合計算，區域與劇情的建議等級都以這個為準）`);
       o += L(`經驗：${pad(fmtNum(me.exp), 11)}潛能：${pad(`${me.pot}/${w.d.combat.potCap(me)}`, 11)}技能上限：${w.d.skills.cap(me)} 級`);
@@ -109,7 +115,10 @@ export default [
       const p = w.findPlayer(id);
       const data = p ? p.toJSON() : await w.storage.loadPlayer(id);
       if (!data) return me.tell('沒有這位玩家。\n');
-      me.tell(`${data.name}(${data.id})　${w.d.rank.familyName(data.family)}　境界：${REALMS[data.realm || 0].name}
+      const fams = data.families && Object.keys(data.families).length
+        ? Object.values(data.families).map((s) => w.d.rank.familyName(s.family)).join('、')
+        : w.d.rank.familyName(data.family);
+      me.tell(`${data.name}(${data.id})　${fams}　境界：${REALMS[data.realm || 0].name}
   ${p?.session ? '{HIG}目前在線上{NOR}' : '目前不在線上'}　遊戲時間：${Math.floor((data.playTime || 0) / 60)} 小時
   配偶：${data.spouse?.name || '無'}　法提瑪：${data.fatima?.name || '無'}　名聲：${data.fame || 0}\n`);
     },
@@ -222,9 +231,10 @@ export default [
     },
   },
   {
-    name: 'tune', aliases: ['頻道'], free: true, usage: 'tune 〈頻道〉', help: '開關頻道：chat、rumor、newbie、nation。',
-    fn(me, arg) {
+    name: 'tune', aliases: ['頻道'], free: true, usage: 'tune 〈頻道〉', help: '開關頻道：chat、rumor、newbie、nation、news（江湖動態公告）。',
+    fn(me, arg, w) {
       if (!arg) return me.tell(`已關閉的頻道：${Object.keys(me.blocked).filter((k) => me.blocked[k]).join('、') || '無'}\n`);
+      arg = w.d.channel?.index?.get(arg) || arg;
       me.blocked[arg] = !me.blocked[arg];
       me.tell(`【${arg}】頻道已${me.blocked[arg] ? '關閉' : '打開'}。\n`);
     },

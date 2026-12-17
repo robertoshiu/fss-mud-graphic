@@ -23,13 +23,55 @@ import wFengyun from './zones/w-fengyun.js';
 import wLost from './zones/w-lost.js';
 import wKok from './zones/w-kok.js';
 import wXiuzhen from './zones/w-xiuzhen.js';
+import sims from './sims.js';
 import skills from './skills.js';
 import emotes from './emotes.js';
 import help from './help.js';
 import poems from './poems.js';
+import LODGES from './lodges.js';
+import { SECT_LODGES, installSects, installSectArts, installRelatedArts } from './sects.js';
+import { FAMILY_DESC } from './sect-lore.js';
+import { installSectItems } from './sect-items.js';
+import { installLevelLoot } from './level-loot.js';
+import { FAMILIES } from '../realms.js';
+
+// 新門派的休息處合併進 LODGES（同一個物件，service 與測試都看得到）。
+Object.assign(LODGES, SECT_LODGES);
+
+// 把新門派的入門師父掛到既有 NPC、新師父放進房間生怪（寫入的是上面 import 的區域內容）。
+const SECT_ZONES = {
+  capital,
+  mountains,
+  'w-eastern': wEastern,
+  'w-dream': wDream,
+  'w-jianghu': wJianghu,
+  'w-xiake': wXiake,
+  'w-fengyun': wFengyun,
+  'w-kok': wKok,
+  'w-lost': wLost,
+  'w-xiuzhen': wXiuzhen,
+  'w-pili': wPili,
+  // 模擬玩家的手套／靴子／配飾也要注入這三個基礎區域（遺跡獵人、星際流浪者、機甲學院）。
+  ruins,
+  wilds,
+  hasuha,
+};
+installSects(SECT_ZONES);
+installSectArts(SECT_ZONES);
+installRelatedArts(SECT_ZONES);
+installSectItems(SECT_ZONES);
+// 所有可擊殺角色（含野獸、NPC、師父、模擬玩家）依等級帶平均分配新防具與既有裝備掉落。
+installLevelLoot({
+  common, village, capital, mountains, wilds, ruins, ghost, starport, tower, eastwood,
+  abyss, peak, hasuha, gate, 'w-eastern': wEastern, 'w-dream': wDream, 'w-jianghu': wJianghu,
+  'w-xiake': wXiake, 'w-fengyun': wFengyun, 'w-kok': wKok, 'w-lost': wLost,
+  'w-xiuzhen': wXiuzhen, 'w-pili': wPili, sim: sims,
+});
+// 門派簡介（help family 會顯示）；舊 13 派與新 40 派都補。
+for (const [id, desc] of Object.entries(FAMILY_DESC)) if (FAMILIES[id] && desc) FAMILIES[id].desc = desc;
 
 export default {
-  zones: [common, village, capital, mountains, wilds, ruins, ghost, starport, tower, eastwood, abyss, peak, hasuha, gate, wEastern, wDream, wJianghu, wXiake, wFengyun, wLost, wPili, wKok, wXiuzhen],
+  zones: [common, village, capital, mountains, wilds, ruins, ghost, starport, tower, eastwood, abyss, peak, hasuha, gate, wEastern, wDream, wJianghu, wXiake, wFengyun, wLost, wPili, wKok, wXiuzhen, sims],
   skills,
   emotes,
   help,

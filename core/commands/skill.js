@@ -4,6 +4,7 @@ import { Item, Npc, Player } from '../entity.js';
 import { findIn, findLiving } from '../parser.js';
 import { pad } from '../text.js';
 import { FAMILIES } from '../realms.js';
+import { NPC_ARTS } from '../content/related-arts.js';
 
 function primaryCat(def, id) {
   return def?.cats ? def.cats[0] : id;
@@ -13,15 +14,15 @@ function canLearnFrom(me, npc) {
   const m = npc.master;
   if (!m) return false;
   if (m.public) return true;
-  if (me.family !== m.family) return false;
-  return m.rank === 1 || me.master === npc.protoId;
+  const sect = me.sectForFamily(m.family);
+  if (!sect) return false;
+  return m.rank === 1 || sect.master === npc.protoId || me.master === npc.protoId;
 }
 
 function teachLimit(me, npc, skill, w) {
   const m = npc.master;
   let lim = Math.min(m.teaches[skill], w.d.skills.cap(me));
   const def = w.d.skills.def(skill);
-  if (def?.family && me.betrayals) lim -= 20 * me.betrayals;
   return lim;
 }
 
@@ -35,7 +36,7 @@ function skillList(me, l, w) {
     const lv = l.skills[k] || 0;
     const need = w.d.skills.need(lv);
     const pct = Math.floor(((l.pts?.[k] || 0) / need) * 100);
-    const used = Object.entries(l.enabled).filter(([, v]) => v === k).map(([c]) => S.name(c));
+    const used = S.enabledAs(l, k).map((c) => S.name(c));
     return `  ${pad(S.name(k), 12)}${pad(`(${k})`, 18)}${pad(`${lv} 級`, 8)}${pad(`${pct}%`, 6)}${used.length ? `{HIC}← 激發為${used.join('、')}{NOR}` : ''}`;
   };
   let o = `${l === me ? '你' : l.name}的武功（技能上限 ${S.cap(l)} 級）：\n`;
@@ -46,17 +47,22 @@ function skillList(me, l, w) {
 
 export default [
   {
-    name: 'skills', aliases: ['sk', '武功'], free: true, usage: 'skills [師父]', help: '查看自己的武功，或在師父面前查看他能教什麼。',
+    name: 'skills', aliases: ['sk', '武功'], free: true, usage: 'skills [師父或相關人士]', help: '查看自己的武功，在師父面前查看他能教什麼，或查看相關人士會哪些武功。',
     fn(me, arg, w) {
       if (!arg) return me.tell(skillList(me, me, w));
       const t = findLiving(me, arg);
       if (!t) return me.tell('這裡沒有這個人。\n');
-      if (t.master) {
-        const S = w.d.skills;
-        let o = `${t.name}可以傳授的武功${t.master.public ? '' : `（${FAMILIES[t.master.family]?.name}）`}：\n`;
-        for (const [k, lim] of Object.entries(t.master.teaches)) o += `  ${pad(S.name(k), 12)}${pad(`(${k})`, 18)}最高 ${lim} 級\n`;
-        o += canLearnFrom(me, t) ? '{HIG}你可以向他學習。（learn 〈師父〉 〈技能〉 [次數]）{NOR}\n' : '你目前沒辦法向他學習，要先拜師（bai）。\n';
-        return me.tell(o);
+      if (t instanceof Npc) {
+        if (t.master) {
+          const S = w.d.skills;
+          let o = `${t.name}可以傳授的武功${t.master.public ? '' : `（${FAMILIES[t.master.family]?.name}）`}：\n`;
+          for (const [k, lim] of Object.entries(t.master.teaches)) o += `  ${pad(S.name(k), 12)}${pad(`(${k})`, 18)}最高 ${lim} 級\n`;
+          o += canLearnFrom(me, t) ? '{HIG}你可以向他學習。（learn 〈師父〉 〈技能〉 [次數]）{NOR}\n' : '你目前沒辦法向他學習，要先拜師（bai）。\n';
+          return me.tell(o);
+        }
+        // 相關人士（不是入門師父、但依原作設定會本派／家傳武功）可以查看他會哪些武功。
+        if (Object.prototype.hasOwnProperty.call(NPC_ARTS, t.protoId)) return me.tell(skillList(me, t, w));
+        return me.tell('你看不出對方的武功底細。\n');
       }
       if (t instanceof Player && (me.wiz >= 2 || me.sworn.some((s) => s.id === t.id) || me.spouse?.id === t.id)) return me.tell(skillList(me, t, w));
       me.tell('你看不出對方的武功底細。\n');
@@ -88,7 +94,7 @@ export default [
       if (npc.master.teaches[skill] === undefined) return me.tell(`${npc.name}不會這門功夫。\n`);
       if (npc.isFighting() || npc.unconscious > 0) return me.tell(`${npc.name}現在沒空教你。\n`);
       const def = S.def(skill);
-      if (def.family && def.family !== me.family) return me.tell('那是別派的功夫，你學不了。\n');
+      if (def.family && !me.hasFamily(def.family)) return me.tell('那是別派的功夫，你學不了。\n');
       const lim = teachLimit(me, npc, skill, w);
       let done = 0;
       for (let i = 0; i < times; i++) {
@@ -108,14 +114,14 @@ export default [
           me.tell('你的潛能用完了，多去歷練一番吧。\n');
           break;
         }
-        const cost = Math.max(5, 15 - Math.floor(me.attrs.int / 3));
+        const cost = Math.max(5, 15 - Math.floor(me.attr('int') / 3));
         if (me.jing < cost) {
           me.tell('你精神不濟，學不進去了。休息一下或用 tuna 恢復精神。\n');
           break;
         }
         me.pot--;
         me.jing -= cost;
-        S.improve(me, skill, me.attrs.int + w.rng.int(me.attrs.int) + 1);
+        S.improve(me, skill, (me.attr('int') + w.rng.int(me.attr('int')) + 1) * S.LEARN_MULT);
         done++;
       }
       if (done) {
@@ -134,8 +140,8 @@ export default [
       let sp = me.enabled[cat];
       if (!sp && S.def(cat)?.type === 'special') {
         sp = cat;
-        cat = S.def(sp).cats.find((c) => me.enabled[c] === sp) || S.def(sp).cats[0];
-        if (me.enabled[cat] !== sp) return me.tell(`你要先用 enable ${cat} ${sp} 激發這門功夫才能練習。\n`);
+        cat = S.def(sp).cats.find((c) => S.isEnabled(me, c, sp)) || S.def(sp).cats[0];
+        if (!S.isEnabled(me, cat, sp)) return me.tell(`你要先用 enable ${cat} ${sp} 激發這門功夫才能練習。\n`);
       }
       if (!sp) return me.tell(`你沒有激發任何${S.name(cat)}的特殊功夫。用 enable 查看。\n`);
       if (me.isFighting()) return me.tell('戰鬥中不能練功。\n');
@@ -160,7 +166,7 @@ export default [
         }
         me.hp -= hpCost;
         if (me.neili >= 5) me.neili -= 5;
-        S.improve(me, sp, Math.floor((me.attrs.con + me.attrs.dex) / 4) + w.rng.int(10) + 1);
+        S.improve(me, sp, (Math.floor((me.attr('con') + me.attr('dex')) / 4) + w.rng.int(10) + 1) * S.LEARN_MULT);
         done++;
       }
       if (done) me.act(`${me.name}一招一式地演練起${S.name(sp)}。\n`, `你反覆演練了 ${done} 遍${S.name(sp)}。\n`);
@@ -188,40 +194,66 @@ export default [
           me.tell('以你目前的經驗，還參悟不了更深的道理。\n');
           break;
         }
+        const sd = S.def(skill);
+        if (sd?.type === 'special' && (me.skills[sd.cats[0]] || 0) <= cur) {
+          me.tell(`你的${S.name(sd.cats[0])}火候不足，還看不懂${sd.name}更深的地方。先把基本功打好吧。\n`);
+          break;
+        }
         if (me.jing < 15) {
           me.tell('你精神不濟，眼前的字都糊成一團了。\n');
           break;
         }
         me.jing -= 15;
-        S.improve(me, skill, Math.floor(me.attrs.int / 2) + w.rng.int(Math.floor(me.attrs.int / 2) + 1) + 1);
+        S.improve(me, skill, (Math.floor(me.attr('int') / 2) + w.rng.int(Math.floor(me.attr('int') / 2) + 1) + 1) * S.LEARN_MULT);
         done++;
       }
       if (done) me.act(`${me.name}捧著${it.name}讀得津津有味。\n`, `你研讀了 ${done} 遍${it.name}。\n`);
     },
   },
   {
-    name: 'enable', aliases: ['jifa', '激發'], usage: 'enable [類別] [特殊功夫|none]', help: '把特殊功夫激發為某類基本功的主技能。只輸入 enable 會列出目前狀況。',
+    name: 'enable', aliases: ['jifa', '激發'], usage: 'enable [類別] [特殊功夫] [off]｜enable 〈類別〉 none', help: '激發特殊功夫。內功、拳腳、兵器、招架、輕功同一類都可以同時激發好幾門（不分門派）。招架、輕功激發多門時成功率加總（例如 30%＋20%＋15%＝65%，每層上限對同等級對手 85%，對手每高 1 級 −3%、每低 1 級 +3%），成功後依各門成功率高低抽一門應對；內功激發多門時，內力上限、打坐、突破的加成以最好的那門為主，再乘上次高兩門依等級比例的加乘；激發某門派的內功，同門派的攻擊、招架、輕功成功率提升 30%～45%。enable 〈類別〉 〈功夫〉 off 取消其中一門，enable 〈類別〉 none 全部取消。只輸入 enable 會列出目前狀況。',
     fn(me, arg, w) {
       const S = w.d.skills;
-      const [cat, sp] = arg.split(/\s+/);
+      const [cat, sp, off] = arg.split(/\s+/);
       if (!cat) {
-        const cats = ['force', 'sword', 'unarmed', 'spells', 'dodge', 'parry'];
-        let o = '目前激發的武功：\n';
-        for (const c of cats) o += `  ${pad(S.name(c), 10)}${pad(`(${c})`, 12)}${me.enabled[c] ? `{HIC}${S.name(me.enabled[c])}{NOR}` : '—'}　有效等級 ${S.eff(me, c)}\n`;
+        const cats = [...new Set(['force', 'sword', 'unarmed', 'spells', 'dodge', 'parry', ...Object.keys(me.enabled), ...Object.keys(me.enabledSet || {})])];
+        let o = '目前激發的武功（招架、輕功激發多門時成功率加總；內功加成同門派的攻擊、招架、輕功）：\n';
+        for (const c of cats) {
+          const L = S.list(me, c);
+          const show = (x) => {
+            const boost = S.forceBoost(me, x) - 1;
+            const sc = c === 'force' ? S.forceSchoolName(x) : null;
+            return `${S.name(x)} ${me.skills[x] || 0}${sc ? `（加成${sc} +${Math.round(S.forceBonusOf(me, x) * 100)}%）` : boost > 0 ? `（內功 +${Math.round(boost * 100)}%）` : ''}`;
+          };
+          o += `  ${pad(S.name(c), 10)}${pad(`(${c})`, 12)}${L.length ? `{HIC}${L.map(show).join('、')}{NOR}` : '—'}　有效等級 ${S.eff(me, c)}\n`;
+          if (c === 'force' && L.length > 1) o += `  ${pad('', 22)}{HIY}多門內功加乘 ×${S.forceSynergy(me).toFixed(2)}{NOR}（內力上限、打坐、突破）\n`;
+        }
         return me.tell(o);
       }
       if (!sp) return me.tell('用法：enable 〈類別〉 〈特殊功夫〉\n');
       if (sp === 'none') {
-        delete me.enabled[cat];
-        return me.tell(`你取消了${S.name(cat)}的激發。\n`);
+        S.enableRemove(me, cat);
+        return me.tell(`你取消了${S.name(cat)}的全部激發。\n`);
       }
       const def = S.def(sp);
       if (!def || def.type !== 'special') return me.tell('沒有這門特殊功夫。\n');
+      if (off === 'off' || off === 'none') {
+        if (!S.isEnabled(me, cat, sp)) return me.tell(`${def.name}沒有激發在${S.name(cat)}。\n`);
+        S.enableRemove(me, cat, sp);
+        return me.tell(`你不再以${def.name}作為${S.name(cat)}。\n`);
+      }
       if (!me.skills[sp]) return me.tell(`你還不會${def.name}。\n`);
       if (!def.cats.includes(cat)) return me.tell(`${def.name}不能當作${S.name(cat)}使用。\n`);
-      if (def.family && def.family !== me.family) return me.tell('那是你離開的門派的功夫，你已經無法運用自如了。\n');
-      me.enabled[cat] = sp;
-      me.tell(`你以${def.name}作為${S.name(cat)}的主技能。\n`);
+      if (S.isEnabled(me, cat, sp)) return me.tell(`${def.name}已經激發在${S.name(cat)}了。\n`);
+      S.enableAdd(me, cat, sp);
+      const L = S.list(me, cat);
+      let o;
+      if (L.length === 1) o = `你以${def.name}作為${S.name(cat)}的主技能。`;
+      else if (cat === 'force') o = `你把${def.name}也激發為${S.name(cat)}：現在同時運起${L.map((x) => S.name(x)).join('、')}（有效等級以最高的${S.name(me.enabled[cat])}計），內力上限、打坐、突破的加成 ×${S.forceSynergy(me).toFixed(2)}。`;
+      else if (cat === 'dodge' || cat === 'parry') o = `你把${def.name}也激發為${S.name(cat)}：${L.map((x) => S.name(x)).join('、')}的成功率加總，成功時依各門成功率高低抽一門應對（有效等級以最高的${S.name(me.enabled[cat])}計）。`;
+      else o = `你把${def.name}也激發為${S.name(cat)}：現在${L.map((x) => S.name(x)).join('、')}會隨機使出（有效等級以最高的${S.name(me.enabled[cat])}計）。`;
+      if (cat === 'force' && S.forceSchoolName(sp)) o += `{HIC}${S.forceSchoolName(sp)}的攻擊、招架、輕功成功率提升 ${Math.round(S.forceBonusOf(me, sp) * 100)}%。{NOR}`;
+      me.tell(o + '\n');
     },
   },
   {
@@ -232,19 +264,34 @@ export default [
       const list = S.performsOf(me);
       const [key, ...rest] = arg.split(/\s+/);
       if (!key) {
-        if (!list.length) return me.tell('你還沒有任何可以施展的絕招。（激發特殊功夫後才能用）\n');
-        return me.tell('你可以施展的絕招：\n' + list.map((p) => {
-          const left = S.cooldownLeft(me, p);
-          return `  ${pad(`${p.cat}.${p.key}`, 22)}${pad(p.name, 10)}內力 ${pad(String(p.cost), 5)}需要${S.name(p.skill)} ${p.minLevel} 級　冷卻 ${S.cooldownRounds(p) * 2} 秒${left ? `{YEL}（還要 ${left} 秒）{NOR}` : ''}`;
-        }).join('\n') + '\n');
+        const guide = S.performGuide(me);
+        const ready = list.filter((p) => (me.skills[p.skill] || 0) >= p.minLevel);
+        let o = '';
+        if (ready.length) {
+          o += '{HIG}可以施展的絕招：{NOR}\n' + ready.map((p) => {
+            const left = S.cooldownLeft(me, p);
+            return `  ${pad(`${p.cat}.${p.key}`, 22)}${pad(p.name, 12)}內力 ${pad(String(p.cost), 5)}冷卻 ${S.cooldownRounds(p) * 2} 秒${left ? `{YEL}（還要 ${left} 秒）{NOR}` : ''}`;
+          }).join('\n') + '\n';
+        }
+        const locked = guide.filter((g) => g.state !== 'ok');
+        if (locked.length) o += '{YEL}還沒練成的絕招：{NOR}\n' + locked.map((g) => `  ${pad(g.name, 10)}（${g.skillName}）${g.need}`).join('\n') + '\n';
+        if (!o) {
+          o = me.sectList().length
+            ? '你學的功夫裡還沒有帶絕招的。向師父打聽本門的特殊功夫（ask 師父 about 武功），learn 學會，練到指定等級就能施展。\n'
+            : '絕招來自門派的特殊功夫：先拜師（help family），向師父 learn 特殊功夫，練到指定等級就能在戰鬥中用 perform 施展。詳見 help perform。\n';
+        }
+        return me.tell(o);
       }
       const pf = list.find((p) => p.key === key || `${p.cat}.${p.key}` === key || p.name === key);
-      if (!pf) return me.tell('你不會這個絕招。輸入 perform 查看清單。\n');
+      if (!pf) {
+        const g = S.performGuide(me).find((x) => x.key === key || `${x.cat}.${x.key}` === key || x.name === key);
+        return me.tell(g ? `你還施展不出${g.name}：${g.need}。\n` : '你不會這個絕招。輸入 perform 查看清單。\n');
+      }
       if ((me.skills[pf.skill] || 0) < pf.minLevel) return me.tell(`你的${S.name(pf.skill)}還不到 ${pf.minLevel} 級，施展不出${pf.name}。\n`);
       if (me.neili < pf.cost) return me.tell(`你的內力不足以施展${pf.name}。\n`);
       const left = S.cooldownLeft(me, pf);
       if (left) return me.tell(`${pf.name}才剛用過，還要 ${left} 秒才能再施展。\n`);
-      if (S.attackCat(me) !== pf.cat) {
+      if (!S.attackCats(me).includes(pf.cat)) {
         const need = { sword: '手持劍類兵器', unarmed: '空出雙手', spells: '空手或手持魔導杖，並激發魔導' };
         return me.tell(`施展${pf.name}要${need[pf.cat] || '使用適合的兵器'}。\n`);
       }
@@ -258,18 +305,22 @@ export default [
       me.neili -= pf.cost;
       (me.cooldowns ||= {})[`${pf.cat}.${pf.key}`] = w.pulses + S.cooldownRounds(pf) * 8;
       const room = me.room();
+      // 拿著兵器施展拳腳絕招：這一招是空手打的，不算兵器傷害
+      const bare = pf.cat === 'unarmed' && me.weapons().length > 0;
+      const wv = { w: bare ? '雙手' : C.pickHand(me, { cat: pf.cat })?.name || '雙手' };
       if (pf.kind === 'damage') {
-        C.attack(me, t, { mult: pf.mult, tpl: pf.msg + '\n' });
+        C.attack(me, t, { mult: pf.mult, tpl: pf.msg + '\n', special: pf.name, skill: pf.skill, cat: pf.cat, bare });
       } else if (pf.kind === 'multi') {
-        C.msg(room, pf.msg, me, t);
-        for (let i = 0; i < pf.hits && t.env === room && !t.dead && t.unconscious <= 0; i++) C.attack(me, t);
+        C.msg(room, pf.msg, me, t, wv);
+        for (let i = 0; i < pf.hits && t.env === room && !t.dead && t.unconscious <= 0; i++) C.attack(me, t, { special: pf.name, skill: pf.skill, cat: pf.cat, bare });
       } else if (pf.kind === 'aoe') {
-        C.msg(room, pf.msg, me, t);
-        for (const x of [...me.targets]) if (x.env === room && !x.dead) C.attack(me, x, { mult: pf.mult });
+        C.msg(room, pf.msg, me, t, wv);
+        for (const x of [...me.targets]) if (x.env === room && !x.dead) C.attack(me, x, { mult: pf.mult, special: pf.name, skill: pf.skill, cat: pf.cat, bare });
       } else if (pf.kind === 'busy') {
-        C.msg(room, pf.msg, me, t);
-        const ap = C.attackPower(me, pf.cat);
-        const dp = S.eff(t, 'dodge') * 2 + t.attrs.dex;
+        C.msg(room, pf.msg, me, t, wv);
+        // 同門派的內功加成這一招的成功率
+        const ap = C.attackPower(me, pf.cat) * S.forceBoost(me, pf.skill);
+        const dp = S.eff(t, 'dodge') * 2 + t.attr('dex');
         if (w.rng.random() * (ap + dp) < ap) {
           t.busy += pf.rounds;
           C.msg(room, '{HIY}結果$n被制住，一時之間動彈不得！{NOR}', me, t);
@@ -287,7 +338,7 @@ export default [
     },
   },
   {
-    name: 'dazuo', aliases: ['dz', '打坐'], usage: 'dazuo 〈氣血數值〉', help: '打坐把氣血轉成內力；內力滿溢時內力上限會提升，最多到內功有效等級×10。',
+    name: 'dazuo', aliases: ['dz', '打坐'], usage: 'dazuo 〈氣血數值〉', help: '打坐把氣血轉成內力；內力滿溢時內力上限會提升（每次提升的量是原本的兩倍），最多到內功有效等級×20。',
     fn(me, arg, w) {
       w.d.cultivate.dazuo(me, Number(arg));
     },
@@ -312,48 +363,69 @@ export default [
     },
   },
   {
-    name: 'bai', aliases: ['apprentice', '拜師'], usage: 'bai 〈師父〉', help: '拜師入門。每個門派由師兄收新人，掌門只收經驗夠的本門弟子。',
+    name: 'bai', aliases: ['apprentice', '拜師'], usage: 'bai 〈師父〉', help: '拜師入門。每個區域只能拜一位師父（星團四選一、各異界多選一）；不同區域可以同時拜師。入門師父收新人（不限經驗，叛師過的人也收），掌門只收經驗夠的本門弟子。',
     fn(me, arg, w) {
       const npc = findLiving(me, arg);
       if (!npc || !(npc instanceof Npc) || !npc.master || npc.master.public) return me.tell('這裡沒有可以拜的師父。\n');
       const m = npc.master;
       const fam = FAMILIES[m.family];
-      if (me.family && me.family !== m.family) return npc.say(`你已經是${FAMILIES[me.family].name}的人了，想改投本門，先叛師再說吧。`);
-      if (me.master === npc.protoId) return me.tell(`你已經是${npc.name}的弟子了。\n`);
-      if (me.family === m.family) {
+      if (!fam) return me.tell('這個門派目前無法拜入。\n');
+      const region = fam.world || '星團';
+      me.ensureSects();
+      const cur = me.sectInRegion(region);
+      if (cur && cur.family !== m.family) {
+        const curFam = FAMILIES[cur.family];
+        return npc.say(`你在${region}已經拜入${curFam?.name || cur.family}了，同一區域只能拜一位師父。想改投本門，先叛出${curFam?.name || cur.family}（betray ${region} yes）再說吧。`);
+      }
+      if (cur && cur.family === m.family) {
+        if (cur.master === npc.protoId) return me.tell(`你已經是${npc.name}的弟子了。\n`);
         if (m.rank !== 2) return npc.say('你已經是本門弟子了，好好用功吧。');
         if (me.exp < (m.minExp || 0)) return npc.say(`你的歷練還不夠，等經驗到了 ${m.minExp} 再來找我吧。`);
-        me.master = npc.protoId;
+        me.families[region].master = npc.protoId;
+        me.syncPrimarySect();
         me.act(`${me.name}跪下來向${npc.name}恭恭敬敬地磕了四個響頭。\n`, `你跪下來向${npc.name}恭恭敬敬地磕了四個響頭。\n`);
         npc.say(`好！從今天起，你就是我的親傳弟子了。`);
         return;
       }
       if (m.rank === 2) return npc.say(`本座不收來歷不明的人。先拜入${fam.name}，跟著師兄們打好根基吧。`);
-      if (me.exp >= (m.joinMaxExp ?? Infinity)) return npc.say('你的武功路數已經定型，本門教不了你了。');
-      me.family = m.family;
-      me.master = npc.protoId;
-      me.contrib = 0;
+      me.setSect(region, m.family, npc.protoId, 0);
       me.act(`${me.name}跪下來向${npc.name}恭恭敬敬地磕了四個響頭，拜入${fam.name}。\n`, `你跪下來向${npc.name}恭恭敬敬地磕了四個響頭。\n`);
-      npc.say(`好，從今以後你就是${fam.name}的弟子了。輸入 skills ${npc.engName.toLowerCase() || '師父'} 看看我能教你什麼。`);
+      npc.say(`好，從今以後你就是${fam.name}的弟子了。你同時還可以拜其他區域的門派（每個區域一位）；輸入 skills ${npc.engName.toLowerCase() || '師父'} 看看我能教你什麼。`);
       w.d.channel.system(`{HIC}【江湖】${me.name}拜入了${fam.name}。{NOR}`);
       w.d.quest?.onJoin(me);
       w.d.guide?.hint(me, 'family');
     },
   },
   {
-    name: 'betray', aliases: ['叛師'], usage: 'betray yes', help: '叛出師門。之後別派師父會保留 20×叛師次數 級的武功不教你，原門派的特殊功夫也無法再激發。',
+    name: 'betray', aliases: ['叛師'], usage: 'betray [世界|門派] yes', help: '叛出師門。betray yes 叛出所有門派；betray 俠客古道 yes 或 betray 華山派 yes 只叛出那個區域／門派。原門派學到的武功與絕招全部保留、照樣能用；之後可以改投別派或回頭重新拜入。',
     fn(me, arg, w) {
-      if (!me.family) return me.tell('你沒有門派可叛。\n');
-      if (arg !== 'yes') return me.tell(`叛出${FAMILIES[me.family].name}的後果很嚴重，確定的話請輸入 betray yes。\n`);
-      const old = me.family;
-      for (const [cat, sp] of Object.entries(me.enabled)) if (w.d.skills.def(sp)?.family === old) delete me.enabled[cat];
-      me.family = null;
-      me.master = null;
-      me.contrib = 0;
+      me.ensureSects();
+      const list = me.sectList();
+      if (!list.length) return me.tell('你沒有門派可叛。\n');
+      const raw = String(arg || '').trim();
+      const show = () => list.map((s) => `${FAMILIES[s.family]?.name || s.family}（${s.region}）`).join('、');
+      if (!raw) return me.tell(`你目前的師門：${show()}。\n叛出全部：betray yes；只叛出某個區域或門派：betray 〈世界或門派〉 yes。\n`);
+      if (/^(?:all|全部)$/i.test(raw)) return me.tell(`叛出全部師門（${show()}）的後果很嚴重，確定的話請輸入 betray ${raw} yes（或 betray yes）。\n`);
+      const all = /^(?:yes|(?:all|全部)\s+yes)$/i.test(raw);
+      let targets = list;
+      let word = '';
+      if (!all) {
+        word = raw.replace(/\s*yes\s*$/i, '').trim();
+        let matched = list.filter((s) => s.region === word || s.family === word || FAMILIES[s.family]?.name === word);
+        if (!matched.length) matched = list.filter((s) => s.region.includes(word) || (FAMILIES[s.family]?.name || '').includes(word));
+        if (!matched.length) return me.tell(`你沒有拜入「${word}」。目前師門：${show()}。\n`);
+        if (matched.length > 1) return me.tell(`「${word}」對應到多個師門：${matched.map((s) => `${s.region}・${FAMILIES[s.family]?.name || s.family}`).join('、')}；請用世界名指定（betray 世界名 yes）。\n`);
+        targets = matched;
+        if (!/\byes$/i.test(raw)) return me.tell(`叛出${targets[0].region}・${FAMILIES[targets[0].family]?.name || targets[0].family}的後果很嚴重，確定的話請輸入 betray ${word} yes。\n`);
+      }
+      const oldFamilies = new Set(targets.map((s) => s.family));
+      const oldNames = targets.map((s) => FAMILIES[s.family]?.name || s.family);
+      for (const t of targets) me.removeSect(t.region);
+      if (!me.sectList().length || (me.quests.sect && oldFamilies.has(me.quests.sect.family))) me.quests.sect = null;
       me.betrayals++;
-      me.quests.sect = null;
-      me.tell(`{HIR}你叛出了${FAMILIES[old].name}。從此江湖上又多了一個叛徒。{NOR}\n`);
-      w.d.channel.rumor(`聽說${me.name}叛出了${FAMILIES[old].name}。`);
+      me.tell(`{HIR}你叛出了${oldNames.join('、')}。從此江湖上又多了一個叛徒。{NOR}\n`);
+      me.tell(`{YEL}${oldNames.join('、')}的武功你照樣會、照樣能激發與施展絕招。你可以改投其他門派，或回頭重新拜入（bai 〈師父〉）。${w.d.require.familyHowTo(me)}{NOR}\n`);
+      w.d.channel.rumor(`聽說${me.name}叛出了${oldNames.join('、')}。`);
     },
   },
   {
@@ -417,6 +489,58 @@ export default [
       if (!me.isFighting()) return me.tell('你又沒在打架。\n');
       me.guard = 2;
       me.act(`${me.name}沉腰立馬，架起了防禦的架勢。\n`, '{HIC}你沉腰立馬，全神貫注地防禦。（兩回合內受到的傷害減半）{NOR}\n');
+    },
+  },
+  {
+    name: 'inspect', aliases: ['查看', 'chakan'], free: true, usage: 'inspect [模擬玩家]｜inspect list', help: '查看模擬玩家的完整狀態（等級、氣血內力、天賦、武功、裝備）與可掉落物品。不加對象會列出你所在區域的模擬玩家（近的在前）；inspect list 列出全世界的模擬玩家在哪裡。',
+    fn(me, arg, w) {
+      if (!arg) return me.tell(w.d.sim.listText(me));
+      if (/^(list|all|全部|清單)$/i.test(arg)) return me.tell(w.d.sim.listText(me, true));
+      const t = findLiving(me, arg);
+      if (!t || t === me) return me.tell('這裡沒有這個人。（不加對象輸入 inspect 可以看模擬玩家在哪裡）\n');
+      if (!t.sim && (me.wiz || 0) < 2) return me.tell(`你看不出${t.name}的底細。inspect 只能查看模擬玩家；估量實力請用 consider。\n`);
+      me.tell(w.d.sim.statusText(t, me));
+    },
+  },
+  {
+    name: 'ally', aliases: ['結盟'], usage: 'ally targets｜ally 〈模擬玩家〉 [目標名稱或編號]｜ally｜ally dismiss', help: '找模擬玩家結盟，一起討伐比你高 5 級以上的敵人。最多 4 名，他們不會拒絕；每位盟友可以指定不同目標。結盟後跟著你行動，你打架時全部出手，他們打倒的敵人也算你的。指定目標的敵人倒下後，負責該目標的盟友離去，其他盟友繼續。ally targets 列出這一區夠格討伐的敵人（近的在前、附編號）；目標可以用編號，也可以只打名字的一部分，同名的挑最近的那一隻，不同名的會列出來讓你用編號挑。ally 看目前的結盟，ally dismiss 全部解除。',
+    fn(me, arg, w) {
+      const D = w.d.sim;
+      const S = w.d.skills;
+      if (!arg) {
+        const cur = D.alliance(me);
+        if (!cur) return me.tell(`你目前沒有結盟。遇上比你高 ${D.ALLY_GAP} 級以上的敵人時，可以找身邊的模擬玩家 ally 〈模擬玩家〉 〈目標〉，最多 ${D.MAX_ALLIES} 名。（ally targets 列出這一區夠格的敵人，inspect 看模擬玩家在哪裡）\n`);
+        const blocks = cur.byTarget.map(([t, sims]) => {
+          const steps = D.stepsText(D.stepsTo(D.distances(me), t));
+          return `{HIG}結盟討伐：${t.name}（${S.power(t)} 級，在「${t.room()?.name || '？'}」，距離 ${steps}）{NOR}\n${sims.map((s) => `  ${s.name}（${D.sect(s.sim.sect)?.name}，${S.power(s)} 級）氣血 ${Math.round((s.hp / s.maxHp) * 100)}%　${s.room() === me.room() ? '在身邊' : s.room()?.name || ''}`).join('\n')}`;
+        });
+        return me.tell(blocks.join('\n') + '\n');
+      }
+      if (/^(dismiss|none|off|解除|解散)$/.test(arg)) {
+        const ok = D.dissolve(me);
+        if (ok) me.allyLastTarget = null;
+        return me.tell(ok ? '你解除了結盟，盟友各自回去練功了。\n' : '你目前沒有結盟。\n');
+      }
+      if (/^(targets?|list|目標|清單)$/.test(arg)) {
+        const list = D.candidates(me);
+        const absent = D.absentDangers(me).map((x) => `{YEL}  ※ ${x}{NOR}\n`).join('');
+        if (!list.length) return me.tell(`這一區現在沒有比你（${S.power(me)} 級）高 ${D.ALLY_GAP} 級以上、可以討伐的敵人。\n${absent}`);
+        return me.tell(D.targetListText(me, list, `{HIY}這一區可以結盟討伐的敵人 ${list.length} 個（比你 ${S.power(me)} 級高 ${D.ALLY_GAP} 級以上，不限距離，近的在前）：{NOR}`) + absent);
+      }
+      const [simWord, ...rest] = arg.split(/\s+/);
+      const sim = findLiving(me, simWord);
+      if (!sim || !sim.sim) return me.tell('這裡沒有這位模擬玩家。（inspect 看模擬玩家在哪裡）\n');
+      const cur = D.alliance(me);
+      let target = null;
+      if (rest.length) {
+        const r = D.resolveTarget(me, rest.join(' '));
+        if (r.error) return me.tell(r.error + '\n');
+        if (r.text) return me.tell(r.text);
+        target = r.target;
+      } else if (cur) target = me.allyLastTarget && cur.targets.includes(me.allyLastTarget) ? me.allyLastTarget : cur.target;
+      if (!target) return me.tell('用法：ally 〈模擬玩家〉 〈目標名稱或編號〉（ally targets 列出這一區可以討伐的敵人）\n');
+      const err = D.join(me, sim, target);
+      if (err) me.tell(err + '\n');
     },
   },
   {

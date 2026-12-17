@@ -19,8 +19,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: 測試
@@ -29,8 +29,8 @@ jobs:
         run: node tools/bundle.mjs
       - name: 確認 dist/ 已經是最新的打包結果
         run: git diff --exit-code -- dist/fss-mud-graphic.html || (echo "::error::dist/fss-mud-graphic.html 和原始碼不一致，請執行 node tools/bundle.mjs 後一起提交" && exit 1)
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist/site
 
@@ -42,4 +42,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

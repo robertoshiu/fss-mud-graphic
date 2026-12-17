@@ -6,8 +6,24 @@ import { Battle } from './battle.js';
 import { UI, prefs } from './ui.js';
 import { Title } from './title.js';
 import { strip, DIR_ALIASES } from '../core/text.js';
+import { iconSvg } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
+
+// 快捷列與地圖工具列換成一致的線條圖示（index.html 保留原本的 emoji 作為無 JS 後備）
+const HOTBAR_ICONS = {
+  inventory: 'bag', skills: 'book', character: 'user', quest: 'scroll', guide: 'compass', hunt: 'target',
+  cultivate: 'meditate', atlas: 'globe', nation: 'castle', recall: 'home', settings: 'settings', help: 'help',
+};
+document.querySelectorAll('.hotbar button').forEach((b) => {
+  const key = b.dataset.open || b.dataset.run;
+  const slot = b.querySelector('i');
+  if (slot && HOTBAR_ICONS[key]) slot.innerHTML = iconSvg(HOTBAR_ICONS[key]);
+});
+$('#btn-questnav').innerHTML = `${iconSvg('pin')}<span>任務導航</span>`;
+$('#btn-center').innerHTML = iconSvg('target');
+$('#btn-zoomin').innerHTML = iconSvg('plus');
+$('#btn-zoomout').innerHTML = iconSvg('minus');
 
 const game = new Game();
 const ui = new UI(game);
@@ -47,14 +63,14 @@ ui.onLogout = async () => {
 };
 
 // ---------- 事件 ----------
-const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|【提示】|【國戰】|【萬王】|強化成功|強化失敗|◆|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
+const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|【提示】|【國戰】|【萬王】|強化成功|強化失敗|◆|★ 你的|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
 game.on('text', (t) => {
   ui.log(t);
   battle.pushText(t);
   for (const line of strip(t).split('\n')) {
     const s = line.trim();
     // 新系統的訊息：危險警告、打工、休息、切磋指點、死亡補償
-    if (/^⚠ (前方|這條路)/.test(s)) {
+    if (/^⚠ (往 |前方|這條路)/.test(s)) {
       ui.toast(s.replace(/真的要.*$/, '').trim(), 'warn', 7000);
       continue;
     }
@@ -73,6 +89,10 @@ game.on('text', (t) => {
     }
     if (/^星團的守護化解了這次死劫/.test(s)) {
       ui.toast(`✨ ${s}`, 'gold', 9000);
+      continue;
+    }
+    if (/^★ 你的/.test(s)) {
+      ui.toast(s, 'gold', 9000);
       continue;
     }
     if (!TOAST_RE.test(s)) continue;

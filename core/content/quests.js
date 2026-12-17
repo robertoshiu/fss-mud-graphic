@@ -27,7 +27,7 @@ export const MAIN = [
   },
   {
     id: 'join', title: '拜師學藝',
-    desc: '拜入四大門派之一（bai）：格利斯騎士團、王立魔導院（王都），太一宗、流雲門（王都西門外的山中）。',
+    desc: '拜入任一門派（bai）：星團的格利斯騎士團、王立魔導院（王都）、太一宗、流雲門（王都西門外的山中），或各異界的當地門派（見 help family）。',
     goal: { type: 'join' },
     done: '拜師之後，你感覺自己終於在這個星團上有了立足之地。法提瑪大師說過，等你準備好了，就去北方荒野盡頭的超帝國遺跡取回星核。',
     reward: { exp: 800, pot: 400 },
@@ -150,6 +150,10 @@ export const SECT_TARGETS = [
   { target: 'w-xiake/mongol-soldier', name: '蒙古兵', min: 47, max: 94 },
   { target: 'w-xiake/xingxiu-disciple', name: '星宿派弟子', min: 49, max: 99 },
   { target: 'w-xiake/kongtong-disciple', name: '崆峒派弟子', min: 51, max: 101 },
+  { target: 'w-xiake/aobai-retainer', name: '鰲府家將', min: 48, max: 96 },
+  { target: 'w-xiake/cining-guard', name: '慈寧宮侍衛', min: 51, max: 101 },
+  { target: 'w-xiake/pingxi-guard', name: '平西王府親兵', min: 52, max: 104 },
+  { target: 'w-xiake/luosha-soldier', name: '羅剎兵', min: 52, max: 104 },
   { target: 'w-xiake/tubo-warrior', name: '吐蕃武士', min: 52, max: 104 },
   { target: 'w-xiake/iron-palm-thug', name: '鐵掌幫幫眾', min: 53, max: 107 },
   { target: 'w-xiake/island-rebel', name: '洞島群豪', min: 55, max: 109 },
@@ -181,6 +185,7 @@ export const SECT_TARGETS = [
   { target: 'w-pili/siguo-soldier', name: '死國冥兵', min: 87, max: 174 },
   { target: 'w-pili/sishen-disciple', name: '死神門下', min: 87, max: 174 },
   { target: 'w-pili/dongli-demon', name: '東離魔族', min: 87, max: 174 },
+  { target: 'w-pili/youdu-ghost', name: '幽都鬼兵', min: 87, max: 174 },
 ];
 
 // 懸賞榜（王都酒館、哈斯哈傭兵公會、萬界星門帳房）：min／max 是適合的玩家實力
@@ -235,6 +240,10 @@ export const BOUNTIES = [
   { target: 'w-xiake/miejue', count: 1, gold: 7700, exp: 13900, min: 66, max: 123, text: '峨嵋滅絕師太在六大派營地裡逢明教中人便殺，勸她收手。' },
   { target: 'w-xiake/wu-laoda', count: 1, gold: 8100, exp: 14600, min: 68, max: 126, text: '縹緲峰下的烏老大帶頭圍山，靈鷲宮懸賞請人出手。' },
   { target: 'w-xiake/pang-toutuo', count: 1, gold: 8500, exp: 15200, min: 69, max: 129, text: '神龍島沙灘上的胖頭陀見船就劫，東海漁民聯名懸賞。' },
+  { target: 'w-xiake/shou-toutuo', count: 1, gold: 8800, exp: 15600, min: 71, max: 132, text: '神龍島的瘦頭陀與胖頭陀一同把守沙灘，東海漁民一併懸賞。' },
+  { target: 'w-xiake/feng-xifan', count: 1, gold: 8600, exp: 15300, min: 69, max: 129, text: '延平郡王府的「一劍無血」馮錫範暗中害人，天地會懸賞請人去討個公道。' },
+  { target: 'w-xiake/wu-yingxiong', count: 1, gold: 7700, exp: 13700, min: 62, max: 115, text: '平西王世子吳應熊在昆明橫行，沐王府出錢請人教訓他。' },
+  { target: 'w-xiake/luosha-general', count: 1, gold: 9000, exp: 16200, min: 72, max: 134, text: '雅克薩的羅剎守將屢犯邊境，朝廷懸賞擊退。' },
   { target: 'w-xiake/he-hongyao', count: 1, gold: 8800, exp: 15900, min: 70, max: 132, text: '苗疆萬蛇窟的何紅藥毒傷過路商旅，五毒教也管不住她。' },
   { target: 'w-xiake/hua-tiegan', count: 1, gold: 8800, exp: 15900, min: 70, max: 132, text: '雪谷裡的花鐵幹仗著俠名欺壓旁人，有人看不下去了。' },
   { target: 'w-xiake/qiu-qianchi', count: 1, gold: 9200, exp: 16600, min: 72, max: 134, text: '絕情谷鱷魚潭底的裘千尺口吐棗核釘傷人，制住她。' },

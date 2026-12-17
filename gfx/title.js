@@ -2,6 +2,7 @@
 
 import { REALMS, FAMILIES, ORIGINS } from '../core/realms.js';
 import { drawToken, sealChar } from './tokens.js';
+import { iconSvg } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -15,6 +16,14 @@ export class Title {
     this.sky = $('#title-sky');
     this.running = false;
     this.bind();
+    $('#btn-new').innerHTML = `${iconSvg('sparkles')}<span>建立新角色</span>`;
+    $('#btn-paste').innerHTML = `${iconSvg('clipboard')}<span>貼上存檔</span>`;
+    const fileLabel = $('.file-btn');
+    const fileInput = $('#file-import');
+    if (fileLabel && fileInput) {
+      fileLabel.innerHTML = `${iconSvg('download')}<span>匯入存檔檔案</span>`;
+      fileLabel.appendChild(fileInput);
+    }
   }
 
   show(note = '') {
@@ -52,7 +61,10 @@ export class Title {
       ctx.scale(dpr, dpr);
       drawToken(ctx, { kind: 'player', role: 'self', glyph: sealChar(c.name), ring: '#ffd36a' }, 24, 23, 19);
       b.appendChild(cv);
-      const fam = FAMILIES[c.family]?.name || '無門無派';
+      const names = c.families && typeof c.families === 'object'
+        ? [...new Set(Object.values(c.families).map((s) => FAMILIES[s?.family]?.name).filter(Boolean))]
+        : [];
+      const fam = names.length ? names.join('、') : FAMILIES[c.family]?.name || '無門無派';
       const loc = this.game.world.room(c.location)?.name || '';
       b.insertAdjacentHTML('beforeend', `<div><div class="nm">${esc(c.name)} <span class="muted">${esc(c.id)}</span></div>
         <div class="meta">${esc(REALMS[c.realm]?.name || '')}・${esc(fam)}・經驗 ${Number(c.exp).toLocaleString()}${loc ? `・${esc(loc)}` : ''}</div></div><div class="go">繼續 ›</div>`);
@@ -61,7 +73,7 @@ export class Title {
     }
     const text = st.listPlayers('fss-mud:').filter((c) => !list.some((x) => x.id === c.id));
     $('#btn-import-text').hidden = !text.length;
-    $('#btn-import-text').textContent = `匯入文字版角色（${text.length}）`;
+    $('#btn-import-text').innerHTML = `${iconSvg('download')}<span>匯入文字版角色（${text.length}）</span>`;
   }
 
   async play(fn) {

@@ -156,8 +156,12 @@ test('萬王之王：電腦國家建立、擴張、攻城與稅收', async () =>
   assert.ok(R.state.log.length >= 2, '國戰紀錄沒有寫入');
   // 稅收：每個據點每分鐘 TAX_PER_CLAIM，電腦國家另有基本收入
   const before = b.treasury;
+  const claims = claimsOf(w, b.id).length;
+  const war = R.war;
+  R.war = () => null; // 只驗稅收，不讓同一次 tick 的國戰改變據點數
   R.tick();
-  assert.equal(b.treasury, before + claimsOf(w, b.id).length * TAX_PER_CLAIM + 15);
+  assert.equal(b.treasury, before + claims * TAX_PER_CLAIM + 15);
+  R.war = war;
   R.enabled = false;
   const frozen = b.treasury;
   R.tick();

@@ -68,7 +68,9 @@ export function classifyLiving(l, viewer, world) {
   if (has('shopkeeper') || l.shop || has('banker') || has('pawn') || has('mhdealer')) info.role = 'merchant';
   else if (l.master || has('meister') || has('priest')) info.role = 'master';
   else if (has('guard')) info.role = 'guard';
+  else if (l.sim) info.role = 'sim';
   else if (has('nokill')) info.role = 'vip';
+  if (l.sim) info.sim = true;
   info.hostile = has('aggressive');
   const attackable = !has('nokill') && viewer && world?.d?.combat;
   if (attackable) {
@@ -83,6 +85,7 @@ export function classifyLiving(l, viewer, world) {
 const ROLE_FILL = {
   self: ['#5a4316', '#2a1e08'], player: ['#1c4a66', '#0d2433'], fatima: ['#6a2d5f', '#341631'],
   merchant: ['#5b4a1c', '#2c230b'], master: ['#3f2a66', '#1e1433'], guard: ['#1f3a66', '#0f1d33'],
+  sim: ['#1f4a3a', '#0d241a'],
   vip: ['#4a5060', '#22252d'], npc: ['#3a3f4c', '#1a1d24'],
 };
 const KIND_FILL = { beast: ['#4a3a24', '#211a10'], machine: ['#24384a', '#101a22'], spirit: ['#34204a', '#170e22'] };

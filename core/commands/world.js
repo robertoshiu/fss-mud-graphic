@@ -8,14 +8,6 @@ function npcWith(me, flag) {
   return me.room().livings().find((l) => l instanceof Npc && l.has(flag) && l.unconscious <= 0) || null;
 }
 
-// 誰收這件東西：當鋪什麼都收；一般商店收自己有在賣的同類東西（武器鋪收武器、防具鋪收防具、藥舖收丹藥）
-function buyerFor(me, it, w) {
-  const pawn = npcWith(me, 'pawn');
-  if (pawn) return pawn;
-  return me.room().livings().find((l) => l instanceof Npc && l.shop && l.unconscious <= 0
-    && l.shop.sells.some((r) => w.protos.get(w.resolveId(l.proto.zone, r))?.type === it.type)) || null;
-}
-
 function shopkeeper(me) {
   return me.room().livings().find((l) => l instanceof Npc && l.shop && l.unconscious <= 0) || null;
 }
@@ -67,22 +59,36 @@ export default [
     },
   },
   {
-    name: 'sell', aliases: ['賣', 'pawn'], usage: 'sell 〈物品〉', help: '把東西賣掉（四成價）：當鋪什麼都收，武器鋪收武器、防具鋪收防具，其他商店也收自己有在賣的同類東西。',
+    name: 'sell', aliases: ['賣', 'pawn'], usage: 'sell 〈物品〉 [數量|all]', help: '把東西賣掉（四成價）：當鋪什麼都收，武器鋪收武器、防具鋪收防具，其他商店也收自己有在賣的同類東西。一次賣多個：sell 獸皮 5、sell 獸皮 all（或 sell all 獸皮）。穿戴中的、劇情物品不會被賣掉。',
     fn(me, arg, w) {
+      const S = w.d.service;
+      let word = arg.trim();
+      let want = 1;
+      let m = word.match(/^(?:all|全部)\s+(.+)$/i);
+      if (m) [word, want] = [m[1], Infinity];
+      else if ((m = word.match(/^(.+?)\s+(all|全部|\d+)$/i))) [word, want] = [m[1], /^\d+$/.test(m[2]) ? Math.max(1, Number(m[2])) : Infinity];
       // 同名的東西優先賣沒穿戴的那一件
-      const it = findIn(me.inv, arg, (o) => o instanceof Item && !o.equipped) || findIn(me.inv, arg, (o) => o instanceof Item);
+      const it = findIn(me.inv, word, (o) => o instanceof Item && !o.equipped) || findIn(me.inv, word, (o) => o instanceof Item);
       const anyShop = npcWith(me, 'pawn') || shopkeeper(me);
       if (!anyShop) return me.tell('這裡沒有收東西的地方，得去當鋪或商店。\n');
       if (!it) return me.tell('你身上沒有這樣東西。\n');
-      const s = buyerFor(me, it, w);
+      const s = S.buyerFor(me, it);
       if (!s) return anyShop.say(`${it.name}我這裡不收，拿去當鋪或專門的店問問吧。`);
       if (it.has('quest')) return s.say('這東西看起來很重要，我可不敢收。');
       if (it.equipped) return me.tell(`你得先卸下${it.name}。\n`);
-      const price = Math.floor(it.value * 0.4);
-      if (price <= 0) return s.say('這東西不值錢，我不收。');
-      me.gold += price;
-      it.moveTo(null);
-      me.tell(`你把${it.name}賣給${s.name}，得到 ${price} 星團幣。\n`);
+      const unit = Math.floor(it.value * 0.4);
+      if (unit <= 0) return s.say('這東西不值錢，我不收。');
+      // 一般品質、沒強化的同一種東西才算「相同物品」；精良以上或強化過的一次只賣一件
+      const plain = (o) => !(o.quality && o.quality !== 'common') && !o.plus;
+      const batch = plain(it) && want > 1
+        ? me.inv.filter((o) => o instanceof Item && o.protoId === it.protoId && !o.equipped && !o.has('quest') && plain(o)).slice(0, want)
+        : [it];
+      const total = batch.reduce((a, o) => a + Math.floor(o.value * 0.4), 0);
+      for (const o of batch) o.moveTo(null);
+      me.gold += total;
+      const n = batch.length;
+      me.tell(`你把${n > 1 ? `${n}${it.unit || '個'}` : ''}${it.name}賣給${s.name}，得到 ${total} 星團幣。\n`);
+      w.d.ui?.push(me, 'inv');
     },
   },
   {
@@ -92,7 +98,7 @@ export default [
       const anyShop = npcWith(me, 'pawn') || shopkeeper(me);
       if (!anyShop) return me.tell('這裡沒有人幫你估價。\n');
       if (!it) return me.tell('你身上沒有這樣東西。\n');
-      const s = buyerFor(me, it, w);
+      const s = w.d.service.buyerFor(me, it);
       if (!s) return anyShop.say(`${it.name}我這裡不收。`);
       s.say(it.has('quest') ? '這東西我不收。' : `${it.name}嘛……我出 ${Math.floor(it.value * 0.4)} 星團幣。`);
     },
@@ -146,7 +152,7 @@ export default [
     },
   },
   {
-    name: 'enhance', aliases: ['強化'], usage: 'enhance 〈裝備〉', help: '請鐵匠強化裝備（王都鐵匠鋪、防具鋪，或各異界的鑄兵師），最多 +10。+4 以上要用彗星碎晶，失敗不會損壞裝備。look 裝備可以看到費用與成功率。',
+    name: 'enhance', aliases: ['強化'], usage: 'enhance 〈裝備〉', help: '請鐵匠強化裝備（王都鐵匠鋪、防具鋪，或各異界的鑄兵師），最多 +10。每級武器傷害 +6%、防具護甲 +1；+4 以上要用彗星碎晶，失敗不會損壞裝備。look 裝備可以看到強化前後的數值、費用與成功率（help enhance）。',
     fn(me, arg, w) {
       const it = findIn(me.inv, arg, (o) => o instanceof Item);
       if (!it) return me.tell('你身上沒有這樣東西。\n');
@@ -236,6 +242,18 @@ export default [
     name: 'work', aliases: ['打工', '幹活'], usage: 'work', help: '在麥田、農舍、雜貨鋪、市集、酒館、機庫、碼頭、鏢局等地方打工賺錢，每次耗一點精神。找最近可以打工的地方：travel 打工。',
     fn(me, arg, w) {
       w.d.service.work(me);
+    },
+  },
+  {
+    name: 'intel', aliases: ['情報', '打聽'], free: true, usage: 'intel [武器|防具|秘笈|名字]', help: '打聽這個世界哪裡拿得到武器、防具與武功秘笈：哪個首領或菁英會掉、誰身上帶著、哪裡地上撿得到、哪家店有賣、完成哪條劇情能拿到。',
+    fn(me, arg, w) {
+      w.d.service.intel(me, arg || '');
+    },
+  },
+  {
+    name: 'hunt', aliases: ['練功', '打怪', '練級'], free: true, help: '列出附近適合你等級練功的怪物：等級、會不會主動攻擊、一次幾隻、估計勝算與怎麼走過去。travel 練功 直接走到最適合的地方。',
+    fn(me, arg, w) {
+      w.d.service.hunt(me);
     },
   },
   {

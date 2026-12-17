@@ -129,7 +129,7 @@ export default [
   },
   {
     name: 'give', aliases: ['給'], usage: 'give 〈物品〉 to 〈對象〉  或  give 〈數目〉 gold to 〈對象〉',
-    help: '把東西或星團幣交給別人。交任務物品給 NPC 也用這個指令。',
+    help: '把東西或星團幣交給別人。交任務物品給 NPC 也用這個指令；把兵器或防具給模擬玩家，他們會換上更好的裝備。',
     fn(me, arg, w) {
       const m = arg.match(/^(.+?)\s+to\s+(.+)$/i);
       if (!m) return me.tell('用法：give 〈物品〉 to 〈對象〉\n');
@@ -149,6 +149,7 @@ export default [
       if (!it) return me.tell('你身上沒有這樣東西。\n');
       if (it.equipped) return me.tell(`你得先卸下${it.name}。\n`);
       if (!(t instanceof Player)) {
+        if (t.sim && w.d.sim.giveGear(me, t, it)) return;
         if (w.d.quest?.onGive(me, t, it)) return;
         if (t.isFatima && t.owner === me) return w.d.fatima.gift(me, it);
         return me.tell(`${t.name}對你搖了搖頭，看來不想要這個東西。\n`);
@@ -174,25 +175,50 @@ export default [
     },
   },
   {
-    name: 'wield', aliases: ['裝備', '持'], usage: 'wield 〈武器〉', help: '拿起武器。強力的兵器需要一定的修真境界才駕馭得了。',
+    name: 'wield', aliases: ['裝備', '持'], usage: 'wield 〈武器〉 [右手|左手]', help: '拿起武器。雙手可以各拿一把：雙劍、雙刀、一劍一刀都行；鞭、槍只能一手拿（另一手可以配劍或刀）。兩把的傷害與詞綴效果直接疊加；出招時左右手輪流，各用自己兵器的武功（劍用劍法、刀用刀法），兩邊的絕招都能施展。沒指定手時先拿右手，右手有了就拿左手，兩手都有時換掉右手。強力的兵器需要一定的修真境界才駕馭得了。',
     fn(me, arg, w) {
-      const it = findIn(me.inv, arg, (o) => o instanceof Item);
+      const HANDS = { right: 'weapon', 右手: 'weapon', main: 'weapon', left: 'offhand', 左手: 'offhand', off: 'offhand', offhand: 'offhand' };
+      let word = arg;
+      let hand = null;
+      const m = String(arg).match(/^(.+?)\s+(right|left|main|off|offhand|右手|左手)$/i);
+      if (m) {
+        word = m[1];
+        hand = HANDS[m[2].toLowerCase()] || HANDS[m[2]];
+      }
+      const it = findIn(me.inv, word, (o) => o instanceof Item && !o.equipped) || findIn(me.inv, word, (o) => o instanceof Item);
       if (!it) return me.tell('你身上沒有這樣東西。\n');
       if (!it.weapon) return me.tell(`${it.name}不是武器。\n`);
-      if (it.equipped) return me.tell('你已經拿著了。\n');
+      if (it.equipped) return me.tell(`你已經用${it.equipped === 'offhand' ? '左手' : '右手'}拿著${it.name}了。\n`);
       const why = w.d.items?.canEquip(me, it);
       if (why) return me.tell(why + '\n');
-      if (me.equip.weapon) {
-        me.equip.weapon.equipped = null;
-        me.tell(`你放下了${me.equip.weapon.name}。\n`);
+      // 沒指定：右手空著拿右手，否則左手空著拿左手，兩手都有就換掉右手
+      const slot = hand || (!me.equip.weapon ? 'weapon' : !me.equip.offhand ? 'offhand' : 'weapon');
+      // 雙持限制：劍、刀可以兩手都拿（雙劍、雙刀、一劍一刀）；鞭、槍（以及其他兵器）只能一手拿，另一手只能配劍或刀
+      const DUAL = ['sword', 'blade'];
+      const other = me.equip[slot === 'weapon' ? 'offhand' : 'weapon'];
+      if (other?.weapon && !DUAL.includes(it.weapon.skill) && !DUAL.includes(other.weapon.skill)) {
+        const label = (x) => `${x.name}（${w.d.skills.name(x.weapon.skill)}）`;
+        return me.tell(`${label(it)}和${label(other)}不能雙手各拿一把：鞭、槍這類兵器只能一手拿，另一手只能配劍或刀。先卸下${other.name}（remove）。\n`);
       }
-      me.equip.weapon = it;
-      it.equipped = 'weapon';
-      me.act(`${me.name}握住了${it.short()}。\n`, `你握住了${it.short()}。\n`);
+      const old = me.equip[slot];
+      if (old) {
+        old.equipped = null;
+        me.tell(`你放下了${old.name}。\n`);
+      }
+      me.equip[slot] = it;
+      it.equipped = slot;
+      const h = slot === 'offhand' ? '左手' : '右手';
+      me.act(`${me.name}${h}握住了${it.short()}。\n`, `你${h}握住了${it.short()}。\n`);
+      if (me.weapons().length === 2) {
+        const S = w.d.skills;
+        const [r, l] = me.weapons();
+        const art = (it) => S.list(me, it.weapon.skill).map((x) => S.name(x)).join('、') || S.name(it.weapon.skill);
+        me.tell(`{HIC}你雙手各持一把兵器，傷害與詞綴效果疊加。出招時左右手輪流：右手${r.name}使${art(r)}、左手${l.name}使${art(l)}；兩邊的絕招都能施展。{NOR}\n`);
+      }
     },
   },
   {
-    name: 'wear', aliases: ['穿', '戴'], usage: 'wear 〈防具〉|all', help: '穿上防具。強力的護具需要一定的修真境界。',
+    name: 'wear', aliases: ['穿', '戴'], usage: 'wear 〈防具〉|all', help: '穿上防具。強力的護具需要一定的修真境界；飾品有兩格（飾品一、飾品二），可同時戴兩件。',
     fn(me, arg, w) {
       const list = arg === 'all' ? me.inv.filter((o) => o instanceof Item && o.armor && !o.equipped) : [findIn(me.inv, arg, (o) => o instanceof Item)];
       if (!list[0]) return me.tell(arg === 'all' ? '你沒有可以穿的東西。\n' : '你身上沒有這樣東西。\n');
@@ -207,7 +233,15 @@ export default [
           me.tell(why + '\n');
           continue;
         }
-        const slot = it.armor.slot;
+        let slot = it.armor.slot;
+        if (slot === 'accessory') {
+          // 飾品有兩格：先填飾品一，再填飾品二；兩格都滿就拒絕第三件。
+          slot = !me.equip.accessory ? 'accessory' : !me.equip.accessory2 ? 'accessory2' : null;
+          if (!slot) {
+            me.tell(`你已經戴著${me.equip.accessory.name}和${me.equip.accessory2.name}兩件飾品了；先用 remove 卸下一件。\n`);
+            continue;
+          }
+        }
         if (me.equip[slot]) {
           me.tell(`你已經穿著${me.equip[slot].name}了。\n`);
           continue;
@@ -227,6 +261,13 @@ export default [
         delete me.equip[it.equipped];
         it.equipped = null;
         me.act(`${me.name}卸下了${it.short()}。\n`, `你卸下了${it.short()}。\n`);
+      }
+      // 右手的卸下了、左手還有：換到右手（出招看右手）
+      if (!me.equip.weapon && me.equip.offhand) {
+        me.equip.weapon = me.equip.offhand;
+        me.equip.weapon.equipped = 'weapon';
+        delete me.equip.offhand;
+        me.tell(`你把${me.equip.weapon.name}換到了右手。\n`);
       }
     },
   },

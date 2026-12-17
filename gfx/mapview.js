@@ -2,9 +2,10 @@
 
 import { layoutZone, VEC } from './layout.js';
 import { terrainOf, roomIcon, paintTile, PALETTE, roundRect } from './terrain.js';
-import { classifyLiving, drawToken, itemIcon } from './tokens.js';
+import { classifyLiving, drawToken } from './tokens.js';
 import { Living, Item } from '../core/entity.js';
 import { nationColor } from './nations.js';
+import { iconDataUri, itemIconName, labelParts } from './icons.js';
 
 export const TILE = 96;
 const GAP = 42;
@@ -29,6 +30,7 @@ export class MapView {
     this.zoneId = null;
     this.lay = null;
     this.tiles = new Map();
+    this.iconCache = new Map();
     this.pos = null;
     this.anim = null;
     this.roomId = null;
@@ -437,6 +439,17 @@ export class MapView {
     ctx.restore();
   }
 
+  drawIcon(ctx, name, x, y, size, color = '#ffffff') {
+    const key = `${name}|${color}`;
+    let img = this.iconCache.get(key);
+    if (!img) {
+      img = new Image();
+      img.src = iconDataUri(name, color);
+      this.iconCache.set(key, img);
+    }
+    if (img.complete && img.naturalWidth) ctx.drawImage(img, x - size / 2, y - size / 2, size, size);
+  }
+
   drawRoom(ctx, room, snap, here) {
     const c = this.center(room.id);
     const x = c.x - TILE / 2;
@@ -469,29 +482,27 @@ export class MapView {
     if (this.hover?.kind === 'room' && this.hover.data === room.id && !here) this.drawHoverRing(ctx, c);
     if (room.has('claimable')) this.drawTerritory(ctx, room, x, y);
     // 左上角：危險警示，或可以休息、打工的地方
-    const corner = danger ? '⚠️' : S?.canRestHere(room) ? '🛏️' : S?.jobAt(room) ? '💼' : '';
+    const corner = danger ? 'alert' : S?.canRestHere(room) ? 'bed' : S?.jobAt(room) ? 'briefcase' : '';
     if (corner) {
-      ctx.font = `14px ${EMOJI}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.fillStyle = danger === 'deadly' ? 'rgba(120,16,12,0.9)' : danger ? 'rgba(110,60,0,0.9)' : 'rgba(10,40,22,0.85)';
+      ctx.strokeStyle = danger === 'deadly' ? 'rgba(255,120,110,0.8)' : danger ? 'rgba(255,185,90,0.75)' : 'rgba(150,240,175,0.55)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(x + 13, y + 13, 11, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.fillText(corner, x + 13, y + 14);
+      ctx.stroke();
+      this.drawIcon(ctx, corner, x + 13, y + 13, 13, '#ffffff');
     }
     const icon = room.has('claimable') ? null : roomIcon(room, this.world);
     if (icon) {
-      ctx.font = `16px ${EMOJI}`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
       ctx.fillStyle = 'rgba(8,10,18,0.75)';
+      ctx.strokeStyle = 'rgba(210,217,230,0.32)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(x + TILE - 13, y + 13, 12, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.fillText(icon, x + TILE - 13, y + 14);
+      ctx.stroke();
+      this.drawIcon(ctx, labelParts(icon).icon || 'box', x + TILE - 13, y + 13, 15, '#f2e7c8');
     }
     // 房間名稱
     if (this.zoom > 0.5 || here) {
@@ -560,20 +571,21 @@ export class MapView {
         ctx.font = `bold 11px ${SANS}`;
         ctx.fillText(`+${list.length - shown.length}`, c.x + TILE * 0.38, c.y - TILE * 0.38);
       }
-      // 地上的物品
+      // 地上的物品：圓形徽章＋依品質著色的線條圖示
       const items = groupItems(snap.items).slice(0, 4);
       items.forEach((g, i) => {
         const x = c.x - TILE * 0.36 + i * 17;
         const y = c.y + TILE * 0.36;
+        const q = g[0].quality || 'common';
+        const color = q === 'legend' ? '#ffd166' : q === 'rare' ? '#9cc2ff' : q === 'fine' ? '#8fe8a4' : '#e2e8f2';
         ctx.fillStyle = 'rgba(8,10,18,0.7)';
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.arc(x, y, 9, 0, Math.PI * 2);
         ctx.fill();
-        ctx.font = `12px ${EMOJI}`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#fff';
-        ctx.fillText(itemIcon(g[0]), x, y + 1);
+        ctx.stroke();
+        this.drawIcon(ctx, itemIconName(g[0]), x, y, 12, color);
         this.hits.push({ kind: 'item', x, y, r: 10, data: g[0] });
       });
     }
@@ -604,10 +616,11 @@ export class MapView {
     ctx.beginPath();
     ctx.ellipse(c.x, c.y - TILE / 2 + 4, 10 - bounce / 3, 3, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.font = `24px ${EMOJI}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('📍', c.x, y);
+    ctx.save();
+    ctx.shadowColor = 'rgba(255,211,106,0.85)';
+    ctx.shadowBlur = 10;
+    this.drawIcon(ctx, 'pin', c.x, y, 28, '#ffd36a');
+    ctx.restore();
   }
 
   drawPath(ctx, now) {

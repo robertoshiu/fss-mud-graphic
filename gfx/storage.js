@@ -96,5 +96,5 @@ export class BrowserStorage extends MemoryStorage {
 }
 
 function summary(d) {
-  return { name: d?.name || '?', exp: d?.exp || 0, realm: d?.realm || 0, family: d?.family || null, gender: d?.gender || 'male', location: d?.location || '' };
+  return { name: d?.name || '?', exp: d?.exp || 0, realm: d?.realm || 0, family: d?.family || null, families: d?.families || null, gender: d?.gender || 'male', location: d?.location || '' };
 }

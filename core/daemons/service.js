@@ -26,7 +26,7 @@ export default {
       for (const s of room.spawns || []) {
         if (s.kind !== 'npc') continue;
         const p = w.protos.get(s.id);
-        if (!p?.level || !(p.flags || []).includes('aggressive') || (p.flags || []).includes('nokill')) continue;
+        if (!p?.level || !(p.flags || []).includes('aggressive') || w.d.combat.isProtected(p)) continue;
         lv = Math.max(lv, p.level);
       }
       if (lv) map.set(room.id, lv);
@@ -49,14 +49,29 @@ export default {
     return null;
   },
 
+  // 每個出口通往的地方危不危險：{ 方向: 'deadly' | 'risky' }
+  exitDangers(p, room) {
+    const out = {};
+    for (const [dir, to] of Object.entries(room.exits || {})) {
+      const lv = this.dangerFor(p, to);
+      if (lv) out[dir] = lv;
+    }
+    return out;
+  },
+
+  // 警示寫在「隔壁」：站在這裡就先告訴你哪個方向有會主動追殺、比你強的敵人（走進去才說就來不及了）
   dangerNote(p, room) {
-    const lv = this.dangerFor(p, room.id);
-    if (!lv) return '';
-    const d = this.dangerOf(room.id);
-    const power = this.world.d.skills.power(p);
-    return lv === 'deadly'
-      ? `{HIR}    ⚠ 危險區域：這裡有會主動攻擊的敵人（約 ${d} 級），遠超過你目前的實力（約 ${power}）。快離開！{NOR}\n`
-      : `{YEL}    ⚠ 小心：這裡有會主動攻擊的敵人（約 ${d} 級），比你強一些。{NOR}\n`;
+    const w = this.world;
+    const power = w.d.skills.power(p);
+    const lines = [];
+    for (const [dir, lv] of Object.entries(this.exitDangers(p, room))) {
+      const to = w.room(room.exits[dir]);
+      const d = this.dangerOf(to.id);
+      lines.push(lv === 'deadly'
+        ? `{HIR}    ⚠ 往 ${dir}（${to.name}）有會主動追殺的敵人，約 ${d} 級，遠超過你的 ${power} 級——別過去。{NOR}\n`
+        : `{YEL}    ⚠ 往 ${dir}（${to.name}）有會主動攻擊的敵人，約 ${d} 級，比你強一些，小心。{NOR}\n`);
+    }
+    return lines.join('');
   },
 
   // 走進去之前：致命的地方要再走一次才會進去
@@ -114,12 +129,24 @@ export default {
     p.unconscious = 0;
     p.deviation = 0;
     const lodge = LODGES[room.id];
-    const pay = !cost ? '（新手不收錢）' : lodge?.kind === 'temple' ? `捐了 ${cost} 星團幣香油錢，` : lodge ? `付了 ${cost} 星團幣借宿費，` : `付了 ${cost} 星團幣，`;
+    const fee = { temple: '香油錢', sect: '借宿費', palace: '打點費', house: '房錢' }[lodge?.kind] || '';
+    const pay = !cost ? '（新手不收錢）' : lodge?.kind === 'temple' ? `捐了 ${cost} 星團幣香油錢，` : `付了 ${cost} 星團幣${fee}，`;
+    const meal = lodge?.meal || (lodge?.kind === 'temple' ? '齋飯' : '一頓飯');
     room.broadcast(lodge ? `${p.name}到${lodge.place}歇息去了。\n` : `${p.name}吃了頓熱飯，倒頭睡了一覺。\n`, p);
     p.tell(lodge
-      ? `{HIG}你${pay}在${lodge.place}用過齋飯、安安穩穩睡了一覺。氣血、精神、內力全滿，肚子也飽了。{NOR}\n`
+      ? `{HIG}你${pay}在${lodge.place}用過${meal}、安安穩穩睡了一覺。氣血、精神、內力全滿，肚子也飽了。{NOR}\n`
       : `{HIG}你${pay}吃了一頓熱飯、好好睡了一覺。氣血、精神、內力全滿，肚子也飽了。{NOR}\n`);
     this.world.d.login.sendVitals(p);
+  },
+
+  // ---------- 買賣：誰收這件東西 ----------
+  // 當鋪什麼都收；一般商店收自己有在賣的同類東西（武器鋪收武器、防具鋪收防具、藥舖收丹藥）
+  buyerFor(p, it) {
+    const w = this.world;
+    const here = p.room().livings().filter((l) => !l.isPlayer && l.unconscious <= 0);
+    const pawn = here.find((l) => l.has?.('pawn'));
+    if (pawn) return pawn;
+    return here.find((l) => l.shop && l.shop.sells.some((r) => w.protos.get(w.resolveId(l.proto.zone, r))?.type === it.type)) || null;
   },
 
   // ---------- 打工 ----------
@@ -176,6 +203,14 @@ export default {
     food: { name: '食物商店', test(s, room) { return s.foodRooms().has(room.id); } },
     water: { name: '水源', test(_s, room) { return room.has('water'); } },
     work: { name: '打工處', test(s, room) { return !!s.jobAt(room); } },
+    hangar: { name: '機庫', test(_s, room) { return room.has('hangar'); } },
+    bank: { name: '錢莊', test(_s, room) { return room.has('bank') || room.livings().some((l) => l.has?.('banker')); } },
+  },
+
+  // travel 練功：走到 hunt 清單第一名的地方
+  nearestHunt(p) {
+    const best = this.huntSpots(p, 1)[0];
+    return best ? best.room.id : null;
   },
 
   // 同一顆行星（或同一個異界）裡最近的地點
@@ -203,6 +238,227 @@ export default {
     return null;
   },
 
+  // ---------- 練功：附近適合你等級的怪物 ----------
+  // 估計勝算：等級比加上菁英的加成（和 combat.winChance 同一套公式，只是用原型算）
+  protoWin(p, proto) {
+    const power = this.world.d.skills.power(p);
+    const f = proto.flags || [];
+    const c = f.includes('boss') ? 0.93 : f.includes('elite') ? 0.85 : 0.75;
+    return 1 / (1 + Math.exp(-9 * ((power + 10) / (proto.level + 10) - c)));
+  },
+
+  // 能拿來練功的怪：會死、不是首領、不是師父商人衛兵、不是試煉塔
+  trainable(proto) {
+    const f = proto?.flags || [];
+    if (!proto || proto.kind !== 'npc' || !proto.level) return false;
+    if (['shopkeeper', 'guard', 'tower', 'spar', 'boss'].some((x) => f.includes(x))) return false;
+    if (this.world.d.combat.isProtected(proto)) return false;
+    if (proto.shop || proto.master) return false;
+    // 不主動攻擊的人：有名有姓的人物、或只會聊天不掉東西的平民（老農夫）不算練功對象
+    const human = !f.includes('animal') && !f.includes('machine') && proto.gender !== 'none';
+    if (human && !f.includes('aggressive') && (proto.title || (proto.ask && !(proto.drops || []).length))) return false;
+    return true;
+  },
+
+  huntSpots(p, limit = 6) {
+    const w = this.world;
+    const nav = w.d.nav;
+    const start = p.room();
+    if (!start) return [];
+    const power = w.d.skills.power(p);
+    const planet = nav.planet(start.id);
+    const spots = [];
+    const seen = new Map([[start.id, 0]]);
+    const queue = [start.id];
+    while (queue.length && seen.size < 4000) {
+      const id = queue.shift();
+      const room = w.room(id);
+      if (!room.has('city')) {
+        for (const s of room.spawns || []) {
+          const proto = w.protos.get(s.id);
+          if (!this.trainable(proto)) continue;
+          const agg = (proto.flags || []).includes('aggressive');
+          const n = s.max + (agg ? 0 : w.extraSpawn(s.id, w.zones.get(room.zone)));
+          const win = this.protoWin(p, proto) - (agg ? 0.12 * (n - 1) : 0);
+          if (win < 0.55 || proto.level < power - 12) continue;
+          spots.push({ room, dist: seen.get(id), proto, n, agg, win, elite: (proto.flags || []).includes('elite') });
+        }
+      }
+      for (const to of Object.values(room.exits || {})) {
+        if (seen.has(to)) continue;
+        const r = w.room(to);
+        if (!r || nav.planet(to) !== planet || !nav.canEnter(p, r)) continue;
+        seen.set(to, seen.get(id) + 1);
+        queue.push(to);
+      }
+    }
+    // 不主動攻擊的優先，再挑等級最貼近、最近的；同一種怪只列最近的一處
+    const score = (x) => (x.agg ? 40 : 0) + (x.elite ? 20 : 0) + Math.abs(x.proto.level - (power - 2)) * 2 + x.dist * 0.5;
+    spots.sort((a, b) => score(a) - score(b));
+    const out = [];
+    const used = new Set();
+    for (const x of spots) {
+      if (used.has(x.proto.id)) continue;
+      used.add(x.proto.id);
+      out.push(x);
+      if (out.length >= limit) break;
+    }
+    return out;
+  },
+
+  // 等級範圍涵蓋這個等級的異界（建議等級的下限不高於你、上限不低於你）
+  worldsFor(power) {
+    return this.world.d.nav.worlds().filter((x) => {
+      const [lo, hi] = String(x.levels || '').split(/[–-]/).map(Number);
+      return lo && hi && power >= lo - 3 && power <= hi;
+    });
+  },
+
+  // 怎麼跨到異界：在星團就教你走星門，在異界就教你回去
+  worldHint(p) {
+    const w = this.world;
+    const power = w.d.skills.power(p);
+    const inWorld = w.d.nav.planet(p.room().id).startsWith('world:');
+    const fit = this.worldsFor(power);
+    const names = fit.map((x) => `${x.name}（${x.levels}，portal ${x.key}）`).join('、');
+    let o = fit.length ? `適合你等級的異界：${names}。\n` : '';
+    o += inWorld
+      ? '換世界：回到這個異界的入口輸入 portal home 回萬界星門，再 portal 〈代號〉 到別的異界（portal 不加代號會列出全部）。\n'
+      : '怎麼去異界：travel 萬界星門（王都中央廣場往下），在那裡輸入 portal 〈代號〉；要回來時到異界入口輸入 portal home。\n';
+    return o;
+  },
+
+  hunt(p) {
+    const w = this.world;
+    const power = w.d.skills.power(p);
+    const list = this.huntSpots(p);
+    if (!list.length) {
+      return p.tell(`這一帶沒有適合你（等級 ${power}）練功的對手。\n${this.worldHint(p)}`);
+    }
+    const rows = list.map((x) => {
+      const where = x.dist ? `${x.dist} 步` : '就在這裡';
+      const tag = x.agg ? `{YEL}主動攻擊${x.n > 1 ? `、一次 ${x.n} 隻` : ''}{NOR}` : `不主動攻擊${x.n > 1 ? `、${x.n} 隻` : ''}`;
+      return `  Lv${String(x.proto.level).padEnd(4)}${x.proto.name}${x.elite ? '（菁英）' : ''}　${tag}　勝算約 ${Math.round(Math.min(0.99, x.win) * 10)} 成\n        ${x.room.name}（${where}${x.dist ? `，travel ${x.room.id}` : ''}）`;
+    });
+    p.tell(`{HIC}◎ 附近適合練功的對手（你的等級 ${power}）◎{NOR}\n${rows.join('\n')}\n輸入 travel 練功 直接走到最適合的地方；比你低 12 級以上的經驗太少，不列。\n{CYN}${this.worldHint(p)}{NOR}`);
+  },
+
+  // ---------- 情報：這個世界哪裡拿得到武器、防具、武功秘笈 ----------
+  // 突破境界的材料與強化用的彗星碎晶
+  materialKind(proto) {
+    if (!proto || proto.kind === 'npc') return null;
+    if (proto.pill?.effect === 'realm' || proto.id === 'common/comet-crystal') return 'material';
+    return null;
+  },
+
+  gearKind(proto) {
+    if (!proto || proto.kind === 'npc' || proto.kind === 'room') return null;
+    if (proto.weapon || proto.type === 'weapon') return 'weapon';
+    if (proto.armor || proto.type === 'armor') return 'armor';
+    if (proto.book || proto.type === 'book') return 'book';
+    return null;
+  },
+
+  // 依星球（或異界）建一次索引：{ planet: [{ item, kind, how, who, chance, room, level }] }
+  intelIndex() {
+    if (this._intel) return this._intel;
+    const w = this.world;
+    const nav = w.d.nav;
+    const out = new Map();
+    const add = (roomId, e) => {
+      if (!roomId) return;
+      const key = nav.planet(roomId);
+      if (!out.has(key)) out.set(key, []);
+      out.get(key).push({ ...e, room: roomId });
+    };
+    // 怪物與人物：掉落、隨身帶的（一定掉）、穿戴的（四分之一機率）
+    for (const npc of w.protos.values()) {
+      if (npc.kind !== 'npc' || w.d.combat.isProtected(npc)) continue;
+      const roomId = nav.spawnRoomOf(npc.id);
+      if (!roomId) continue;
+      const rank = (npc.flags || []).includes('boss') ? '首領' : (npc.flags || []).includes('elite') ? '菁英' : '';
+      const who = `${npc.name}（Lv${npc.level || '?'}${rank ? `・${rank}` : ''}）`;
+      const ref = (r) => w.protos.get(w.resolveId(npc.zone, r));
+      for (const d of npc.drops || []) {
+        const it = ref(d.item);
+        const kind = this.gearKind(it) || this.materialKind(it);
+        if (kind) add(roomId, { item: it, kind, how: 'drop', who, chance: Math.min(1, (d.chance ?? 1) * (rank ? 1 : 1.5)), level: npc.level || 0 });
+      }
+      for (const c of npc.carry || []) {
+        const it = ref(c);
+        const kind = this.gearKind(it) || this.materialKind(it);
+        if (kind) add(roomId, { item: it, kind, how: 'carry', who, chance: 1, level: npc.level || 0 });
+      }
+      for (const g of [npc.weapon, ...(npc.wear || [])].filter(Boolean)) {
+        const it = ref(g);
+        const kind = this.gearKind(it);
+        if (kind && !String(g).startsWith('common/')) add(roomId, { item: it, kind, how: 'gear', who, chance: 0.25, level: npc.level || 0 });
+      }
+      for (const r of npc.shop?.sells || []) {
+        const it = ref(r);
+        const kind = this.gearKind(it) || this.materialKind(it);
+        if (kind) add(roomId, { item: it, kind, how: 'shop', who: npc.name, chance: 1, level: 0 });
+      }
+    }
+    // 地上撿得到的
+    for (const room of w.rooms.values()) {
+      for (const sp of room.spawns || []) {
+        if (sp.kind !== 'item') continue;
+        const it = w.protos.get(sp.id);
+        const kind = this.gearKind(it);
+        if (kind) add(room.id, { item: it, kind, how: 'ground', who: '', chance: 1, level: 0 });
+      }
+    }
+    // 劇情獎勵
+    for (const line of w.d.story?.lines?.values() || []) {
+      const roomId = nav.spawnRoomOf(line.giver) || w.zones.get(line.zone)?.rooms[0]?.id;
+      line.steps.forEach((st, i) => {
+        for (const id of st.reward?.items || []) {
+          const it = w.protos.get(id);
+          const kind = this.gearKind(it);
+          if (kind) add(roomId, { item: it, kind, how: 'story', who: `劇情「${line.title}」第 ${i + 1} 步「${st.title}」`, start: w.d.story.startHint(line), chance: 1, level: 0 });
+        }
+      });
+    }
+    this._intel = out;
+    return out;
+  },
+
+  intel(p, arg = '') {
+    const w = this.world;
+    const nav = w.d.nav;
+    const planet = nav.planet(p.room().id);
+    const all = this.intelIndex().get(planet) || [];
+    const KIND_NAME = { weapon: '武器', armor: '防具', book: '武功秘笈與書', material: '突破材料與彗星碎晶' };
+    const want = /武器|兵器|weapon/i.test(arg) ? 'weapon' : /防具|護甲|armor/i.test(arg) ? 'armor' : /秘笈|祕笈|書|book/i.test(arg) ? 'book' : /材料|突破|碎晶|material/i.test(arg) ? 'material' : null;
+    const word = want ? '' : arg.trim();
+    let list = all.filter((e) => (!want || e.kind === want) && (!word || e.item.name.includes(word) || e.who.includes(word)));
+    if (!list.length) return p.tell(word ? `這個世界沒有聽說過「${word}」的消息。\n` : '這個世界沒有什麼特別的武器、防具或秘笈的消息。\n');
+    const HOW = { drop: '身上可能掉落', carry: '身上帶著（打倒就拿得到）', gear: '穿戴著（打倒有機會掉）', ground: '地上就撿得到', shop: '有賣', story: '的獎勵' };
+    const line = (e) => {
+      const room = w.room(e.room);
+      const odds = e.how === 'drop' || e.how === 'gear' ? `約 ${Math.max(1, Math.round(e.chance * 100))}%` : '';
+      const src = e.how === 'ground' ? `「${room.name}」${HOW.ground}`
+        : e.how === 'shop' ? `「${room.name}」的${e.who}${HOW.shop}`
+          : e.how === 'story' ? `完成${e.who}${HOW.story}——${e.start}`
+            : `${e.who}${HOW[e.how]}${odds ? `，${odds}` : ''}——在「${room.name}」`;
+      return `  ${e.item.name}：${src}`;
+    };
+    const order = { story: 0, carry: 1, drop: 2, gear: 3, ground: 4, shop: 5 };
+    let o = `{HIC}◎ 情報：${nav.planetName ? nav.planetName(planet) : '這一帶'}哪裡拿得到裝備與秘笈 ◎{NOR}\n`;
+    for (const kind of ['weapon', 'armor', 'book', 'material']) {
+      const rows = list.filter((e) => e.kind === kind).sort((a, b) => order[a.how] - order[b.how] || b.level - a.level);
+      if (!rows.length) continue;
+      const seen = new Set();
+      const uniq = rows.filter((e) => { const k = `${e.item.id}|${e.how}|${e.room}`; if (seen.has(k)) return false; seen.add(k); return true; });
+      const shown = want || word ? uniq : uniq.slice(0, 10);
+      o += `{HIY}${KIND_NAME[kind]}{NOR}（${uniq.length}）\n${shown.map(line).join('\n')}\n`;
+      if (shown.length < uniq.length) o += `  ……還有 ${uniq.length - shown.length} 樣，用 intel ${KIND_NAME[kind].slice(0, 2)} 看全部。\n`;
+    }
+    o += '想去哪裡就 travel 那個地方的名字；打聽人物的消息用 ask 〈人物〉 about 〈話題〉。\n';
+    p.tell(o);
+  },
+
   supply(p) {
     const rows = [];
     for (const [kind, label] of [['inn', '休息（rest）'], ['food', '買食物飲水（list／buy）'], ['water', '裝水（fill）'], ['work', '打工（work）']]) {
@@ -220,9 +476,10 @@ export default {
       '到練武場 learn trainer sword 5（或 blade、unarmed），把基本功學到 10 級左右；fight 教頭可以切磋練功。',
       '缺錢就到麥田、農舍或雜貨鋪 work 打工；累了回診所 rest（新手免費）。',
       '村東林間、後山坡的野豬，麥田的母雞都能打；打完 loot，獸皮可以拿去雜貨鋪 sell 換錢。',
+      '不知道去哪練功就輸入 hunt（練功），會列出附近適合你等級的怪物；travel 練功 直接走過去。',
     ] },
     { max: 25, title: '拜師與王都', lines: [
-      '主線會帶你去格利斯王都，把晶片交給法提瑪大師，接著拜師（騎士團、魔導院在王都，太一宗、流雲門在西山）。',
+      '主線會帶你去格利斯王都，把晶片交給法提瑪大師，接著拜師（騎士團、魔導院在王都，太一宗、流雲門在西山；各異界也都有當地門派，help family 看一覽）。',
       '拜師後 learn 門派武功並 enable 激發，跟師父 ask 任務 接師門任務。',
       '練功地點：星隱山（王都西門往西）、沉星林（星墜村後山坡往北）。',
       '王都的流星酒館可以休息、接懸賞，西市集與機庫可以打工。',
@@ -263,6 +520,9 @@ export default {
     const inn = this.nearest(p, 'inn');
     const food = this.nearest(p, 'food');
     out += `{CYN}補給：{NOR}休息 ${inn ? `${inn.room.name}（${inn.dist} 步）` : '附近沒有'}　食物 ${food ? `${food.room.name}（${food.dist} 步）` : '附近沒有'}　（supply 看完整清單）\n`;
+    const spot = this.huntSpots(p, 1)[0];
+    out += `{CYN}練功：{NOR}${spot ? `Lv${spot.proto.level} ${spot.proto.name}，${spot.room.name}（${spot.dist} 步）` : '附近沒有適合的對手'}　（hunt 看完整清單，travel 練功 直接過去）\n`;
+    if (power >= 12) out += this.worldHint(p);
     const next = this.STAGES[idx + 1];
     if (next) out += `下一階段：${next.title}（實力約 ${stage.max} 以上）。\n`;
     out += '危險的地方會用紅色標出；自動導航會繞開，非經過不可時會先提醒你。\n';

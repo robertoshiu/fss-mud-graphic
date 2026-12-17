@@ -108,7 +108,14 @@ export default {
       // 異界篇：還沒進過異界就帶去星門；要累積劇情線時，有進行中的劇情就去那裡，否則回星門挑一個
       if (g.type === 'world' || g.type === 'lines') return storyRoom || 'gate/hall';
     }
-    if (me.quests.sect) return me.quests.sect.n >= me.quests.sect.count ? me.master && this.spawnRoomOf(me.master) : this.spawnRoomOf(me.quests.sect.target);
+    if (me.quests.sect) {
+      const s = me.quests.sect;
+      if (s.n >= s.count) {
+        const master = (s.family && me.masterForFamily?.(s.family)) || me.master;
+        return master && this.spawnRoomOf(master);
+      }
+      return this.spawnRoomOf(s.target);
+    }
     if (me.quests.bounty) return this.spawnRoomOf(me.quests.bounty.target);
     return storyRoom;
   },
@@ -126,6 +133,9 @@ export default {
         : /^(水源|水|喝水|water)$/i.test(word) ? 'water'
           : /^(打工|工作|work|job)$/i.test(word) ? 'work' : null;
     if (kind && S) return S.nearest(me, kind)?.room.id || null;
+    if (/^(練功|打怪|練級|hunt|train)$/i.test(word) && S) return S.nearestHunt(me);
+    if (/^(機庫|hangar|MH)$/i.test(word) && S) return S.nearest(me, 'hangar')?.room.id || null;
+    if (/^(錢莊|銀行|bank)$/i.test(word) && S) return S.nearest(me, 'bank')?.room.id || null;
     // 網頁地圖點房間時送房間 id（例如 village/store）
     if (/^[a-z0-9-]+\/[a-z0-9-]+$/.test(word)) {
       const r = w.room(word);
