@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
+// 原始碼在 Windows／Linux 檢出時換行可能不同；打包前統一成 LF，確保 dist 跨平台一致。
+const LF = (s) => String(s).replace(/\r\n?/g, '\n');
 
 function parseClause(clause) {
   clause = clause.trim();
@@ -67,7 +69,7 @@ export async function bundle(entry) {
     const key = rel(abs);
     if (mods.has(key)) return key;
     mods.set(key, null);
-    const src = await fs.readFile(abs, 'utf8');
+    const src = LF(await fs.readFile(abs, 'utf8'));
     const resolve = (spec) => {
       if (!spec.startsWith('.')) throw new Error(`${key} 引用了外部模組 ${spec}，單一 HTML 不支援`);
       return rel(path.resolve(path.dirname(abs), spec));
@@ -87,7 +89,7 @@ export async function bundle(entry) {
 
 export async function buildPage() {
   const js = await bundle('gfx/main.js');
-  const read = (f) => fs.readFile(path.join(ROOT, f), 'utf8');
+  const read = async (f) => LF(await fs.readFile(path.join(ROOT, f), 'utf8'));
   const [html, css, icon] = await Promise.all([read('gfx/index.html'), read('gfx/style.css'), read('gfx/icon.svg')]);
   const safe = (s) => s.replace(/<\/script/gi, '<\\/script');
   const iconUri = `data:image/svg+xml,${encodeURIComponent(icon.trim())}`;
