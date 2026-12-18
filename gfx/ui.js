@@ -396,6 +396,7 @@ export class UI {
     const ul = $('#room-people');
     ul.innerHTML = '';
     const list = room.livings().filter((l) => l !== p);
+    const marks = this.w.d.ui.npcMarks?.(p, room) || {};
     if (!list.length) {
       ul.innerHTML = '<li class="empty" style="cursor:default">這裡沒有其他人。</li>';
       return;
@@ -427,9 +428,10 @@ export class UI {
       if (l.unconscious > 0) tags.push('<span class="t-fight">昏迷</span>');
       else if (l.isFighting()) tags.push('<span class="t-fight">戰鬥中</span>');
       const title = l instanceof Player ? '' : l.title ? `${l.title} ` : '';
+      const mark = marks[l.protoId]?.mark || '';
       const nm = document.createElement('div');
       nm.className = 'nm';
-      nm.innerHTML = `<div>${esc(title)}<span style="color:${info.diff ? info.ring : ''}">${esc(l.name)}</span></div><div class="tags">${tags.join('・')}</div>`;
+      nm.innerHTML = `<div>${mark ? `<span class="npc-mark" title="${mark.includes('!') ? '有可接的新任務' : ''}${mark.includes('!') && mark.includes('?') ? '／' : ''}${mark.includes('?') ? '可以回覆或推進任務' : ''}">${esc(mark)}</span>` : ''}${esc(title)}<span style="color:${info.diff ? info.ring : ''}">${esc(l.name)}</span></div><div class="tags">${tags.join('・')}</div>`;
       li.appendChild(nm);
       const q = document.createElement('div');
       q.className = 'q';
@@ -1233,6 +1235,8 @@ export class UI {
       ['🎯 練功', () => this.runText('練功', 'hunt')],
       ['🔎 情報', () => this.runText('情報', 'intel')],
       ['🏯 師門', () => this.runText('師門一覽', 'help family')],
+      ['📖 系統', () => this.runText('系統功能', 'features')],
+      ['🧭 攻略總覽', () => this.runText('攻略總覽', 'help guide')],
     ]));
     const list = $('.supply', body);
     const KINDS = [
@@ -1313,7 +1317,11 @@ export class UI {
         card.className = `qcard q-${e.kind}`;
         const steps = e.total ? `<span class="muted">第 ${e.step}/${e.total} 步</span>` : '';
         const world = e.world ? `<span class="muted">${esc(e.world)}</span>` : '';
+        const g = e.guide && typeof e.guide === 'object' ? e.guide : null;
+        const gRow = (label, key, text) => (text ? `<div class="qguide-row qguide-${key}"><span class="qguide-k">${label}</span><span class="qguide-v">${esc(text)}</span></div>` : '');
+        const guideHtml = g ? `<div class="qguide">${gRow('位置與導航', 'location', g.location)}${gRow('建議實力與隊伍', 'level', g.level)}${gRow('執行指令', 'command', g.command)}${gRow('前置與替代解', 'prerequisite', g.prerequisite)}</div>` : '';
         card.innerHTML = `<div class="qh"><span class="ic">${iconSvg(ic)}</span><span class="kind">${kind}</span><b></b>${world}${steps}</div><p></p>
+          ${guideHtml}
           ${e.total ? `<div class="prog"><i style="width:${pct(e.step - 1, e.total)}"></i></div>` : ''}${e.progress ? `<div class="qp">進度 ${esc(e.progress)}</div>` : ''}`;
         $('b', card).textContent = e.title;
         $('p', card).innerHTML = markup(e.desc || '', false);
@@ -1700,7 +1708,7 @@ export class UI {
       <h3 class="sec">遊戲說明</h3><div class="chips"></div><div class="textout" style="margin-top:10px"></div>`;
     const out = $('.textout', body);
     const chips = $('.chips', body);
-    for (const [t, c] of [['新手導覽', 'help newbie'], ['所有說明', 'help'], ['修真境界', 'help realm'], ['師門', 'help family'], ['模擬玩家', 'help sim'], ['絕招', 'help perform'], ['指令清單', 'commands'], ['區域等級', 'areas'], ['切磋練功', 'help spar'], ['補給與危險', 'help supply'], ['時間', 'time']]) {
+    for (const [t, c] of [['新手導覽', 'help newbie'], ['所有說明', 'help'], ['攻略總覽', 'help guide'], ['系統功能', 'features'], ['修真境界', 'help realm'], ['師門', 'help family'], ['模擬玩家', 'help sim'], ['絕招', 'help perform'], ['指令清單', 'commands'], ['區域等級', 'areas'], ['切磋練功', 'help spar'], ['補給與危險', 'help supply'], ['時間', 'time']]) {
       chips.appendChild(chip(t, async () => (out.innerHTML = markup(await this.game.capture(c)))));
     }
     out.innerHTML = markup(await this.game.capture('help newbie'));

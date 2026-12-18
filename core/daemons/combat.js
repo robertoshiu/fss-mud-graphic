@@ -2,6 +2,9 @@
 
 import { Npc, Player, Item } from '../entity.js';
 import { fill, pronoun, span, markMoves, resolveSpans, WEAPON_COLOR } from '../text.js';
+import {
+  FANREN_LEVEL_CAP, fanrenRealmOf, fanrenStageOf, fanrenRealmGap, fanrenLevelGap,
+} from '../fanren-realms.js';
 
 // 閃避與招架判定的權重（0.5 讓命中率約五到六成，戰鬥節奏較快）
 const DEFENSE = 0.5;
@@ -12,10 +15,148 @@ const CAP_PER_LEVEL = 0.03;
 const CAP_MIN = 0.05;
 const CAP_MAX = 0.95;
 
+// v94：凡修大境界（結丹 459–665／元嬰 666–986／化神 987–1110）戰鬥壓制。
+// 同大境界只看 clamp 後的等級差（±45）；跨大境界再乘大境界壓制係數。
+// 係數上下界 0.25–2.2，避免高階一擊爆表或雙方互打變成 0/Infinity。
+export const LEVEL_DIFF_CLAMP = 45;
+export const LEVEL_FACTOR_MIN = 0.25;
+export const LEVEL_FACTOR_MAX = 2.2;
+export const LEVEL_DIFF_SLOPE = 0.35;
+// 單次傷害的硬上限：避免外部呼叫 receiveDamage 傳入 Infinity／天文數字造成負值或溢位。
+export const MAX_HIT_DAMAGE = 1_000_000_000;
+
 // 有效屬性（玩家依境界加成；NPC 維持基礎值；假物件退回 attrs）
 const attrOf = (l, k) => (typeof l?.attr === 'function' ? l.attr(k) : (l?.attrs?.[k] ?? 20));
 
+// 把 living／proto／等級數字統一成有限等級；非數字退回 1，避免 NaN 傳入戰鬥公式。
+function _levelOf(x) {
+  const direct = typeof x === 'number' ? x : Number(x?.level);
+  if (Number.isFinite(direct)) return Math.max(1, Math.round(direct));
+  // 玩家沒有獨立的 level 欄位，實戰等級同 S.power（主要武功有效等級 ÷ 1.5）。
+  const power = Number(x?.world?.d?.skills?.power?.(x));
+  return Number.isFinite(power) ? Math.max(1, Math.round(power)) : 1;
+}
+
+// 對外公開：目前等級在凡修三境的那一境、哪個小階段。
+export function levelInfo(level) {
+  const L = _levelOf(level);
+  const realm = fanrenRealmOf(L);
+  return {
+    level: L,
+    realm: realm.id,
+    realmName: realm.name,
+    name: realm.name,
+    stage: fanrenStageOf(L),
+    min: realm.min,
+    max: realm.max,
+    suppress: realm.suppress || 1,
+    cap: FANREN_LEVEL_CAP,
+  };
+}
+
+// 未經大境界修正的原始等級差（clamp ±45）；供 UI／測試對照。
+export function rawLevelGap(aLevel, bLevel) {
+  const a = _levelOf(aLevel);
+  const b = _levelOf(bLevel);
+  return Math.max(-LEVEL_DIFF_CLAMP, Math.min(LEVEL_DIFF_CLAMP, Math.round(a - b)));
+}
+
+// 完整等級差：同大境界為 clamp 後的 ±45；跨大境界由 fanrenLevelGap 再加權重，
+// 讓「差 500 級」仍被限制在有限範圍（約 ±174.6），而不是無限放大。
+export function levelGap(aLevel, bLevel) {
+  return fanrenLevelGap(_levelOf(aLevel), _levelOf(bLevel));
+}
+
+// 大境界壓制係數：高境界打低境界 >1（元嬰 1.42、化神 1.72；跨兩境平方），
+// 低打高為倒數。L1–458 的 legacy 境界不參與此倍率，維持既有戰鬥手感。
+export function realmSuppression(aLevel, bLevel) {
+  const a = _levelOf(aLevel);
+  const b = _levelOf(bLevel);
+  const gap = fanrenRealmGap(a, b);
+  if (!gap) return 1;
+  const higherLevel = gap > 0 ? a : b;
+  if (higherLevel < 459) return 1;
+  const higher = fanrenRealmOf(higherLevel);
+  const base = Number(higher.suppress) || 1.2;
+  const factor = Math.pow(base, Math.abs(gap));
+  return Number.isFinite(factor) ? (gap > 0 ? factor : 1 / factor) : 1;
+}
+
+// 最終傷害係數：同階等級差（±35%）× 大境界壓制，整體夾在 0.25–2.2。
+// 對 L1–458 雙方（既有江湖／新地圖前期）一律回 1，不擾動舊有戰鬥公式與測試。
+export function levelFactor(a, b) {
+  const aLevel = _levelOf(a);
+  const bLevel = _levelOf(b);
+  if (Math.max(aLevel, bLevel) < 459) return 1;
+  const rawGap = rawLevelGap(aLevel, bLevel);
+  const sameRealm = 1 + (rawGap / LEVEL_DIFF_CLAMP) * LEVEL_DIFF_SLOPE;
+  const withRealm = sameRealm * realmSuppression(aLevel, bLevel);
+  if (!Number.isFinite(withRealm)) return 1;
+  return Math.max(LEVEL_FACTOR_MIN, Math.min(LEVEL_FACTOR_MAX, withRealm));
+}
+
+// attack() 使用的公開別名；接受 Living／proto／等級數字。
+export function damageFactor(a, b) {
+  return levelFactor(a, b);
+}
+
+// v99：辟邪神雷對棄天帝／異度魔界等魔類目標 +40%；需玩家已學或已激發 bixie-shenlei。
+export function bixieMultiplier(a, t) {
+  if (!a?.isPlayer) return 1;
+  const learned = (Number(a.skills?.['bixie-shenlei']) || 0) > 0
+    || (Number(a.skills?.['dageng-jianzhen']) || 0) > 0
+    || !!a.fanren?.fabao?.natal?.bixie
+    || a.enabled?.force === 'bixie-shenlei'
+    || Object.values(a.enabledSet || {}).some((v) => (Array.isArray(v) ? v.includes('bixie-shenlei') : v === 'bixie-shenlei'));
+  if (!learned || !t) return 1;
+  const w = a.world || t.world;
+  let flag;
+  try { flag = w?.d?.fanren?.isBixieTarget?.(t); } catch { flag = undefined; }
+  if (flag !== undefined && flag !== null) return flag ? 1.4 : 1;
+  const id = t.protoId || t.id || '';
+  if (id === 'w-pili/qitiandi-true' || id === 'w-pili/qitiandi') return 1.4;
+  const flags = t.flags || t.proto?.flags || [];
+  const has = (f) => (typeof t.has === 'function' ? t.has(f) : flags.includes(f));
+  if (has('demon') || has('yidu') || has('moyu')) return 1.4;
+  const txt = `${t.name || ''} ${t.title || ''} ${t.proto?.name || ''} ${t.proto?.title || ''}`;
+  return /棄天帝|異度魔界/.test(txt) ? 1.4 : 1;
+}
+
+// v99：w-xiuzhen 丹武減傷（透過 bridge fanren 的 hybridDamageReduction／martialResistance；無 helper 時 0）。
+export function hybridDamageReduction(t) {
+  if (!t?.isPlayer) return 0;
+  const w = t.world;
+  const zoneId = t.room?.()?.zone;
+  const aura = w?.zones?.get?.(zoneId)?.aura;
+  const hybridZone = zoneId === 'w-xiuzhen' || aura === 'xiuzhen_hybrid' || !!w?.d?.fanren?.isHybridZone?.(zoneId);
+  if (!hybridZone) return 0;
+  const F = w?.d?.fanren;
+  let red;
+  try { red = F?.hybridDamageReduction?.(t); } catch { red = undefined; }
+  if (red && typeof red === 'object') red = red.reduction ?? red.percent ?? red.value;
+  if (!Number.isFinite(Number(red))) {
+    let mr;
+    try { mr = F?.martialResistance?.(t); } catch { mr = undefined; }
+    if (mr && typeof mr === 'object') mr = mr.value ?? mr.resistance ?? mr.reduction;
+    if (Number.isFinite(Number(mr))) red = Math.min(0.35, Math.max(0, Number(mr) / 1000));
+  }
+  let r = Number(red) || 0;
+  if (r > 1) r = r / 100;
+  return Math.max(0, Math.min(0.9, r));
+}
+
 export default {
+  LEVEL_DIFF_CLAMP,
+  MAX_HIT_DAMAGE,
+  levelInfo,
+  levelGap,
+  rawLevelGap,
+  realmSuppression,
+  levelFactor,
+  damageFactor,
+  bixieMultiplier,
+  hybridDamageReduction,
+
   init(world) {
     this.world = world;
   },
@@ -93,6 +234,9 @@ export default {
     if (a.ghost) return '你現在只是一縷魂魄，碰不到任何東西。';
     if (t.ghost) return '對方只是一縷魂魄。';
     if (t.room() !== room) return '對方不在這裡。';
+    if (mode === 'kill' && t instanceof Npc && (t.has?.('subdue') || (t.proto?.flags || []).includes('subdue') || this.world.d.story?.isSubdueTarget?.(a, t.protoId))) {
+      return `「${t.name}」只能切磋制服，不可擊殺；請用 fight／duel 打到規定血量。`;
+    }
     if (room.has('safe') && !this.isUnlockedInSafe(t)) return '這裡是清靜之地，禁止打鬥。';
     if (this.isProtected(t)) return `${t.name}不是你能動手的對象。`;
     if (t.isFatima) {
@@ -153,10 +297,15 @@ export default {
   startFight(a, t, mode = 'fight') {
     if (a.isPlayer) this.world.d.guide?.hint(a, 'firstFight');
     if (t.isPlayer) this.world.d.guide?.hint(t, 'firstFight');
+    // 新的一場戰鬥（尚未有其他對手）才重置同步共鳴的「本場已使用」紀錄；
+    // 已蓄勢的共鳴（_resonanceArmed）不受影響，可以在開戰前先蓄好。
+    if (a.isPlayer && !a.targets.length) a._resonanceUsedKey = null;
+    if (t.isPlayer && !t.targets.length) t._resonanceUsedKey = null;
     // 記住是誰先動手：怪物先撲向玩家（伏擊），之後被打倒時才會先昏倒；玩家自己先出手的，打倒就直接死
     if (a instanceof Npc && t instanceof Player && !t.targets.includes(a)) (a.ambushed ||= new Set()).add(t);
     if (!a.targets.includes(t)) a.targets.push(t);
     if (!t.targets.includes(a)) t.targets.push(a);
+    this.world.d.formation?.onCombatStart?.(a, t);
     if (mode === 'kill') {
       a.killers.add(t);
       if (t instanceof Npc) t.killers.add(a);
@@ -170,6 +319,7 @@ export default {
     t.targets = t.targets.filter((x) => x !== a);
     a.killers.delete(t);
     t.killers.delete(a);
+    this.world.d.formation?.onCombatEnd?.([a, t]);
     if (a.spar?.player === t) this.endSpar(a);
     else if (t.spar?.player === a) this.endSpar(t);
   },
@@ -203,12 +353,40 @@ export default {
   beginSpar(p, npc) {
     const w = this.world;
     const L = Math.max(5, Math.min(npc.level, w.d.skills.power(p)));
-    npc.spar = { player: p, L, level: npc.level, realm: npc.realm, dmgBonus: npc.dmgBonus, attrs: { ...npc.attrs } };
+    // 劇情檢定戰：壓制真身的功力時，也把武功與內力依等級比例壓到和玩家相當，
+    // 否則十階 Boss 的空手/內功仍是 350 級，氣血再低也能一掌打穿玩家，檢定戰無法取勝。
+    const duelCheck = !!w.d.story?.isDuelTarget?.(p, npc.protoId || npc.id);
+    const savedSkills = duelCheck ? { ...npc.skills } : null;
+    const savedMaxNeili = npc.maxNeili;
+    const savedNeili = npc.neili;
+    const savedBonusJing = npc.bonusJing;
+    const savedEquip = duelCheck ? { ...npc.equip } : null;
+    const savedAbilities = duelCheck ? npc.abilities : null;
+    const savedHpMult = npc.hpMult;
+    npc.spar = {
+      player: p, L, level: npc.level, realm: npc.realm, dmgBonus: npc.dmgBonus, attrs: { ...npc.attrs },
+      skills: savedSkills, maxNeili: savedMaxNeili, neili: savedNeili, bonusJing: savedBonusJing,
+      equip: savedEquip, abilities: savedAbilities, hpMult: savedHpMult,
+    };
     npc.level = L;
     npc.realm = this.sparRealm(L);
     npc.dmgBonus = Math.round(L * 0.4);
     const base = Math.min(40, 15 + Math.floor(L / 10));
     npc.attrs = { ...npc.attrs, str: base, int: base, con: base, dex: base };
+    if (duelCheck) {
+      const ratio = L / Math.max(1, npc.spar.level);
+      const scaled = {};
+      for (const [k, v] of Object.entries(npc.skills || {})) scaled[k] = typeof v === 'number' ? Math.max(1, Math.round(v * ratio)) : v;
+      npc.skills = scaled;
+      npc.bonusJing = Math.round((savedBonusJing || 0) * ratio);
+      npc.maxNeili = Math.max(10, Math.round(L * 10));
+      npc.neili = npc.maxNeili;
+      // 檢定戰只比功力與招式：收起真身的神兵、防具與 Boss 絕招加成，讓中段玩家有機會取勝。
+      npc.equip = {};
+      npc.abilities = [];
+      npc.hpMult = 1;
+      npc.dmgBonus = 0;
+    }
     npc.hp = npc.maxHp;
     p.act(`${p.name}對著${npc.name}抱拳說道：「請前輩指教！」\n`, `你對著${npc.name}抱拳說道：「請前輩指教！」\n`);
     npc.say(L < npc.spar.level ? '好，我只用與你相當的功力，你儘管出招。' : '好，讓我看看你的本事。');
@@ -221,13 +399,21 @@ export default {
     if (!s) return;
     const p = s.player;
     const playerLost = p.hp < p.maxHp * 0.5 || p.unconscious > 0;
-    const npcLost = npc.hp < npc.maxHp * 0.5 || npc.unconscious > 0;
+    const npcThreshold = w.d.story?.sparThreshold?.(p, npc.protoId || npc.id) ?? 0.5;
+    const npcLost = npc.hp <= npc.maxHp * npcThreshold || npc.unconscious > 0;
     // 收回配合的功力，回到原本的模樣
     npc.spar = null;
     npc.level = s.level;
     npc.realm = s.realm;
     npc.dmgBonus = s.dmgBonus;
     npc.attrs = s.attrs;
+    if (s.skills) npc.skills = s.skills;
+    if (s.maxNeili !== undefined) npc.maxNeili = s.maxNeili;
+    if (s.neili !== undefined) npc.neili = s.neili;
+    if (s.bonusJing !== undefined) npc.bonusJing = s.bonusJing;
+    if (s.equip) npc.equip = s.equip;
+    if (s.abilities) npc.abilities = s.abilities;
+    if (s.hpMult !== undefined) npc.hpMult = s.hpMult;
     npc.unconscious = 0;
     npc.busy = 0;
     npc.hp = npc.maxHp;
@@ -240,6 +426,8 @@ export default {
     }
     p.sparCd[npc.protoId] = w.pulses + this.SPAR_COOLDOWN;
     this.sparReward(p, npc, s.L, npcLost && !playerLost);
+    // 劇情檢定戰：玩家在切磋中獲勝才推進 duel 步驟（輸掉／中途逃走都不算）。
+    if (npcLost && !playerLost) w.d.story?.onSparWin?.(p, npc);
   },
 
   sparReward(p, npc, L, won) {
@@ -310,6 +498,11 @@ export default {
     if (t.dead || !a.env) return;
     const extra = (attrOf(a, 'dex') - attrOf(t, 'dex')) / 100 + (this.world.d.items?.bonus(a, 'extra') || 0) / 100;
     if (extra > 0 && this.world.rng.chance(extra) && t.unconscious <= 0 && a.targets.includes(t)) this.attack(a, t);
+    // 撐招檢定：玩家在自己的回合結束時仍站著、且對手仍在場，才計入一回合。
+    if (a instanceof Player && !a.unconscious && !a.dead && a.env) {
+      const live = a.targets.filter((x) => x && !x.dead && x.env);
+      if (live.length) this.world.d.story?.onCombatRound?.(a, live);
+    }
   },
 
   // 北冥神功、吸星大法、乾坤大挪移、斗轉星移的發動機率：功夫越高越容易，三成起、200 級時五成
@@ -448,14 +641,20 @@ export default {
     const sp = opts.skill !== undefined ? opts.skill : S.pick(a, cat);
     const atkBoost = S.forceBoost(a, sp);
     const ap = this.attackPower(a, cat);
+    // v94：凡修大境界戰鬥壓制（L459+ 才生效；L1–458 維持 1）。
+    const lvFactor = damageFactor(a, t);
     // 輕功、招架同時激發多門時成功率加總；由哪一門應對依各門成功率高低抽出（神功的發動也看這一門）
     const dodge = this.defenseChance(a, t, 'dodge', ap, atkBoost);
     const parry = this.defenseChance(a, t, 'parry', ap, atkBoost);
+    if (t.isPlayer) {
+      const jd = w.d.jobtree?.dodgeBonus?.(t) || 0;
+      if (jd) dodge.total = Math.min(0.95, dodge.total + jd);
+    }
     t.defending = { dodge: S.weightedPick(dodge.parts), parry: S.weightedPick(parry.parts) };
     const tpl = opts.tpl || S.attackAction(a, cat, sp);
     // 斗轉星移（防守方激發在輕功）：閃開對方的絕招，並用對方那一招的五成力道反擊回去（反彈的是對方的招式，不是自己的）
     if (opts.special && this.procs(t, 'dodge', 'douzhuan-xingyi')) {
-      const would = this.mitigate(this.baseDamage(a, cat) * (opts.mult || 1) * (0.7 + rng.random() * 0.6), t);
+      const would = this.mitigate(this.baseDamage(a, cat) * (opts.mult || 1) * (0.7 + rng.random() * 0.6) * lvFactor, t);
       const back = Math.max(1, Math.round(would * 0.5));
       const move = typeof opts.special === 'string' ? `【${opts.special}】` : '這一招';
       this.msg(room, `${tpl}{HIC}但$n身形一轉，使出「斗轉星移」，$N的${move}落了空，反被原式奉還，五成力道打回$N自己身上！{NOR}`, a, t, vars, { dmg: back });
@@ -488,8 +687,12 @@ export default {
       base += a.enforce;
     }
     const I = w.d.items;
-    const crit = I && rng.chance((I.bonus(a, 'crit') || 0) / 100);
-    let dmg = this.mitigate(base * (opts.mult || 1) * (crit ? 2 : 1) * (0.7 + rng.random() * 0.6), t, I?.bonus(a, 'pierce') || 0);
+    const critChance = (I?.bonus(a, 'crit') || 0) / 100 + (a.isPlayer ? (w.d.jobtree?.critChance?.(a) || 0) : 0);
+    const crit = critChance > 0 ? rng.chance(Math.min(0.9, critChance)) : false;
+    const critFactor = crit ? 2 * (a.isPlayer ? (w.d.jobtree?.critMult?.(a) || 1) : 1) : 1;
+    let dmg = this.mitigate(base * (opts.mult || 1) * critFactor * (0.7 + rng.random() * 0.6), t, I?.bonus(a, 'pierce') || 0);
+    // 套用等級／大境界係數後再進護符、防禦、乾坤大挪移等減傷；保持至少 1 點。
+    dmg = Math.max(1, Math.round(dmg * lvFactor));
     const ward = I?.bonus(t, 'ward') || 0;
     if (ward) dmg = Math.max(1, Math.round(dmg * (1 - Math.min(40, ward) / 100)));
     if (t.guard > 0) dmg = Math.max(1, Math.round(dmg / 2));
@@ -506,6 +709,14 @@ export default {
       dmg = Math.max(1, dmg - stored);
       t.nuoyi = Math.min(t.maxHp, (t.nuoyi || 0) + stored);
     }
+    const fm = w.d.formation?.attackDamage?.(a, t, dmg);
+    if (fm) {
+      dmg = fm.dmg;
+      if (fm.note) this.msg(room, fm.note, a, t, vars, { minor: true });
+    }
+    // v99：苦境辟邪神雷 +40%（棄天帝／異度魔界等魔類目標；需已學或已激發辟邪神雷）。
+    const bixie = this.bixieMultiplier?.(a, t) || 1;
+    if (bixie > 1) dmg = Math.max(1, Math.round(dmg * bixie));
     this.msg(room, `${tpl}${crit ? '{HIY}【暴擊】{NOR}' : ''}${released ? `{HIY}【挪移之力 +${released}】{NOR}` : ''}${this.hitText(dmg, t)}${t.guard > 0 ? '（防禦擋下了一半的力道）' : ''}`, a, t, vars, { dmg });
     if (stored) this.msg(room, `{HIC}$n運起「乾坤大挪移」，將七成力道（${stored}）卸開、蓄在掌中，只受了三成。{NOR}`, a, t);
     const leech = I?.bonus(a, 'leech') || 0;
@@ -513,6 +724,8 @@ export default {
     if (a.isPlayer && rng.chance(0.25)) this.combatGain(a, cat, sp, (1 + rng.int(3)) * S.COMBAT_MULT);
     w.d.cultivate?.absorb(a, t);
     this.receiveDamage(t, dmg, a, { crit });
+    if (a.isPlayer) w.d.jobtree?.onDealDamage?.(a, t, dmg);
+    if (a.isPlayer) w.d.enchant?.onHit?.(a, t, dmg, { crit, cat });
     return { result, dmg };
   },
 
@@ -522,7 +735,8 @@ export default {
     const I = this.world.d.items;
     const wps = bare ? [] : a.weapons();
     const weaponDmg = wps.reduce((s, wp) => s + (I ? I.weaponDamage(wp) : wp.weapon.damage), 0) * (a.isPlayer ? 1 : 0.5);
-    const raw = weaponDmg + (cat === 'spells' ? attrOf(a, 'int') : attrOf(a, 'str')) / 2 + this.world.d.skills.eff(a, cat) / 3 + (a.dmgBonus || 0);
+    let raw = weaponDmg + (cat === 'spells' ? attrOf(a, 'int') : attrOf(a, 'str')) / 2 + this.world.d.skills.eff(a, cat) / 3 + (a.dmgBonus || 0);
+    if (a.isPlayer) raw *= this.world.d.jobtree?.damageMult?.(a, cat) || 1;
     return raw * (a.enraged || 1);
   },
 
@@ -542,10 +756,51 @@ export default {
   },
 
   receiveDamage(t, dmg, a, opts = {}) {
+    if (this.world.d.jobtree && t.isPlayer) dmg = this.world.d.jobtree.reduceDamage(t, dmg, a);
+    if (this.world.d.formation) dmg = this.world.d.formation.reduceDamage(t, dmg, a);
+    // v94：所有入口的傷害先夾成有限整數；上限兼顧 1110 級 NPC 的氣血與超額擊殺，
+    // 但不讓非法值（NaN／Infinity／負數）把 hp 變成 Infinity 或回血。
+    let incoming = Number(dmg);
+    if (!Number.isFinite(incoming) || incoming <= 0) incoming = 1;
+    const hitCap = Math.min(MAX_HIT_DAMAGE, Math.max(1_000_000, (Number(t.maxHp) || 1) * 1000));
+    dmg = Math.max(1, Math.min(hitCap, Math.round(incoming)));
+    // v99：w-xiuzhen 丹武減傷（優先 bridge fanren 的 hybridDamageReduction／martialResistance；其他區域不受影響）。
+    if (t.isPlayer) {
+      const hr = hybridDamageReduction(t);
+      if (hr > 0) dmg = Math.max(1, Math.round(dmg * (1 - hr)));
+    }
+    // 法提瑪共鳴代償防禦：玩家在 MH 上、已蓄勢 guard，且這一擊本來會令氣血歸零時，
+    // 由光盾承傷並保留 1 點氣血＋回復部分氣血（mecha.triggerGuard 會消耗共鳴與冷卻）。
+    if (t.isPlayer && t.mech && t.hp - dmg <= 0 && this.world.d.mecha?.armedResonance?.(t, 'guard')) {
+      const g = this.world.d.mecha.triggerGuard(t);
+      if (g) {
+        this.msg(t.room(), `{HIM}${g.label}！${t.name}的座機與法提瑪的共鳴化為光盾，致命傷被硬生生抵銷！{NOR}`, a, t, {}, { minor: true });
+        return;
+      }
+    }
+    // v99：記錄 NPC 受到的傷害占比（供越級跳級判定：需玩家傷害占比 ≥30%；友方模擬玩家計入其盟主）。
+    if (t instanceof Npc) {
+      const key = a?.isPlayer ? a.id : (a?.ally?.leader?.isPlayer ? a.ally.leader.id : 'other');
+      t.damageBy = t.damageBy || {};
+      t.damageBy[key] = (Number(t.damageBy[key]) || 0) + dmg;
+      t.damageTotal = (Number(t.damageTotal) || 0) + dmg;
+    }
     t.hp -= dmg;
     if (t.isPlayer) this.world.d.login.sendVitals(t);
+    const subdueOwner = t instanceof Npc ? (a?.isPlayer ? a : (t.spar?.player || null)) : null;
+    if (subdueOwner && this.world.d.story?.isSubdueTarget?.(subdueOwner, t.protoId || t.id) && t.hp <= 0) {
+      // 制服檢定：即使最後一擊超過傷害，也不可令真身死亡；夾到指定血量並由 endSpar 判定勝利。
+      const thr = this.world.d.story?.sparThreshold?.(subdueOwner, t.protoId || t.id) ?? 0.2;
+      t.hp = Math.max(1, Math.floor(t.maxHp * thr));
+      t.knockedOut = false;
+      t.unconscious = 0;
+      this.msg(t.room(), `{HIR}${t.name}氣血見底，身形一軟跪倒在地——只聽得「住手！」的喝聲，他已無力再戰！{NOR}`, a, t);
+      this.stopFight(a, t);
+      return;
+    }
     if (t.hp > 0) {
-      if (a && !this.lethal(a, t) && !t.killers.has(a) && t.hp < t.maxHp * 0.5 && t.targets.includes(a)) {
+      const threshold = subdueOwner ? (this.world.d.story?.sparThreshold?.(subdueOwner, t.protoId || t.id) ?? 0.5) : 0.5;
+      if (a && !this.lethal(a, t) && !t.killers.has(a) && t.hp <= t.maxHp * threshold && t.targets.includes(a)) {
         const room = t.room();
         const sparring = t.spar?.player === a || a.spar?.player === t;
         this.msg(room, sparring ? '$n收住招式，向後一躍：「好，就到這裡。」' : '$n向後一躍，拱手說道：「承讓了！」', a, t);
@@ -598,6 +853,25 @@ export default {
     const w = this.world;
     const room = t.room();
     if (t.dead) return;
+    // 制服（subdue）目標的保險：即使有致命傷害，也不可令其死亡；夾到規定血量並讓切磋以制服收場。
+    if (t instanceof Npc) {
+      const tid = t.protoId || t.id;
+      let owner = null;
+      if (killer?.isPlayer && w.d.story?.isSubdueTarget?.(killer, tid)) owner = killer;
+      else if (t.spar?.player?.isPlayer && w.d.story?.isSubdueTarget?.(t.spar.player, tid)) owner = t.spar.player;
+      if (owner) {
+        const thr = w.d.story?.sparThreshold?.(owner, tid) ?? 0.2;
+        t.hp = Math.max(1, Math.floor(t.maxHp * thr));
+        t.dead = false;
+        t.knockedOut = false;
+        t.unconscious = 0;
+        if (room) this.msg(room, `{HIR}${t.name}仆倒在地，卻仍有氣息——制服檢定不可取他性命！{NOR}`, killer || owner, t);
+        if (t.spar?.player === owner) this.stopFight(owner, t);
+        else if (killer) this.stopFight(killer, t);
+        return;
+      }
+    }
+    w.d.formation?.onDeath?.(t);
     if (room) this.msg(room, '{HIR}$n慘叫一聲，倒在地上，死了。{NOR}', killer || t, t);
     this.stopAll(t);
     if (t instanceof Player) return w.d.death.playerDie(t, killer);
@@ -628,6 +902,12 @@ export default {
       this.reward(player, t, corpse);
       w.d.team?.share(player, t);
       w.d.quest?.onKill(player, t);
+      // v99：只有玩家明設 level 進度時才自動結算越級跳級；傷害占比以 receiveDamage 的累計為準（無紀錄則視為全額）。
+      if (w.d.leveling?.isActive?.(player)) {
+        const total = Number(t.damageTotal) || 0;
+        const share = total > 0 ? Math.max(0, Math.min(1, (Number(t.damageBy?.[player.id]) || 0) / total)) : 1;
+        w.d.leveling.onEnemyDefeated(player, t, share, { fromCombat: true });
+      }
       if (player.settings?.autoloot && player.room() === room) this.loot(player, corpse, true);
     }
     // 80 級以上非複數型對手一律公告（包含比玩家低、人物、Boss、師門師父與非野獸怪物）；已由「以弱勝強」公告者不重複。
@@ -858,6 +1138,12 @@ export default {
     let exp = Math.round((10 + L * L * 1.5) * factor * share * (npc.rank === 'boss' ? 2 : npc.rank === 'elite' ? 1.5 : 1) * (npc.summoned ? 0.3 : 1));
     if (w.state.comet?.active) exp = Math.round(exp * 1.5);
     exp = Math.round(exp * (w.d.nation?.expBonus(p) || 1));
+    // v99：小幅越級經驗倍率（3–9 級差：1.5→2.5 倍）；只在玩家明設 level 時生效，舊玩家 exp 完全不變。
+    let gapMult = 1;
+    if (w.d.leveling?.isActive?.(p)) {
+      gapMult = Number(w.d.leveling.smallGapMultiplier?.(p, npc)) || 1;
+      if (gapMult > 1) exp = Math.round(exp * gapMult);
+    }
     const pot = Math.round(exp / 2) + 1;
     p.exp += exp;
     p.pot = Math.min(this.potCap(p), p.pot + pot);
@@ -871,8 +1157,12 @@ export default {
       p.kills++;
       p.fame += Math.max(0, Math.floor(L / 10));
     }
-    p.tell(`{HIG}你${share < 1 ? '和隊友一起作戰，' : ''}獲得了 ${exp} 點經驗、${pot} 點潛能。{NOR}\n`);
+    p.tell(`{HIG}你${share < 1 ? '和隊友一起作戰，' : ''}獲得了 ${exp} 點經驗、${pot} 點潛能。${gapMult > 1 ? `（越級歷練 ×${gapMult}）` : ''}{NOR}\n`);
     w.d.fatima?.onKill(p, npc);
+  },
+
+  onEnemyDefeated(player, enemy, damageShare = 1, opts = {}) {
+    return this.world.d.leveling?.onEnemyDefeated?.(player, enemy, damageShare, opts) ?? { leaped: false };
   },
 
   potCap(p) {

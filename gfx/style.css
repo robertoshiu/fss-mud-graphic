@@ -63,6 +63,12 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .paste-box { margin-top: 12px; }
 .paste-box textarea, .save-text { width: 100%; font: 12px/1.4 ui-monospace, monospace; background: var(--panel2); color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; resize: vertical; }
 .title-note { color: var(--dim); font-size: 12px; text-align: center; margin: 10px 0 0; }
+.text-picker { margin-top: 12px; padding: 10px 12px; text-align: left; background: rgba(10, 15, 28, 0.55); border: 1px solid var(--line); border-radius: 10px; max-height: 46vh; overflow: auto; }
+.tp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--gold); font-family: var(--serif); letter-spacing: 0.08em; }
+.tp-close { padding: 2px 8px; min-height: 0; font-size: 12px; }
+.tp-note { color: var(--dim); font-size: 12px; line-height: 1.65; margin: 4px 0 8px; }
+.text-picker .char { width: 100%; }
+.text-picker .char .go { white-space: nowrap; }
 .char-list { display: grid; gap: 8px; }
 .char { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; text-align: left; padding: 10px 12px; }
 .char canvas { width: 48px; height: 48px; }
@@ -165,6 +171,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .people .tags .t-fight { color: var(--red); }
 .people .tags .t-sim { color: #7bd389; }
 .people .tags .lv { color: #e8edf7; font-weight: 700; font-variant-numeric: tabular-nums; }
+.people .npc-mark { color: var(--gold); font-weight: 800; margin-right: 4px; text-shadow: 0 0 6px rgba(230, 195, 106, 0.35); }
 .people .q { display: flex; gap: 4px; }
 .people .q button { padding: 0; width: 27px; height: 27px; font-size: 12px; border-radius: 8px; }
 .people .q button .ico { width: 15px; height: 15px; }
@@ -285,6 +292,12 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .qcard .qh .muted { margin-left: auto; font-size: 12px; }
 .qcard p { margin: 6px 0; line-height: 1.6; }
 .qcard .qp { font-size: 12px; color: var(--gold); margin-top: 4px; }
+.qguide { margin-top: 4px; padding-top: 6px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 4px; }
+.qguide-row { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.55; }
+.qguide-k { flex: 0 0 auto; color: var(--gold); font-weight: 700; white-space: nowrap; }
+.qguide-v { flex: 1 1 auto; color: var(--ink); overflow-wrap: anywhere; }
+.qguide-command .qguide-v { font-family: var(--mono); color: #c8f7ff; }
+.qguide-prerequisite .qguide-v { color: #d7dceb; }
 .tips { margin: 0; padding-left: 20px; line-height: 1.8; }
 /* 萬王之王：國旗、國家視窗 */
 .flag { display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; background: var(--fc, #8a93a6);

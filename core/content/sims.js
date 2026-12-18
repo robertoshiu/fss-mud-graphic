@@ -7,6 +7,8 @@
 // 這個檔案產生一個沒有房間的區域「sim」：NPC 原型與新的內功秘笈都放在這裡。
 
 import { SIM_GEAR } from './sect-gear.js';
+import { EXTRA_SIM_SECTS } from './extra-sects.js';
+import { FANREN_SIM_SECTS } from './fanren-sects.js';
 
 const SIM_NOTE = '（這是一位模擬玩家：inspect 可以查看完整狀態與可掉落物品。不會主動攻擊你。）';
 
@@ -114,7 +116,7 @@ export const SIM_SECTS = [
     id: 'tianmo', zone: 'w-pili', name: '魔界', force: 'tianmo-xinfa', cat: 'unarmed', weapon: 'w-pili/tianmo-claw', wear: ['w-pili/tianmo-robe'],
     manual: 'w-pili/tianmo-manual', bonusDrops: [{ item: 'w-pili/tianmo-token', chance: 0.15 }],
     moves: ['「魔源心極」', '「天魔掌」', '「萬魔朝宗」', '「血魔爪」'],
-    members: [{ key: 'xuemo', name: '血魔', eng: 'Xuemo', gender: 'male' }, { key: 'yinji', name: '陰姬', eng: 'Yinji', gender: 'female' }],
+    members: [{ key: 'xuemo', name: '血魔', eng: 'Xuemo', gender: 'male' }, { key: 'yinji', name: '陰姬夫人', eng: 'Yinji', gender: 'female' }],
   },
   {
     id: 'shenzu', zone: 'w-pili', name: '天外神族', force: 'jiuxie-yushen', cat: 'blade', weapon: 'w-pili/shenzu-blade', wear: ['w-pili/shenzu-armor'],
@@ -128,7 +130,7 @@ export const SIM_SECTS = [
     id: 'wudang', zone: 'w-xiuzhen', name: '武當派', force: 'taiji-xinfa', cat: 'sword', weapon: 'common/steel-sword', wear: ['common/robe'],
     manual: 'w-xiuzhen/taiji-scroll', bonusDrops: [{ item: 'w-xiuzhen/wudang-token', chance: 0.15 }],
     moves: ['「太極劍」', '「三環套月」', '「大魁星」', '「燕子抄水」'],
-    members: [{ key: 'songyuan', name: '宋遠', eng: 'Songyuan', gender: 'male' }, { key: 'yinxiu', name: '殷秀', eng: 'Yinxiu', gender: 'female' }],
+    members: [{ key: 'songyuan', name: '宋遠山', eng: 'Songyuan', gender: 'male' }, { key: 'yinxiu', name: '殷秀', eng: 'Yinxiu', gender: 'female' }],
   },
   {
     id: 'quanzhen', zone: 'w-xiuzhen', name: '全真教', force: 'xiantian-gong', cat: 'sword', weapon: 'w-xiuzhen/quanzhen-tiangang-sword', wear: ['w-xiuzhen/quanzhen-gold-robe'],
@@ -199,9 +201,9 @@ export const SIM_SECTS = [
   { id: 'baituo', zone: 'w-xiake', name: '白駝山', force: 'nilian-jiuyin', cat: 'staff', weapon: 'common/quarterstaff', wear: ['common/cloth'],
     manual: 'w-xiake/reversed-jiuyin', moves: ['「蛤蟆功」', '「靈蛇杖法」', '「神駝雪山掌」', '「逆轉經脈」'], mem: [['歐陽燁', 'm'], ['白駝女', 'f']] },
   { id: 'xingxiu', zone: 'w-xiake', name: '星宿派', force: 'huagong-dafa', cat: 'unarmed', weapon: 'common/knuckles', wear: ['common/cloth'],
-    manual: 'w-xiake/huagong-manual', moves: ['「抽髓掌」', '「腐屍毒」', '「三陰蜈蚣爪」', '「煉心彈」'], mem: [['摘星子', 'm'], ['阿紫', 'f']] },
+    manual: 'w-xiake/huagong-manual', moves: ['「抽髓掌」', '「腐屍毒」', '「三陰蜈蚣爪」', '「煉心彈」'], mem: [['摘星子', 'm'], ['紫兒', 'f']] },
   { id: 'shenlong', zone: 'w-xiake', name: '神龍教', cat: 'unarmed', weapon: 'common/knuckles', wear: ['common/cloth'],
-    moves: ['「英雄三招」', '「美人三招」', '「神龍擺尾」', '「化骨綿掌」'], mem: [['許雪亭', 'm'], ['方綺', 'f']] },
+    moves: ['「英雄三招」', '「美人三招」', '「神龍擺尾」', '「化骨綿掌」'], mem: [['許雪娘', 'm'], ['方綺', 'f']] },
   { id: 'lingjiu', zone: 'w-xiake', name: '靈鷲宮', force: 'lingjiu-force', cat: 'unarmed', weapon: 'w-xiake/lingjiu-cold-ring', wear: ['w-xiake/lingjiu-palace-robe'],
     manual: 'w-xiake/lingjiu-manual', bonusDrops: [{ item: 'w-xiake/lingjiu-token', chance: 0.15 }],
     moves: ['「天山折梅手」', '「天山六陽掌」', '「生死符」', '「八荒六合」'], mem: [['梅霜', 'f'], ['竹劍', 'f']] },
@@ -209,7 +211,7 @@ export const SIM_SECTS = [
     manual: 'w-xiake/wudu-manual', bonusDrops: [{ item: 'w-xiake/wudu-token', chance: 0.15 }],
     moves: ['「千蛛萬毒手」', '「金蛇鞭」', '「蝕骨針」', '「五毒神掌」'], mem: [['藍鳳', 'f'], ['岑其', 'm']] },
   { id: 'dali', zone: 'w-xiake', name: '大理段氏', cat: 'unarmed', weapon: 'common/knuckles', wear: ['common/robe'],
-    moves: ['「一陽指」', '「六脈神劍」', '「少商劍」', '「中衝劍」'], mem: [['段慶', 'm'], ['木婉', 'f']] },
+    moves: ['「一陽指」', '「六脈神劍」', '「少商劍」', '「中衝劍」'], mem: [['段慶', 'm'], ['木婉兒', 'f']] },
   { id: 'xueshan', zone: 'w-xiake', name: '雪山派', cat: 'sword', weapon: 'common/iron-sword', wear: ['common/leather-armor'],
     moves: ['「雪山劍法」', '「老枝橫斜」', '「雪泥鴻爪」', '「梅雪爭春」'], mem: [['白萬', 'm'], ['花萬紫', 'f']] },
 
@@ -277,16 +279,25 @@ export const SIM_SECTS = [
     moves: ['「封山劍法」', '「玄蘇劍氣」', '「松濤不絕」', '「封山鎖雲」'], mem: [['柳明', 'm'], ['林遠', 'm']] },
   { id: 'baixiang', zone: 'w-eastern', name: '白象寺', force: 'baixiang-force', cat: 'unarmed', weapon: 'w-eastern/baixiang-beads', wear: ['w-eastern/baixiang-kasaya'],
     manual: 'w-eastern/baixiang-manual', bonusDrops: [{ item: 'w-eastern/baixiang-token', chance: 0.15 }],
-    moves: ['「白象點頭」', '「佛光掌」', '「象鼻捲雲」', '「白象推山」'], mem: [['無相', 'm'], ['無我', 'm']] },
+    moves: ['「白象點頭」', '「佛光掌」', '「象鼻捲雲」', '「白象推山」'], mem: [['無相子', 'm'], ['無我', 'm']] },
   { id: 'jiangjin', zone: 'w-dream', name: '江津武館', force: 'yongchun-force', cat: 'unarmed', weapon: 'w-dream/jiangjin-gloves', wear: ['w-dream/jiangjin-uniform'],
     manual: 'w-dream/jiangjin-manual', bonusDrops: [{ item: 'w-dream/jiangjin-token', chance: 0.15 }],
-    moves: ['「攤手」', '「膀手」', '「日字衝拳」', '「黐手連環」'], mem: [['梁小虎', 'm'], ['陳阿九', 'm']] },
+    moves: ['「攤手」', '「膀手」', '「日字衝拳」', '「黐手連環」'], mem: [['梁小虎', 'm'], ['陳九', 'm']] },
   { id: 'xiake-quanzhen', zone: 'w-xiake', name: '全真教', force: 'xiantian-gong', cat: 'sword', weapon: 'w-xiake/xiake-quanzhen-star-sword', wear: ['w-xiake/xiake-quanzhen-purple-robe'],
     manual: 'w-xiake/xiake-quanzhen-manual', bonusDrops: [{ item: 'w-xiake/xiake-quanzhen-token', chance: 0.15 }],
     moves: ['「天罡北斗劍」', '「同歸劍」', '「定陽針」', '「全真劍法」'], mem: [['尹志平', 'm'], ['趙志敬', 'm']] },
   { id: 'jinshi', zone: 'w-fengyun', name: '金獅鏢局', force: 'jinshi-force', cat: 'blade', weapon: 'w-fengyun/jinshi-blade', wear: ['w-fengyun/jinshi-garb'],
     manual: 'w-fengyun/jinshi-manual', bonusDrops: [{ item: 'w-fengyun/jinshi-token', chance: 0.15 }],
     moves: ['「獅吼刀」', '「金獅擺尾」', '「鏢旗斬」', '「厚背劈山」'], mem: [['石勇', 'm'], ['金彪', 'm']] },
+  { id: 'zhonghua', zone: 'w-fengyun', name: '中華閣', force: 'zhonghua-force', cat: 'sword', weapon: 'w-fengyun/zhonghua-sword', wear: ['w-fengyun/zhonghua-robe'],
+    manual: 'w-fengyun/zhonghua-manual', bonusDrops: [{ item: 'w-fengyun/zhonghua-token', chance: 0.15 }],
+    moves: ['「萬劍歸宗」', '「莫名劍法」', '「無名劍氣」', '「萬流歸海」'], mem: [['岑墨', 'm'], ['晏清', 'f']] },
+  { id: 'wushen', zone: 'w-fengyun', name: '無神絕宮', force: 'bumie-jinshen', cat: 'unarmed', weapon: 'w-fengyun/wushen-war-gauntlets', wear: ['w-fengyun/wushen-heavy-armor'],
+    manual: 'w-fengyun/wushen-golden-manual', bonusDrops: [{ item: 'w-fengyun/wushen-palace-token', chance: 0.15 }],
+    moves: ['「無神絕功」', '「殺拳」', '「無神崩天」', '「絕心一劍」'], mem: [['屠鋒', 'm'], ['厲雪', 'f']] },
+  { id: 'tianmen', zone: 'w-fengyun', name: '天門', force: 'shengxin-jue', cat: 'sword', weapon: 'w-fengyun/tianmen-star-sword', wear: ['w-fengyun/tianmen-star-robe'],
+    manual: 'w-fengyun/tianmen-sacred-manual', bonusDrops: [{ item: 'w-fengyun/tianmen-star-token', chance: 0.15 }],
+    moves: ['「天極劍法」', '「地極劍氣」', '「天極滅世」', '「破軍七殺」'], mem: [['星衡', 'm'], ['玄霜', 'f']] },
   { id: 'priest', zone: 'w-kok', name: '牧師公會', force: 'priest-force', cat: 'staff', weapon: 'w-kok/priest-staff', wear: ['w-kok/priest-robe'],
     manual: 'w-kok/priest-manual', bonusDrops: [{ item: 'w-kok/priest-token', chance: 0.15 }],
     moves: ['「聖光祝禱」', '「治癒之手」', '「神聖震擊」', '「驅邪審判」'], mem: [['明維斯特', 'm'], ['愛凡斯', 'f']] },
@@ -308,6 +319,27 @@ export const SIM_SECTS = [
 ];
 
 // 新的內功秘笈（沒有固定出處，由模擬玩家掉落）
+// ---------- 78 門派擴充：新增 15 個門派的模擬玩家＋星際賞金獵人團（共 +16 團） ----------
+SIM_SECTS.push(...EXTRA_SIM_SECTS);
+for (const s of EXTRA_SIM_SECTS) if (s.zone === 'capital') { s.zones = HOME; s.levels = [5, 100]; }
+// 《凡人修仙傳・人界篇》54 位模擬玩家（19 派）：加總後 222 位。
+SIM_SECTS.push(...FANREN_SIM_SECTS);
+
+// 7 個原本只有模擬玩家的門派轉正：改用正式門派的內功、兵器、防裝、秘笈與信物掉落（SIM_GEAR 已存在）。
+const CONVERTED_SIM_INFO = {
+  emei: 'emei-force', kongtong: 'kongtong-force', baituo: 'nilian-jiuyin', xingxiu: 'huagong-dafa',
+  shenlong: 'shenlong-force', dali: 'dali-force', xueshan: 'xueshan-force',
+};
+for (const [id, force] of Object.entries(CONVERTED_SIM_INFO)) {
+  const s = SIM_SECTS.find((x) => x.id === id);
+  if (!s) continue;
+  s.force = force;
+  s.weapon = `w-xiake/${id}-weapon`;
+  s.wear = [`w-xiake/${id}-robe`];
+  s.manual = `w-xiake/${id}-manual`;
+  s.bonusDrops = [{ item: `w-xiake/${id}-token`, chance: 0.15 }];
+}
+
 const MANUALS = {
   'luohan-manual': ['《羅漢伏魔神功》秘本', ['luohan manual', 'book', '羅漢伏魔神功'], 'luohan-fumo', '少林寺羅漢堂代代相傳的行氣經脈圖，與俠客島十八泥人身上的圖形如出一轍。'],
   'yunv-manual': ['《玉女心經》抄本', ['yunv manual', 'book', '玉女心經'], 'yunv-xinjing', '古墓派的內功心經，開篇便是「十二少、十二多」的養生正訣，字跡清麗。'],

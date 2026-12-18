@@ -35,6 +35,7 @@ export default {
     const who = l.mech ? `${l.name}駕駛的${l.mech.name}` : l.name;
     if (from && !opts.silent) from.broadcast(l.mech ? `${who}發出低沉的轟鳴，往${dname}邁步而去。\n` : `${who}往${dname}離開。\n`, l);
     l.moveTo(target);
+    if (l.isPlayer) w.d.formation?.onMove?.(l, from, target);
     if (!opts.silent) target.broadcast(l.mech ? `大地一陣震動，${who}走了過來。\n` : `${who}走了過來。\n`, l);
     if (l instanceof Player) {
       if (target.has('recall')) l.recall = target.id;
@@ -42,6 +43,7 @@ export default {
       this.poems(l, target);
       w.d.login.sendRoom(l);
       w.d.quest?.onEnter(l, target);
+      w.d.guide?.onEnterRoom?.(l, target);
       if (from?.zone !== target.zone) w.d.sim?.onEnter(l, target);
       if (target.zone === 'capital') w.d.guide?.hint(l, 'capital');
       if (target.id === 'gate/hall') w.d.guide?.hint(l, 'gate');
@@ -60,6 +62,7 @@ export default {
     const from = l.room();
     if (from && msgOut) from.broadcast(msgOut, l);
     l.moveTo(target);
+    if (l instanceof Player) this.world.d.formation?.onMove?.(l, from, target);
     if (msgIn) target.broadcast(msgIn, l);
     if (l instanceof Player) {
       if (target.has('recall')) l.recall = target.id;
@@ -67,6 +70,7 @@ export default {
       this.poems(l, target);
       this.world.d.login.sendRoom(l);
       this.world.d.quest?.onEnter(l, target);
+      this.world.d.guide?.onEnterRoom?.(l, target);
       if (from?.zone !== target.zone) this.world.d.sim?.onEnter(l, target);
     }
     if (l.isPlayer) this.world.d.fatima?.follow(l);
@@ -94,6 +98,8 @@ export default {
     const w = this.world;
     const room = me.room();
     if (!room) return;
+    if (me.isPlayer) w.d.guide?.tick(me);
+    const marks = me.isPlayer ? (w.d.ui?.npcMarks?.(me, room) || {}) : {};
     let out = `{HIC}${room.name}{NOR}`;
     if (me.wiz > 0) out += ` {CYN}[${room.id}]{NOR}`;
     out += ' - \n';
@@ -125,7 +131,8 @@ export default {
     for (const line of items) out += `  ${line}\n`;
     for (const l of room.livings()) {
       if (l === me) continue;
-      out += `  ${this.livingLine(l, true, me)}\n`;
+      const mark = l.protoId ? marks[l.protoId]?.mark : null;
+      out += `  ${this.livingLine(l, true, me, mark)}\n`;
     }
     me.tell(out);
   },
@@ -153,7 +160,7 @@ export default {
   },
 
   // viewer 有值時，可攻擊的 NPC 名字依難度上色（綠＝輕鬆、黃＝相當、紅＝危險、紫＝別碰）
-  livingLine(l, linked = false, viewer = null) {
+  livingLine(l, linked = false, viewer = null, mark = null) {
     const w = this.world;
     let s = '';
     if (l.mech) s += `{HIW}【${l.mech.name}】{NOR}`;
@@ -164,6 +171,7 @@ export default {
     const name = linked ? link(`look ${this.keyword(l)}`, l.short(), l instanceof Player ? 'player' : l.sim ? 'sim' : 'npc') : l.short();
     const color = viewer && !(l instanceof Player) && !w.d.combat.isProtected(l) && !l.isFatima ? w.d.combat.diffColor(viewer, l) : '';
     s += color ? `${color}${name}{NOR}` : name;
+    if (mark) s += ` ${[...mark].map((ch) => ch === '!' ? '{YEL}!{NOR}' : '{HIG}?{NOR}').join('')}`;
     // 可以打的 NPC 標出等級；剛輸給他或打不過的另外標記
     if (color && l.level) {
       s += ` {WHT}Lv${l.level}{NOR}`;

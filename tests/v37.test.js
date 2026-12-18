@@ -9,18 +9,18 @@ const strip = (t) => t.replace(/\{[A-Z]+\}/g, '');
 // 十個區域各一位入門師父（目前內容一定存在）
 const REGION_MASTERS = [
   ['星團', 'capital/training-yard', '懷園', 'knight'],
-  ['東方故事', 'w-eastern/east-temple', '柳東蘆', 'fengshan'],
+  ['東方故事', 'w-eastern/east-temple', '陸青崖', 'fengshan'],
   ['異想世界', 'w-dream/clock-tower', '張天師', 'yufa'],
   ['再戰江湖', 'w-jianghu/zhengqi-hall', '寧中則', 'huashan'],
   ['俠客古道', 'w-xiake/tomb-hall', '小龍女', 'gumu'],
   ['風雲城', 'w-fengyun/entry', '秦霜', 'tianxia'],
   ['坦格拉美亞', 'w-kok/adv-house', '蓋茲', 'warrior'],
   ['失落的國度', 'w-lost/bell-tower', '米瑞安', 'temple'],
-  ['金庸修真錄', 'w-xiuzhen/wudang', '張三豐', 'wudang'],
+  ['金庸修真錄', 'w-xiuzhen/wudang', '宋青書', 'wudang'],
   ['苦境武林', 'w-pili/haofa-hall', '玉離經', 'rumen'],
 ];
 
-test('十個區域可以同時各拜一位師父；同一區域不能再拜第二位', async () => {
+test('十個區域可以同時各拜一位師父；星團同一區域不能再拜第二位（苦境／俠客／風雲可多拜一位見 v58）', async () => {
   const w = makeWorld();
   const c = await newChar(w);
   const p = c.player;
@@ -30,12 +30,13 @@ test('十個區域可以同時各拜一位師父；同一區域不能再拜第�
     const sect = p.sectInRegion(region);
     assert.ok(sect, `${region} 拜師失敗`);
     assert.equal(sect.family, family, `${region} 應拜入 ${family}`);
-    const npc = p.room().livings().find((l) => l.master?.family === family);
+    const npc = p.room().livings().find((l) => l.master?.family === family && l.master.rank === 1);
     assert.equal(sect.master, npc?.protoId);
   }
   assert.equal(p.sectList().length, 10, '十個區域可以同時保有師門');
   assert.equal(p.family, 'rumen', '主要門派是最後拜入的那個');
-  assert.deepEqual(new Set(Object.keys(p.families)), new Set(REGION_MASTERS.map(([r]) => r)));
+  assert.deepEqual(new Set(p.sectList().map((x) => x.region)), new Set(REGION_MASTERS.map(([r]) => r)), '十個區域各有一門');
+  assert.deepEqual(new Set(Object.keys(p.families)), new Set(p.sectList().map((x) => x.family)), 'families 以門派 id 為鍵');
   // 星團已拜騎士團，不能再拜魔導院（同區只能一位）
   goto(w, p, 'capital/mage-tower');
   const refused = strip(await c.cmd('bai 羅蘭'));
@@ -181,7 +182,7 @@ test('多師門存檔與舊存檔遷移：families 寫入存檔，舊 family 自
   goto(w, p, 'w-jianghu/zhengqi-hall');
   await c.cmd('bai 寧中則');
   const data = p.toJSON();
-  assert.ok(data.families && data.families['星團'] && data.families['再戰江湖']);
+  assert.ok(data.families && data.families.knight && data.families.huashan && data.families.knight.region === '星團' && data.families.huashan.region === '再戰江湖', 'families 以門派 id 為鍵並記錄區域');
   const p2 = Player.fromJSON(w, data);
   assert.equal(p2.sectList().length, 2);
   assert.equal(p2.sectInRegion('星團').family, 'knight');
@@ -198,6 +199,11 @@ test('多師門存檔與舊存檔遷移：families 寫入存檔，舊 family 自
   const p4 = Player.fromJSON(w, { ...old, family: 'knight', master: 'capital/knight-senior', contrib: 3 });
   assert.equal(p4.sectInRegion('星團').family, 'knight');
   assert.equal(p4.sectInRegion('星團').contrib, 3);
+  // 舊版 families[區域] 存檔（兩區）自動遷移成新的 families[familyId] 格式。
+  const oldRegionMap = Player.fromJSON(w, { ...old, family: null, families: { '星團': { family: 'knight', master: 'capital/knight-senior', contrib: 2 }, '俠客古道': { family: 'gumu', master: 'w-xiake/xiao-longnv', contrib: 4 } } });
+  assert.deepEqual(oldRegionMap.sectList().map((s) => `${s.family}@${s.region}:${s.contrib}`), ['knight@星團:2', 'gumu@俠客古道:4']);
+  assert.equal(oldRegionMap.sectInRegion('星團').family, 'knight');
+
   // 壞掉的 families 資料（null、字串、未知門派、錯誤區域、__proto__）不會讓角色載不進來
   const brokenData = {
     ...old, family: null, master: null,
@@ -210,7 +216,7 @@ test('多師門存檔與舊存檔遷移：families 寫入存檔，舊 family 自
   broken.families['金庸修真錄'] = { family: 'nope' };
   assert.equal(broken.sectList().length, 1);
   broken.family = null;
-  broken.families['再戰江湖'] = null;
+  broken.families.huashan = null;
   assert.equal(broken.sectList().length, 0);
 });
 
@@ -231,6 +237,7 @@ test('同區換門派要先叛出；掌門親傳弟子更新該區師父；沒�
   assert.equal(p.skills['zixia-shengong'] || 0, 0);
   // 騎士團掌門（rank 2）收親傳弟子：更新的是星團這筆師門
   goto(w, p, 'capital/knight-hall');
+  p.addSectContrib('knight', 20);
   await c.cmd('bai 艾夏');
   assert.equal(p.sectInRegion('星團').family, 'knight');
   assert.equal(p.sectInRegion('星團').master, 'capital/knight-master');
@@ -256,7 +263,7 @@ test('同名門派分屬不同區域：betray 同名時要求指定世界；同�
   goto(w, p, 'w-xiake/banruo-hall');
   await c.cmd('bai 澄觀');
   goto(w, p, 'w-xiuzhen/shaolin');
-  await c.cmd('bai 掃地僧');
+  await c.cmd('bai 玄慈');
   assert.equal(p.sectInRegion('俠客古道').family, 'shaolin');
   assert.equal(p.sectInRegion('金庸修真錄').family, 'xiuzhen-shaolin');
   assert.equal(p.sectList().length, 2);
@@ -319,7 +326,7 @@ test('skills <玩家> 在對方已拜師後仍正常顯示；皇極門弟子學�
   const c = await newChar(w, 'gamma', '阿丙');
   const p = c.player;
   goto(w, p, 'w-dream/plaza');
-  await c.cmd('bai 龍青雲');
+  await c.cmd('bai 龍淵');
   assert.equal(p.family, 'huangji');
   assert.ok(w.d.skills.performGuide(p).some((g) => g.skill === 'huangji-fist'), '皇極驚天拳要在本門絕招指引');
   const perf = strip(await c.cmd('perform'));

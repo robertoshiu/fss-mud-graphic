@@ -3,6 +3,15 @@
 // 由這裡合併進 FAMILIES／SCHOOLS，讓所有 daemon 看到的都是同一份 53 派資料。
 
 import { SECT_FAMILIES, SECT_SCHOOLS } from './content/sects.js';
+import { FANREN_REALMS, FANREN_LADDER, FANREN_LEVEL_CAP, fanrenRealmOf, fanrenStageOf, fanrenSubStage, fanrenRealmGap, fanrenLevelGap } from './fanren-realms.js';
+import { FANREN_SECT_FAMILIES } from './content/fanren-sects.js';
+
+// 門派規模較大的三個世界：每個世界可多拜一個師門（最多同時兩位師父）；其他區域仍只收一位。
+// 星團與其餘異界維持一位；總上限 = 10 個區域的基本名額 + 3 個加拜名額 = 13 門師門。
+export const EXTRA_SECT_WORLDS = Object.freeze(['苦境武林', '俠客古道', '風雲城']);
+export const SECT_SLOTS_PER_REGION = 2;
+export const sectLimit = (region) => (EXTRA_SECT_WORLDS.includes(region) ? SECT_SLOTS_PER_REGION : 1);
+export const SECT_TOTAL_SLOTS = 10 + EXTRA_SECT_WORLDS.length;
 
 // attrBonus：所有屬性（膂力、悟性、根骨、身法、福緣）的有效值加成；basicBonus：所有基本功的有效等級加成；
 // mult：技能上限的境界倍率（與 basicBonus 相同數字，1 + basicBonus）。
@@ -14,6 +23,12 @@ export const REALMS = [
   { id: 'jindan', name: '金丹', exp: 60000, neili: 600, hp: 300, jing: 120, mult: 1.25, attrBonus: 0.5, basicBonus: 0.25, item: 'jindan', trial: 'common/thunder-spirit' },
   { id: 'yuanying', name: '元嬰', exp: 250000, neili: 1200, hp: 600, jing: 250, mult: 1.35, attrBonus: 0.7, basicBonus: 0.35, item: 'yuanying', trial: 'common/heart-demon' },
   { id: 'huashen', name: '化神', exp: 1000000, neili: 2400, hp: 1200, jing: 500, mult: 1.45, attrBonus: 0.9, basicBonus: 0.45, item: 'huashen', trial: 'common/star-tribulation' },
+  // 459 級重構：化神之上再開三階（煉虛／合體／大乘），原始 exp 曲線 cbrt(exp*10+1000) 的
+  // 參考頂點 L459 約為 exp 9,670,257；境界倍率仍作用在技能上限與有效屬性上。
+  // 突破材料與天劫沿用既有「彗星核晶」與「星劫」，避免在這一階新增不可取得的物品或怪物。
+  { id: 'lianxu', name: '煉虛', exp: 2500000, neili: 4800, hp: 2400, jing: 1000, mult: 1.55, attrBonus: 1.1, basicBonus: 0.55, item: 'huashen', trial: 'common/star-tribulation' },
+  { id: 'heti', name: '合體', exp: 5000000, neili: 9600, hp: 4800, jing: 2000, mult: 1.65, attrBonus: 1.3, basicBonus: 0.65, item: 'huashen', trial: 'common/star-tribulation' },
+  { id: 'daxing', name: '大乘', exp: 9000000, neili: 19200, hp: 9600, jing: 4000, mult: 1.8, attrBonus: 1.6, basicBonus: 0.8, item: 'huashen', trial: 'common/star-tribulation' },
 ];
 
 export const FAMILIES = {
@@ -59,7 +74,7 @@ export const FAMILIES = {
     home: 'w-xiake/tomb-hall',
   },
   tianxia: {
-    name: '天下會', world: '風雲城', force: 'sanfen-guiyuan',
+    name: '天下會', world: '風雲城', force: 'sanfen-guiyuan', alignment: '反派',
     ranks: ['天下會眾', '堂主', '香主', '護法', '副幫主', '幫主'],
     home: 'w-fengyun/entry',
   },
@@ -86,9 +101,10 @@ export const FAMILIES = {
 
   // ---------- 各異界新增的 40 個當地門派（東方故事 3、異想世界 3、再戰江湖 6、俠客古道 8、風雲城 2、坦格拉美亞 3、失落的國度 4、金庸修真錄 4、苦境武林 7） ----------
   ...SECT_FAMILIES,
+  ...FANREN_SECT_FAMILIES,
 };
 
-export const NO_FAMILY_RANKS = ['平民', '習武之人', '江湖好手', '一方高手', '絕世高手', '傳說強者'];
+export const NO_FAMILY_RANKS = ['平民', '習武之人', '江湖好手', '一方高手', '絕世高手', '傳說強者', '煉虛真人', '合體尊者', '大乘仙人'];
 
 // 不屬於上列門派的武功流派（秘笈武功的 school），內功加成同流派時用；異界門派的內功也走 school
 export const SCHOOLS = {
@@ -128,3 +144,4 @@ export const ORIGINS = {
   commoner: { name: '王國平民', desc: '平凡人家長大，自小跟著長輩練過吐納（基本內功 +5）。' },
   drifter: { name: '星際流浪者', desc: '在各星系間漂泊，身手靈活（基本輕功 +5）。' },
 };
+export { FANREN_REALMS, FANREN_LADDER, FANREN_LEVEL_CAP, fanrenRealmOf, fanrenStageOf, fanrenSubStage, fanrenRealmGap, fanrenLevelGap };

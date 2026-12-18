@@ -89,6 +89,49 @@ export const MAIN = [
     done: '彗星之影的最後一絲光散進光核裡。光核安靜下來，九重光環同時發出一聲長長的鳴響，像是在道謝。你懷裡的晶片碎片化成了一枚光環——裡面流轉著九個世界的光。',
     reward: { exp: 120000, pot: 30000, gold: 50000, items: ['gate/comet-heart'], title: '萬界行者' },
   },
+  // ---------- 第三章：萬界歸一 ----------
+  {
+    id: 'fillmore-restart', title: '星團再啟',
+    desc: '九重光環的光指向星團之外。搭星港航線前往第二行星費摩爾（fly 費摩爾皇都／fillmore），在王都或費摩爾機庫為 MH 完成至少一階改裝（refit engine／armor／sword；改裝花費星團幣與碎晶），再到費摩爾競技場（fillmore/arena）與競技場主巴洛切磋（fight 巴洛／duel 巴洛）取得一次勝利。完成改裝與競技場切磋後，踏入 fillmore/arena（或輸入 quest 查看）即可推進。',
+    goal: { type: 'chapter', chapter: 'fillmore-restart', room: 'fillmore/arena' },
+    done: '費摩爾的星光落在改裝後的機甲肩甲上，競技場的歡呼久久不散。巴洛收起武器大笑：「能讓星團法公證決鬥為你見證的人，可不多了。既然你已經把機體調到最佳狀態，費摩爾皇都地下還有個更古老的東西在等你——星門裂縫深處，有股不屬於九界的星光正在甦醒。」',
+    reward: { exp: 180000, pot: 50000, gold: 60000, items: ['common/comet-core', 'common/comet-core'] },
+  },
+  {
+    id: 'sect-legacy', title: '師門真傳',
+    desc: '任一門派的師門貢獻達 50 點（contribute 查看；每日請安、師門任務、貢獻 comet 等皆可累積），並拜入該派二階掌門成為親傳弟子（bai 二階掌門），或在本派師父處以貢獻兌換一件本派鎮派信物（contribute exchange token）。貢獻與真傳條件都達成後，輸入 quest 或向任意人 ask 即可確認。',
+    goal: { type: 'chapter', chapter: 'sect-legacy' },
+    done: '師門長輩把本派最要緊的信物交到你手上，鄭重道：「本派真傳，從此在你身上。江湖路遠，莫忘師恩。」你低頭看著信物，忽然明白：走得再遠，身後也有一盞為你留著的燈。',
+    reward: { exp: 200000, pot: 60000, gold: 80000, items: ['common/comet-core', 'common/comet-core'] },
+  },
+  {
+    id: 'scholars', title: '名家論道',
+    desc: '累計完成 10 條異界劇情線，且這些劇情線涵蓋至少 4 個不同世界（stories 查看已完成的異界故事；w-xiake、w-jianghu、w-fengyun、w-pili、w-kok、w-lost、w-xiuzhen、w-eastern、w-dream）。完成後若已達標會立即推進。',
+    goal: { type: 'lines', count: 10, worlds: 4, onlyWorlds: true },
+    done: '你把走過的世界一一道來：劍氣、刀光、仙山、魔域、鬼市、妖京……天機老人擱下旱煙，難得露出讚許之色：「走過十條路不稀奇，難得的是你記得每一條路上的人。名家論道，論的不是招式，是見識與胸懷——你已有資格與萬界宗師同席。」',
+    reward: { exp: 220000, pot: 70000, gold: 90000, items: ['common/comet-core', 'common/comet-core'] },
+  },
+  {
+    id: 'realm-ascend', title: '境界破關',
+    desc: '將自身境界突破至「合體」以上（煉虛 6 → 合體 7；在煉虛圓滿後渡劫），或完成異界劇情《九重天劫・問道凌霄》（w-xiuzhen-heaven-trial）通過天劫洗禮。突破後輸入 quest／查看欄位即可確認。',
+    goal: { type: 'realm', minRealm: 7, story: 'w-xiuzhen-heaven-trial' },
+    done: '丹田中的真元如百川歸海，經脈間響起陣陣雷鳴；合體之境的門扉轟然開闊。你睜開眼，天地元氣不再只是流過身外，而是與你的呼吸、血脈、神魂合而為一。萬界之大，終於有了你真正立足的境界。',
+    reward: { exp: 260000, pot: 90000, gold: 110000, items: ['common/comet-core', 'common/comet-core', 'common/comet-core'] },
+  },
+  {
+    id: 'grandmaster', title: '宗師之證',
+    desc: '通過試煉塔第 30 層（tower 進度達 30；到王都／異界試煉塔挑戰塔守），或完成任一宗師檢定劇情（w-fengyun《王圖一夢・紫禁之巔》、w-xiuzhen-heaven-trial《九重天劫・問道凌霄》、w-pili-shenzhou-finale《神州終戰・降臨之劫》），即可取得宗師之證。',
+    goal: { type: 'trial', tower: 30, stories: ['w-fengyun', 'w-xiuzhen-heaven-trial', 'w-pili-shenzhou-finale'] },
+    done: '三十層的塔門在你身後緩緩合上，掌心的宗師印記仍餘熱未散。你回頭望去，那些曾經高不可攀的名字，如今都成了你走過的路標。江湖上的人開始稱你「宗師」——你知道，這不只是稱號，而是一份要替後來者點燈的責任。',
+    reward: { exp: 320000, pot: 120000, gold: 150000, items: ['common/comet-core', 'common/comet-core', 'common/comet-core'] },
+  },
+  {
+    id: 'peak', title: '萬界巔峰',
+    desc: '前往費摩爾紅岩高地深處（fillmore/red-rock），擊敗由九界回聲凝成的「彗星本源・超維星影」（L420；建議組隊、備足丹藥；可先擊敗競技場地下時空裂縫的星骸副將歷練）。這是萬界歸一的最終一戰。',
+    goal: { type: 'kill', target: 'fillmore/comet-overlord', count: 1 },
+    done: '超維星影的九重光影一層層碎裂，最後化作一枚溫熱的本源結晶落在你掌心。萬界星門的光環由耀眼漸漸歸於平靜，九個世界的光不再喧嘩，而是像一盞盞燈，安靜地照亮歸途。你摘下星海遺冠戴上——從今以後，萬界之上，有了你的傳說。',
+    reward: { exp: 500000, pot: 150000, gold: 200000, items: ['fillmore/star-sea-crown', 'common/comet-core', 'common/comet-core', 'common/comet-core'], title: '星海傳說' },
+  },
 ];
 
 // 師門任務：依玩家實力（約等於主要武功等級）挑選目標；不存在的原型會自動略過
@@ -186,10 +229,63 @@ export const SECT_TARGETS = [
   { target: 'w-pili/sishen-disciple', name: '死神門下', min: 87, max: 174 },
   { target: 'w-pili/dongli-demon', name: '東離魔族', min: 87, max: 174 },
   { target: 'w-pili/youdu-ghost', name: '幽都鬼兵', min: 87, max: 174 },
+  // 高階師門目標（180–300）：這些都是既有 NPC，非複數型、單一生怪。
+  // count:1 讓玩家不必等同一隻 2–4 次重置；unit／verb 只影響訊息。
+  // w-fengyun/jue-wushen、w-fengyun/di-shitian 是師父，sectQuest 的 pool 會排除玩家自己門派的師父。
+  { target: 'w-fengyun/jue-wushen', name: '絕無神', min: 176, max: 208, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-fengyun/duan', name: '陸小鳳', min: 176, max: 208, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-pili/yixiansheng', name: '一線生', min: 184, max: 210, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-xiuzhen/shakyamuni', name: '釋迦牟尼', min: 192, max: 224, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-xiake/guojing', name: '郭靖', min: 192, max: 224, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-fengyun/di-shitian', name: '帝釋天', min: 206, max: 242, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-xiake/li-qiushui', name: '李秋水', min: 206, max: 242, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-xiake/zhou-botong', name: '周伯通', min: 226, max: 264, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-pili/jin-taiji', name: '金太極', min: 226, max: 264, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-xiake/xiao-feng', name: '蕭峰', min: 246, max: 284, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-pili/haishang-jun', name: '海殤君', min: 256, max: 292, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-pili/tan-wuyu', name: '談無慾', min: 264, max: 300, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-pili/jun-fengtian', name: '君奉天', min: 264, max: 300, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-pili/yiqixing', name: '意琦行', min: 270, max: 400, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-xiake/xiaoyaozi', name: '逍遙子', min: 280, max: 400, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'w-pili/yiqiunian', name: '憶秋年', min: 282, max: 400, count: 1, unit: '名', verb: '擊敗' },
+  { target: 'capital/amaterasu', name: '天照帝', min: 285, max: 400, count: 1, unit: '名', verb: '擊敗' },
+  // 高階師門目標第二波（459 級重構）：L210–449 每 30 級帶至少 5 個可選目標（180–209 已有 5 個）。
+  // 既有 300 級以上高手集中在 300–329 帶；330 以上沿用 45 層試煉塔的守關者 g31–g45（L312–450）。
+  // 全部 count:1、unit:名、verb:擊敗；目標 id 唯一；scope pool 仍排除玩家自己門派的師父（含 rank2）。
+  {"target":"w-xiake/xie-xun","name":"謝遜","min":212,"max":252,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-xiake/di-yun","name":"狄雲","min":218,"max":258,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-jianghu/feng-qingyang","name":"風清揚","min":224,"max":264,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/xiaotan","name":"小嘆","min":242,"max":282,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/qiluosheng","name":"綺羅生","min":272,"max":312,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/longsu","name":"疏樓龍宿","min":300,"max":340,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/jianzi","name":"劍子仙跡","min":304,"max":344,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/fojian","name":"佛劍分說","min":308,"max":348,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/fengzhihen","name":"風之痕","min":312,"max":352,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/ye-xiaochai","name":"葉小釵","min":318,"max":358,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g31","name":"虛空劍影","min":330,"max":370,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g32","name":"星淵巨靈","min":334,"max":374,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g33","name":"煉虛魔將","min":338,"max":378,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g34","name":"太虛幻靈","min":342,"max":382,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g35","name":"無相星君","min":346,"max":386,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g36","name":"星辰法相","min":360,"max":400,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g37","name":"太初魔影","min":364,"max":404,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g38","name":"混沌騎將","min":368,"max":408,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g39","name":"星河妖后","min":372,"max":412,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g40","name":"合體星尊","min":376,"max":416,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g41","name":"大乘雷傀","min":390,"max":430,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g42","name":"萬界星衛","min":396,"max":436,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g43","name":"太虛神將","min":402,"max":442,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g44","name":"星河聖主","min":408,"max":448,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"tower/g45","name":"星辰主宰","min":414,"max":459,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/su-huanzhen","name":"素還真","min":420,"max":459,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/yiyeshu","name":"一頁書","min":426,"max":459,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/cang","name":"蒼","min":430,"max":459,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/daozun","name":"道尊","min":434,"max":459,"count":1,"unit":"名","verb":"擊敗"},
+  {"target":"w-pili/tiance-zhenlong","name":"天策真龍","min":438,"max":459,"count":1,"unit":"名","verb":"擊敗"},
 ];
 
 // 懸賞榜（王都酒館、哈斯哈傭兵公會、萬界星門帳房）：min／max 是適合的玩家實力
-export const BOUNTIES = [
+const BOUNTY_DEFS = [
   { target: 'wilds/bandit-scout', count: 3, gold: 300, exp: 400, min: 15, max: 40, text: '北境荒原的盜賊斥候屢次搶劫商隊，討伐三名。' },
   { target: 'wilds/crystal-lizard', count: 3, gold: 250, exp: 350, min: 12, max: 35, text: '晶化蜥蜴咬傷了驛站的馱獸，討伐三隻。' },
   { target: 'eastwood/poacher', count: 3, gold: 350, exp: 500, min: 16, max: 40, text: '沉星林的盜獵者在獵殺受保護的影狐，教訓三名。' },
@@ -251,4 +347,122 @@ export const BOUNTIES = [
   { target: 'w-xiake/peng-elder', count: 1, gold: 5200, exp: 9300, min: 54, max: 101, text: '丐幫揚州分舵的樹洞地道裡，彭長老暗中練邪功、勾結外人，執法長老請人拿下他。' },
   { target: 'w-jianghu/ding-mian', count: 1, gold: 5800, exp: 10400, min: 57, max: 106, text: '泰山十八盤上的丁勉攔路盤查，香客都不敢上山了。' },
   { target: 'w-jianghu/lu-bai', count: 1, gold: 6400, exp: 11500, min: 60, max: 112, text: '嵩山峻極禪院的陸柏替左冷禪打壓異己，五嶽各派聯名懸賞。' },
+  // 高階懸賞（180–310）：218 以上不再只有守峰古修殘魂一個選擇。
+  // 絕無神、帝釋天是入門師父；bounty() 會排除玩家自己門派的師父（含 rank 2）。
+  { target: 'w-fengyun/jue-wushen', count: 1, gold: 30000, exp: 52000, min: 170, max: 218, text: '風雲城無神絕宮的絕無神以鐵拳橫行，附近村落深受其害，正道懸賞請人挫其鋒芒。' },
+  { target: 'w-xiuzhen/shakyamuni', count: 1, gold: 36000, exp: 64000, min: 185, max: 232, text: '西天靈山上的釋迦牟尼閉關不出，卻有傳聞說他在暗中傳授邪法；去靈山問個明白。' },
+  { target: 'w-fengyun/di-shitian', count: 1, gold: 44000, exp: 78000, min: 200, max: 252, text: '風雲城天門之主帝釋天野心勃勃，以天極劍法威壓群雄，正道聯名懸賞。' },
+  { target: 'w-xiake/li-qiushui', count: 1, gold: 42000, exp: 76000, min: 200, max: 252, text: '飄渺峰上的李秋水為奪逍遙派秘典不擇手段，懸賞請人攔下她。' },
+  { target: 'w-xiake/zhou-botong', count: 1, gold: 47000, exp: 86000, min: 216, max: 272, text: '周伯通在桃花島上頑心大發，把上門求教的人全困在洞裡；請人陪他好好過幾招。' },
+  { target: 'w-xiake/xiao-feng', count: 1, gold: 52000, exp: 94000, min: 232, max: 286, text: '少林寺前聚著一群豪傑，蕭峰身受冤屈卻不願多傷無辜；有人出重金請人去與他對質。' },
+  { target: 'w-pili/haishang-jun', count: 1, gold: 56000, exp: 100000, min: 240, max: 300, text: '西丘一帶的海殤君行事莫測，擋了商旅去路；苦境正道請人前去問個究竟。' },
+  { target: 'w-pili/tan-wuyu', count: 1, gold: 60000, exp: 108000, min: 252, max: 400, text: '談無慾在茶館裡擺下棋局，說能破局者才配與他論劍；有人出重金請你去拆局。' },
+  { target: 'w-pili/jun-fengtian', count: 1, gold: 60000, exp: 108000, min: 252, max: 400, text: '君奉天坐鎮昊法殿，剛正不阿，卻有仇家出重金買他的命。接下這張懸賞前，先掂掂自己的斤兩。' },
+  { target: 'w-pili/yiqiunian', count: 1, gold: 70000, exp: 128000, min: 272, max: 400, text: '憶秋年隱居玄宗營地，一身劍法深不可測；這張懸賞沒有幾人敢揭。' },
+  { target: 'w-xiake/xiaoyaozi', count: 1, gold: 72000, exp: 132000, min: 276, max: 400, text: '逍遙谷中的逍遙子行蹤縹緲，傳說他的一身武學已超凡入聖；想領賞，先想清楚。' },
+  { target: 'capital/amaterasu', count: 1, gold: 68000, exp: 124000, min: 280, max: 400, text: '王宮前庭的天照帝很少露面，最近卻傳出他有意測試世間強者；皇宮侍衛私下發出懸賞。' },
+  { target: 'w-pili/wuji-tianzi', count: 1, gold: 76000, exp: 140000, min: 290, max: 400, text: '易水樓上的無忌天子已有數十年未曾出手，有人說他的武功早已不只三百級；懸賞金高得嚇人。' },
+  // 高階懸賞第二波（459 級重構）：L180–449 每 30 級帶至少 5 張（218+ 不再只剩少數幾張）；
+  // high count 一律 1；min 落在帶內計；目標 pool 仍排除自己門派的師父（含 rank2）。
+  {"target":"w-xiake/guojing","count":1,"gold":40000,"exp":70000,"min":188,"max":236,"text":"郭靖近來在襄陽一帶教人練武，卻被不明人士誤認為聚眾生事；有人出重金請你去試試他的降龍十八掌。"},
+  {"target":"w-pili/jin-taiji","count":1,"gold":41000,"exp":72000,"min":196,"max":244,"text":"金太極醉心武學，四處挑戰成名高手；想領這筆懸賞，得先接得下他的掌法。"},
+  {"target":"w-xiake/xie-xun","count":1,"gold":45000,"exp":84000,"min":214,"max":268,"text":"謝遜在少林寺外現身，舊日恩怨又被人翻出；有人想請你去與他當面了結。"},
+  {"target":"w-xiake/di-yun","count":1,"gold":46000,"exp":86000,"min":220,"max":272,"text":"狄雲在雪山一帶行蹤成謎，卻有人冒他的名號四處劫掠；請你去查明真相。"},
+  {"target":"w-jianghu/feng-qingyang","count":1,"gold":48000,"exp":90000,"min":228,"max":280,"text":"風清揚隱居華山，仍有邪派人物想藉他的人頭立威；這張懸賞考驗的是劍法與膽識。"},
+  {"target":"w-pili/xiaotan","count":1,"gold":54000,"exp":104000,"min":242,"max":296,"text":"小嘆四處行走、行蹤飄忽，引來不少誤會；有人請你前去問清他的來意。"},
+  {"target":"w-pili/su-xuyuan","count":1,"gold":56000,"exp":108000,"min":248,"max":300,"text":"素續緣在琉璃仙境附近煉藥，卻被貪圖藥方的人盯上；請你去替他把麻煩擋下來。"},
+  {"target":"w-pili/qiluosheng","count":1,"gold":62000,"exp":116000,"min":272,"max":330,"text":"綺羅生背著長琴行走江湖，琴音所至引來各方高手挑戰；有人想請你去聽一聽他的琴。"},
+  {"target":"w-pili/longsu","count":1,"gold":78000,"exp":148000,"min":300,"max":360,"text":"疏樓龍宿久居儒門深處，最近卻傳出他將重出江湖；各方勢力都在打聽虛實。"},
+  {"target":"w-pili/jianzi","count":1,"gold":80000,"exp":152000,"min":306,"max":364,"text":"劍子仙跡再現苦境，所到之處總有劍氣沖天；這張懸賞沒有足夠把握別亂揭。"},
+  {"target":"w-pili/fojian","count":1,"gold":82000,"exp":156000,"min":312,"max":368,"text":"佛劍分說為了追查異象踏上旅途，沿途魔物聞風而逃；有人卻偏要試他的佛牒。"},
+  {"target":"w-pili/fengzhihen","count":1,"gold":84000,"exp":160000,"min":318,"max":372,"text":"風之痕的劍快到只看得見殘影，想與他論劍的人已排到山腳；懸賞金也一年比一年高。"},
+  {"target":"w-pili/ye-xiaochai","count":1,"gold":86000,"exp":164000,"min":324,"max":380,"text":"葉小釵負劍而行，沉默寡言；有人說他身上藏著某件失落的信物，正想請你去問個明白。"},
+  {"target":"tower/g31","count":1,"gold":96000,"exp":180000,"min":330,"max":390,"text":"星辰試煉塔煉虛層的虛空劍影近日劍氣外洩，驚動王都；塔守請人上塔穩住這道劍影。"},
+  {"target":"tower/g32","count":1,"gold":98000,"exp":184000,"min":336,"max":394,"text":"煉虛層的星淵巨靈被塔中星光喚醒，岩石裂縫裡漏出的星輝引來不少貪婪之徒；請你上塔處置。"},
+  {"target":"tower/g33","count":1,"gold":100000,"exp":188000,"min":342,"max":398,"text":"有魔將盤據煉虛層，向塔下投下挑釁的戰書；王都發出懸賞，請高手登塔應戰。"},
+  {"target":"tower/g34","count":1,"gold":102000,"exp":192000,"min":348,"max":402,"text":"煉虛層的太虛幻靈不時變換形貌，讓登塔者迷失方向；塔守請人前去揭穿它的真身。"},
+  {"target":"tower/g35","count":1,"gold":104000,"exp":196000,"min":354,"max":408,"text":"無相星君的虛空異象越發凝實，連塔外都能看見星光晃動；塔守請人上塔查探。"},
+  {"target":"tower/g36","count":1,"gold":116000,"exp":216000,"min":360,"max":420,"text":"合體層的星辰法相自行轉動，牽動整座塔的星光流向；塔守請高手登塔讓法相歸位。"},
+  {"target":"tower/g37","count":1,"gold":118000,"exp":220000,"min":366,"max":424,"text":"太初魔影在合體層留下一片漆黑，登塔者常在黑暗中失去方向；請你前去驅散魔影。"},
+  {"target":"tower/g38","count":1,"gold":120000,"exp":224000,"min":372,"max":428,"text":"混沌騎將的長槍刺穿了合體祭壇，星輝正不斷外流；塔守發出懸賞，請人上塔修復祭壇。"},
+  {"target":"tower/g39","count":1,"gold":122000,"exp":228000,"min":378,"max":432,"text":"星河妖后一顰一笑都令星辰明滅，合體層的星光被她攪得大亂；塔守請你去會她一會。"},
+  {"target":"tower/g40","count":1,"gold":124000,"exp":232000,"min":384,"max":436,"text":"合體星尊的星域開始影響塔外的天色，王都占星師深感不安；請人登塔問個清楚。"},
+  {"target":"tower/g41","count":1,"gold":136000,"exp":252000,"min":390,"max":444,"text":"大乘層的雷傀每踏一步都震動整座塔，雷聲傳到王都；塔守請擅長抗雷的高手上去穩住牠。"},
+  {"target":"tower/g42","count":1,"gold":138000,"exp":256000,"min":396,"max":448,"text":"萬界星衛的結界擋住了所有登塔者，連塔守也無法靠近；請你上去與這位星衛說個明白。"},
+  {"target":"tower/g43","count":1,"gold":140000,"exp":260000,"min":402,"max":452,"text":"太虛神將在塔頂天門前引動周天星辰，星光異象驚動星團；王都請人前去一探究竟。"},
+  {"target":"tower/g44","count":1,"gold":142000,"exp":264000,"min":408,"max":454,"text":"星河聖主掌心的星河不斷旋轉，連塔外都能看見星輝倒灌；有人出重金請你去打斷這場異象。"},
+  {"target":"tower/g45","count":1,"gold":144000,"exp":268000,"min":414,"max":459,"text":"星辰主宰的威壓已隱約傳出塔外，塔頂天門若開，星團將有劇變；王都發出最高懸賞，請最強的高手登頂。"},
+  {"target":"w-pili/su-huanzhen","count":1,"gold":160000,"exp":290000,"min":420,"max":459,"text":"素還真久未出手，卻在苦境放出風聲，說有意印證後輩武學；這張懸賞只有真正的高手敢揭。"},
+  {"target":"w-pili/yiyeshu","count":1,"gold":164000,"exp":296000,"min":424,"max":459,"text":"一頁書閉關已久，近日傳來他將出關的消息；有人想在他出關前領教百世經綸的修為。"},
+  {"target":"w-pili/cang","count":1,"gold":168000,"exp":302000,"min":428,"max":459,"text":"蒼坐鎮玄宗多年，一身道法深不可測；這張懸賞考驗的是膽識，也是對玄宗武學的敬意。"},
+  {"target":"w-pili/daozun","count":1,"gold":172000,"exp":308000,"min":432,"max":459,"text":"道尊行道江湖，傳聞他準備在苦境開壇論道；各方高手都想搶在論道前與他過招。"},
+  {"target":"w-pili/tiance-zhenlong","count":1,"gold":176000,"exp":314000,"min":436,"max":459,"text":"天策真龍現身苦境，一身龍氣震懾四方；這張懸賞沒有足夠的實力，千萬別輕易接下。"},
 ];
+
+
+
+// 懸賞池分流（v82）：所有曾作為故事 kill／duel／survive 目標的人物一律不再進懸賞池；
+// 名單以全故事掃描結果為準（含新地圖故事）；後續若新增故事目標，請同步更新此集合與 v82 測試。
+const STORY_ONLY_BOUNTY_TARGETS = new Set(["hasuha/warlord-mh","abyss/arc-guardian","peak/peak-elder","w-eastern/nether-boss","w-dream/hourglass-keeper","w-xiake/ouyang-ke","w-lost/death-knight","w-fengyun/heaven-champ","w-kok/modora","w-lost/court-mage","w-xiuzhen/qinguang-wang","w-xiuzhen/wang-tianya","w-pili/yu-tianji","w-pili/zhuxin","w-pili/feijiang","w-pili/ai-sansheng","w-xiake/wu-laoda","w-xiake/shou-toutuo","w-xiake/wu-yingxiong","w-xiake/luosha-general","w-jianghu/fei-bin","w-jianghu/ding-mian","w-jianghu/lu-bai","w-fengyun/jue-wushen","w-fengyun/di-shitian","w-xiake/feng-xifan"]);
+
+// 原高階重疊名額的替補：費摩爾星門裂縫深處的彗星副將與妖獸（皆非故事目標，由 main-expansion.js 注入）。
+const BOUNTY_REPLACEMENTS = [
+  { target: 'fillmore/comet-beast', name: '彗星獸・星殼巨獸', count: 1, gold: 19000, exp: 36000, min: 210, max: 250, text: '費摩爾競技場地下的星門裂縫近來有巨獸活動，背甲硬得尋常刀劍難傷；替公會拔除這頭彗星獸・星殼巨獸。' },
+  { target: 'fillmore/comet-stalker', name: '彗星餘燼・追獵者', count: 1, gold: 33000, exp: 62000, min: 300, max: 360, text: '星門裂縫徘徊著一道追獵星光的彗星餘燼；有人出重金懸賞彗星餘燼・追獵者，讓牠再也無法追蹤過路旅人。' },
+  { target: 'fillmore/comet-warden', name: '超維星影・星門守衛', count: 1, gold: 48000, exp: 88000, min: 390, max: 440, text: '競技場地下深處的星門守衛吸收了過多九界回聲，已開始排斥所有靠近裂縫的人；請擊敗超維星影・星門守衛。' },
+  { target: 'fillmore/comet-herald', name: '超維星影・星骸副將', count: 1, gold: 58000, exp: 105000, min: 420, max: 459, text: '紅岩高地最深處的星骸副將替超維星影本體守門；星團法公會懸賞這名超維星影・星骸副將，替最終決戰掃清障礙。' },
+];
+
+export const BOUNTIES = [
+  ...BOUNTY_DEFS.filter((b) => !STORY_ONLY_BOUNTY_TARGETS.has(b.target)),
+  ...BOUNTY_REPLACEMENTS,
+];
+// 師門差事（非擊殺型）：由 ask 師父 about 任務 接取，完成後回去覆命。
+// kind: 'collect'（收集指定掉落物，回報時收走）／'deliver'（送密函給同門，再回去覆命）。
+// min／max 是適合的玩家實力；與 SECT_TARGETS 的 min／max 同一把尺。
+export const SECT_ERRANDS = [
+  { id: 'collect-beast-hide', kind: 'collect', min: 20, max: 59,
+    item: 'common/beast-hide', name: '獸皮', unit: '張', count: 3,
+    hintRoom: 'eastwood/knight-post', hintNpc: 'eastwood/poacher',
+    text: '近來皮貨短缺。你去獵三張獸皮回來，本門自有用途。' },
+  { id: 'collect-fine-hide', kind: 'collect', min: 60, max: 119,
+    item: 'common/fine-hide', name: '上等獸皮', unit: '張', count: 3,
+    hintRoom: 'abyss/vat-corridor', hintNpc: 'abyss/void-crawler',
+    text: '本門要縫製護具，缺三張上等獸皮。你若能帶回來，算你一件功勞。' },
+  { id: 'collect-rare-hide', kind: 'collect', min: 120, max: 199,
+    item: 'common/rare-hide', name: '奇獸皮', unit: '張', count: 3,
+    hintRoom: 'w-pili/defeng-road', hintNpc: 'w-pili/theater-puppet',
+    text: '本門要煉一件寶甲，需用三張奇獸皮。德風古道的劇場傀儡身上常帶著，你去張羅。' },
+  { id: 'collect-jindan-pill', kind: 'collect', min: 200, max: 400,
+    item: 'common/jindan-pill', name: '凝金丹', unit: '枚', count: 2,
+    hintRoom: 'w-pili/yidan-vein', hintNpc: 'w-pili/li-warrior',
+    text: '門中後輩要凝結金丹，還缺兩枚凝金丹。異誕之脈的厲族戰士身上有，你去取來。' },
+  { id: 'deliver-sect-letter', kind: 'deliver', min: 20, max: 400,
+    item: 'common/sect-letter', name: '師門密函', unit: '封', count: 1,
+    text: '這封密函關係本門要事，你替我送到同門手中，再回來向我覆命。' },
+];
+
+// deliver 的收件人（同門；皆非主動怪；部分在二階掌門計畫後成為同派師父）。
+// 未列出的門派再從「同 family 的另一位師父（含 rank 2）」動態找。
+// 收件人還要 proto.level <= 玩家實力 + 25，且不可等於發任務的師父，避免低階被派去找高階人物。
+export const SECT_CONTACTS = {
+  // 令狐沖（L275）在高階時可當收件人，但中段（power 200）會被 level gap 擋掉；
+  // 改由同門師妹岳靈珊（L70，正氣堂）收信，讓華山差事在各等級都能送達。
+  huashan: 'w-jianghu/yue-lingshan',
+  riyue: 'w-jianghu/xiang',
+  hengshan: 'w-jianghu/liu-zhengfeng',
+  xiaoyao: 'w-xiake/xiaoyaozi',
+  mingjiao: 'w-xiake/yang-xiao',
+  gaibang: 'w-xiake/lu-youjiao',
+  taohua: 'w-xiake/huangrong',
+  gumu: 'w-xiake/yang-guo',
+  lingjiu: 'w-xiake/mei-jian',
+  'xiake-quanzhen': 'w-xiake/zhou-botong',
+  wushen: 'w-fengyun/jue-xin',
+  tianmen: 'w-fengyun/po-jun',
+  zhonghua: 'w-fengyun/jian-chen',
+  fomen: 'w-pili/yiyeshu',
+  rumen: 'w-pili/longsu',
+  sanren: 'w-pili/su-xuyuan',
+  yufa: 'w-dream/qingming',
+};

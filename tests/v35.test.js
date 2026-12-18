@@ -25,7 +25,7 @@ test('在東方故事接了亂葬崗兩件劇情後，接再戰江湖任務與�
   await ask(w, c, 'w-eastern/castle-yard', 'w-eastern/healer', '秘笈情報');
   assert.ok(p.quests.lines['w-eastern'] && p.quests.lines['w-eastern-side-book']);
   p.quests.lines['w-eastern'].step = 3; // 地氣混沌之印
-  p.quests.lines['w-eastern-side-book'].step = 1; // 塔心奪錄
+  p.quests.lines['w-eastern-side-book'].step = 1; // 地氣塔
 
   // 接再戰江湖任務，完成它推進星團主線（異界的回聲）
   await ask(w, c, 'w-jianghu/inn', 'w-jianghu/linghu', '東方不敗');
@@ -44,7 +44,7 @@ test('在東方故事接了亂葬崗兩件劇情後，接再戰江湖任務與�
   const story = q.entries.filter((e) => e.kind === 'story' && e.world === '東方故事');
   assert.equal(story.length, 2);
   assert.ok(story.some((e) => e.title.includes('地氣混沌之印') && e.step === 4 && e.total === 5));
-  assert.ok(story.some((e) => e.title.includes('塔心奪錄') && e.step === 2 && e.total === 3));
+  assert.ok(story.some((e) => e.title.includes('地氣塔') && e.step === 2 && e.total === 3));
   // 用戶端「進行中」頁籤的規則（已接的 story 不分世界都會列出）：在別的世界也看得到
   const active = q.entries.filter((e) => e.kind !== 'side' || e.world === q.here);
   assert.equal(active.filter((e) => e.world === '東方故事' && e.kind === 'story').length, 2);
@@ -71,7 +71,7 @@ test('東方故事即使沒有進行中／可接任務（例如四條劇情都�
   const w = makeWorld();
   const c = await newChar(w);
   const p = c.player;
-  const all = ['w-eastern', 'w-eastern-side-book', 'w-eastern-side-weapon', 'w-eastern-side-armor'];
+  const all = ['w-eastern', 'w-eastern-side-book', 'w-eastern-side-weapon', 'w-eastern-side-armor', 'w-eastern-imperial-tide', 'w-eastern-norton-glory'];
   p.quests.lines = {};
   p.quests.linesDone = [...all];
   goto(w, p, 'w-eastern/ferry');
@@ -80,9 +80,9 @@ test('東方故事即使沒有進行中／可接任務（例如四條劇情都�
   assert.ok(q.worlds.includes('東方故事'), '就算沒有 entries，分類頁籤也要在');
   assert.ok(!q.entries.some((e) => e.world === '東方故事'), '四條都完成後，entries 沒有東方故事');
   const done = q.done.filter((e) => e.kind === 'done' && e.world === '東方故事');
-  assert.equal(done.length, 4, '四條完成的劇情都在 done，東方故事頁籤看得到');
+  assert.equal(done.length, 6, '六條完成的劇情都在 done，東方故事頁籤看得到');
   // 用戶端的世界頁籤規則是 entries + done 裡已完成的劇情（主線各步只放「已完成」）
-  assert.equal(done.filter((e) => !/^主線：/.test(e.title)).length, 4);
+  assert.equal(done.filter((e) => !/^主線：/.test(e.title)).length, 6);
 });
 
 test('進行中的劇情若存檔步數異常，不會被默默藏起來', async () => {

@@ -31,6 +31,7 @@ export class Title {
     $('#game').hidden = true;
     $('#create').hidden = true;
     $('#title-main').hidden = false;
+    $('#text-picker').hidden = true;
     $('#title-note').textContent = note || (this.game.storage.persistent ? '進度存在這個瀏覽器的 localStorage 裡。' : '這個瀏覽器不允許 localStorage，關掉頁面後進度不會保留。');
     this.renderChars();
     if (!this.running) {
@@ -51,29 +52,70 @@ export class Title {
     box.innerHTML = '';
     if (!list.length) box.innerHTML = '<div class="char-empty">還沒有角色。建立一個，從星墜村開始你的旅程吧。</div>';
     for (const c of list) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'char';
-      const cv = document.createElement('canvas');
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      cv.width = cv.height = 48 * dpr;
-      const ctx = cv.getContext('2d');
-      ctx.scale(dpr, dpr);
-      drawToken(ctx, { kind: 'player', role: 'self', glyph: sealChar(c.name), ring: '#ffd36a' }, 24, 23, 19);
-      b.appendChild(cv);
-      const names = c.families && typeof c.families === 'object'
-        ? [...new Set(Object.values(c.families).map((s) => FAMILIES[s?.family]?.name).filter(Boolean))]
-        : [];
-      const fam = names.length ? names.join('、') : FAMILIES[c.family]?.name || '無門無派';
-      const loc = this.game.world.room(c.location)?.name || '';
-      b.insertAdjacentHTML('beforeend', `<div><div class="nm">${esc(c.name)} <span class="muted">${esc(c.id)}</span></div>
-        <div class="meta">${esc(REALMS[c.realm]?.name || '')}・${esc(fam)}・經驗 ${Number(c.exp).toLocaleString()}${loc ? `・${esc(loc)}` : ''}</div></div><div class="go">繼續 ›</div>`);
-      b.addEventListener('click', () => this.play(() => this.game.login(c.id)));
-      box.appendChild(b);
+      box.appendChild(this.charButton(c, '繼續 ›', () => this.play(() => this.game.login(c.id))));
     }
-    const text = st.listPlayers('fss-mud:').filter((c) => !list.some((x) => x.id === c.id));
-    $('#btn-import-text').hidden = !text.length;
-    $('#btn-import-text').innerHTML = `${iconSvg('download')}<span>匯入文字版角色（${text.length}）</span>`;
+    // 每次登入標題都留著「從文字版讀取存檔」；選單打開時再讀最新的文字版存檔清單。
+    const text = st.listTextPlayers ? st.listTextPlayers() : [];
+    $('#btn-import-text').hidden = false;
+    $('#btn-import-text').innerHTML = `${iconSvg('download')}<span>從文字版讀取存檔${text.length ? `（${text.length}）` : ''}</span>`;
+  }
+
+  charButton(c, goLabel, onClick) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'char';
+    const cv = document.createElement('canvas');
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = cv.height = 48 * dpr;
+    const ctx = cv.getContext('2d');
+    ctx.scale(dpr, dpr);
+    drawToken(ctx, { kind: 'player', role: 'self', glyph: sealChar(c.name), ring: '#ffd36a' }, 24, 23, 19);
+    b.appendChild(cv);
+    const names = c.families && typeof c.families === 'object'
+      ? [...new Set(Object.values(c.families).map((s) => FAMILIES[s?.family]?.name).filter(Boolean))]
+      : [];
+    const fam = names.length ? names.join('、') : FAMILIES[c.family]?.name || '無門無派';
+    const loc = this.game.world.room(c.location)?.name || '';
+    b.insertAdjacentHTML('beforeend', `<div><div class="nm">${esc(c.name)} <span class="muted">${esc(c.id)}</span></div>
+      <div class="meta">${esc(REALMS[c.realm]?.name || '')}・${esc(fam)}・經驗 ${Number(c.exp || 0).toLocaleString()}${loc ? `・${esc(loc)}` : ''}</div></div><div class="go">${esc(goLabel)}</div>`);
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  renderTextPicker() {
+    const st = this.game.storage;
+    const box = $('#text-save-list');
+    box.innerHTML = '';
+    if (!st.persistent) {
+      box.innerHTML = '<p class="char-empty">這個瀏覽器不允許 localStorage，沒有辦法讀取文字版存檔。</p>';
+      return;
+    }
+    const list = st.listTextPlayers ? st.listTextPlayers() : [];
+    if (!list.length) {
+      box.innerHTML = '<p class="char-empty">這個瀏覽器（同網域）裡還沒有文字版存檔。先在文字版建立角色並存檔，再回來這裡讀取。</p>';
+      return;
+    }
+    const have = new Set(st.listPlayers().map((x) => x.id));
+    for (const c of list) {
+      box.appendChild(this.charButton(c, have.has(c.id) ? '覆蓋並讀取 ›' : '讀取 ›', () => {
+        this.play(async () => {
+          st.importTextSave(c.id, { overwrite: true });
+          await this.game.login(c.id);
+        });
+      }));
+    }
+  }
+
+  toggleTextPicker() {
+    const el = $('#text-picker');
+    if (!el.hidden) {
+      this.show();
+      return;
+    }
+    $('#paste-box').hidden = true;
+    el.hidden = false;
+    this.renderTextPicker();
+    el.scrollIntoView({ block: 'nearest' });
   }
 
   async play(fn) {
@@ -97,10 +139,8 @@ export class Title {
       $('#c-id').focus();
     });
     $('#create-back').addEventListener('click', () => this.show());
-    $('#btn-import-text').addEventListener('click', () => {
-      const got = this.game.storage.importTextSaves();
-      this.show(got.length ? `已匯入：${got.join('、')}` : '沒有可以匯入的角色。');
-    });
+    $('#btn-import-text').addEventListener('click', () => this.toggleTextPicker());
+    $('#text-picker-close').addEventListener('click', () => this.show());
     const importSave = (text) => {
       try {
         const id = this.game.storage.importPlayer(text.trim());
@@ -118,6 +158,7 @@ export class Title {
     });
     // 沒辦法下載檔案的環境（嵌入式頁面、部分 App 內瀏覽器）用複製貼上搬存檔
     $('#btn-paste').addEventListener('click', () => {
+      $('#text-picker').hidden = true;
       $('#paste-box').hidden = false;
       $('#paste-text').focus();
     });

@@ -1,4 +1,5 @@
-export default {
+import { applyEastDreamExtras } from './extra-east-dream.js';
+const zoneData = {
   id: 'w-eastern',
   name: '異界・東方故事',
   reset: 900,
@@ -203,6 +204,9 @@ export default {
 
     // ---------- 練功路線（Lv18–43） ----------
     'train-18': {
+      details: {
+              "稻草人|麥穗": "稻草人身上的舊衣已經被風撕成布條，殘稈間散著被啃斷的麥穗。蹄印繞著稻草人轉了半圈，像是在戲弄它。",
+            },
       name: '荒麥田埂',
       desc: '收割過後無人照料的麥田，殘稈東倒西歪，田埂上滿是被啃斷的麥穗與細小蹄印。歪斜的稻草人帽簷上停著幾隻烏鴉，風一吹，枯黃麥浪沙沙作響，偶有毛茸茸的影子從稈間一竄而過。往北回到諾頓大陸・遠風鎮大道；往南再深入是廢棄磨坊，那裡的對手更強。',
       exits: { north: 'west-road', south: 'train-23' },
@@ -211,6 +215,9 @@ export default {
     },
 
     'train-23': {
+      details: {
+              "水車|麵粉袋": "水車的輪軸早已鏽死，水輪葉片爛得只剩骨架。翻倒的麵粉袋受潮結成硬塊，牆上的炭畫記號歪歪扭扭，像是孩童的塗鴉。",
+            },
       name: '廢棄磨坊',
       desc: '河邊一座水車早已停轉的老磨坊，木葉片爛了大半，屋頂塌出一個大洞。屋內散落著翻倒的麵粉袋、生鏽的鐵鍋與啃剩的骨頭，牆上用木炭畫滿歪扭的記號，空氣裡混著霉味與刺鼻的腥臊。往北回到荒麥田埂；往南再深入是霧松菇林，那裡的對手更強。',
       exits: { north: 'train-18', south: 'train-28' },
@@ -219,6 +226,9 @@ export default {
     },
 
     'train-28': {
+      details: {
+              "傘菇|白霧": "最大的幾朵菇傘背面生著一圈圈星紋，傘褶下掛著水珠。水珠滴落的地方，青苔比別處厚了一層。",
+            },
       name: '霧松菇林',
       desc: '老松林底下終年不見天日，地面鋪著厚厚的松針與青苔，大大小小的菇傘從樹根間冒出，有的比人還高。白霧在樹幹間緩緩流動，四下靜得只聽見水珠從傘緣滴落，偶爾某朵菇傘還會自己挪動位置。往北回到廢棄磨坊；往南再深入是斷垣哨塔，那裡的對手更強。',
       exits: { north: 'train-23', south: 'train-33' },
@@ -227,6 +237,9 @@ export default {
     },
 
     'train-33': {
+      details: {
+              "哨塔|箭頭": "哨塔殘牆上還留著舊箭孔，孔邊的灰泥被火燻黑。火堆餘燼旁有幾枚新鮮的靴印，尺碼比村人的腳大上一圈。",
+            },
       name: '斷垣哨塔',
       desc: '山坡上一座早已廢棄的石砌哨塔，塔頂塌了半邊，旗桿只剩一截焦黑木樁。塔下圍著一圈殘破木柵，地上散著鏽蝕的箭頭與爛掉的皮靴，火堆餘燼還帶著溫度，顯然有人才剛在這裡歇過腳。往北回到霧松菇林；往南再深入是鹽風海崖，那裡的對手更強。',
       exits: { north: 'train-28', south: 'train-38' },
@@ -235,6 +248,9 @@ export default {
     },
 
     'train-38': {
+      details: {
+              "鹽霧|鳥巢": "崖縫裡的海草和魚骨被鹽風黏成硬塊，幾隻海鷗在崖頂築了巢。崖邊的岩石一捏就碎成鹽粒。",
+            },
       name: '鹽風海崖',
       desc: '林地在這裡驟然斷開，崖下是灰黑色的海。崖頂寸草不生，岩石被鹽霧蝕出蜂窩般的孔洞，崖縫裡堆著乾枯的海草和魚骨。海風又鹹又冷，夾著浪頭拍岸的轟響，頭頂不時掠過一道巨大的翅影。往北回到斷垣哨塔；往南再深入是雷殛礁岸，那裡的對手更強。',
       exits: { north: 'train-33', south: 'train-43' },
@@ -243,6 +259,9 @@ export default {
     },
 
     'train-43': {
+      details: {
+              "礁石|石像": "古老石像面目已被浪磨平，只剩肩膀的輪廓。其中一尊的底座刻著看不懂的符文，被海水沖得發亮。",
+            },
       name: '雷殛礁岸',
       desc: '海崖底下一片漆黑礁岸，岩石被雷火劈得焦裂，縫隙裡積著冒泡的海水。烏雲終年壓在頭頂，紫白電光在雲層裡無聲遊走。礁石間立著幾尊面目被浪磨平的古老石像，有幾尊的位置似乎和上次不太一樣。往北回到鹽風海崖；這裡已經是這條路的盡頭。',
       exits: { north: 'train-38' },
@@ -1037,3 +1056,326 @@ export default {
     },
   ],
 };
+
+applyEastDreamExtras('w-eastern', zoneData);
+
+
+// v79：任務去重＋尋寶支線多樣化（quest-dedupe-a：capital／w-eastern／w-dream／w-jianghu／w-xiake）
+{
+  const __P = {
+  "items": {
+    "thunder-ore": {
+      "name": "雷鳴鐵",
+      "ids": [
+        "thunder ore",
+        "thunderiron",
+        "雷鳴鐵",
+        "雷擊鐵"
+      ],
+      "unit": "塊",
+      "desc": "產自謫仙島棄劍石下的奇鐵，表面遍佈被天雷劈出的細密紋路。握久了，掌心會微微發麻；用來養劍，能引雷光附於劍脊。",
+      "type": "misc",
+      "value": 1600,
+      "weight": 2
+    },
+    "oath-helm-shard": {
+      "name": "銀誓盔片",
+      "ids": [
+        "oath helm shard",
+        "silver oath shard",
+        "銀誓盔片",
+        "盔片"
+      ],
+      "unit": "片",
+      "desc": "自聖騎士大廳舊盔上剝落的一片銀甲，背面刻著半句守誓銘文。傳聞深淵廳的守誓衛，只認得這片銀甲上的誓約。",
+      "type": "misc",
+      "value": 1500,
+      "weight": 1
+    }
+  },
+  "npcs": {
+    "oath-depth-warden": {
+      "name": "深淵守誓衛 奧德里克",
+      "title": "死亡迷宮・深淵守誓衛",
+      "ids": [
+        "oath depth warden",
+        "warden aldric",
+        "奧德里克",
+        "深淵守誓衛",
+        "守誓衛"
+      ],
+      "gender": "male",
+      "level": 115,
+      "desc": "三百年前立誓守住聖騎士大廳地下深淵的騎士，死後仍披著殘破銀甲徘徊在死亡迷宮深處。他不問來者是誰，只問還記不記得「守誓」二字。",
+      "flags": [
+        "spar"
+      ],
+      "skills": {
+        "unarmed": 115,
+        "sword": 115,
+        "dodge": 105,
+        "parry": 107,
+        "force": 110
+      },
+      "abilities": [
+        {
+          "name": "銀誓斬",
+          "kind": "damage",
+          "mult": 2.4,
+          "chance": 0.15,
+          "msg": "$N殘破銀劍斜舉，劍脊浮現半句誓文，一劍如誓約般不容退避，直斬$n的$l！"
+        },
+        {
+          "name": "沉淵盾壓",
+          "kind": "busy",
+          "rounds": 2,
+          "chance": 0.1,
+          "msg": "$N以斷盾重踏地面，深淵寒氣自腳下漫起，$n身形一滯，呼吸都冷了半分！"
+        }
+      ],
+      "drops": [
+        {
+          "item": "common/salve",
+          "chance": 0.5
+        },
+        {
+          "item": "common/neili-pill",
+          "chance": 0.4
+        }
+      ],
+      "chat": {
+        "chance": 0.03,
+        "lines": [
+          "誓約未竟，吾不得安息。",
+          "*銀甲縫隙間滲出一縷寒氣，旋即散在迷宮深處。",
+          "你聽見了嗎？深淵在數著你的心跳。"
+        ]
+      },
+      "ask": {
+        "深淵守誓衛|奧德里克|誓約|守誓": "我守的是誓，不是門。銀甲上的半句誓文，早已刻進骨頭裡；如果你連這一關都過不了，就別讓守誓盔落在你手上。",
+        "銀誓盔|深淵|死亡迷宮|守誓銀盔": "真正的守誓銀盔在深淵廳底；先從大廳舊盔上取一片銀誓盔片，再來這裡通過我的試煉。"
+      }
+    },
+    "earthvein-warden": {
+      "name": "地氣塔護錄衛 葛溫",
+      "title": "地獄・地氣塔護錄衛",
+      "ids": [
+        "earthvein warden",
+        "warden gawain",
+        "葛溫",
+        "地氣塔護錄衛",
+        "護錄衛"
+      ],
+      "gender": "male",
+      "level": 125,
+      "desc": "地氣塔地脈的守護者，由地氣凝成的石甲人形，胸口嵌著一枚流轉土黃光暈的地脈石。誰想取走《地脈伏息錄》，就得先讓地氣承認他的呼吸。",
+      "flags": [
+        "spar"
+      ],
+      "skills": {
+        "unarmed": 125,
+        "sword": 125,
+        "dodge": 115,
+        "parry": 117,
+        "force": 120
+      },
+      "abilities": [
+        {
+          "name": "地脈震",
+          "kind": "damage",
+          "mult": 2.6,
+          "chance": 0.16,
+          "msg": "$N雙掌按地，一道土黃氣浪沿地脈暴起，重重撞向$n的$l！"
+        },
+        {
+          "name": "伏息鎖",
+          "kind": "busy",
+          "rounds": 2,
+          "chance": 0.11,
+          "msg": "$N胸口地脈石一亮，沉重的土氣壓落，$n只覺氣血一沉，竟慢了一拍！"
+        }
+      ],
+      "drops": [
+        {
+          "item": "common/salve",
+          "chance": 0.5
+        },
+        {
+          "item": "common/neili-pill",
+          "chance": 0.4
+        }
+      ],
+      "chat": {
+        "chance": 0.03,
+        "lines": [
+          "地脈在腳下流過，你聽見了嗎？",
+          "*石甲縫隙間滲出一縷土黃地氣，又緩緩收回。",
+          "吐納要慢，像地氣一樣。"
+        ]
+      },
+      "ask": {
+        "地氣塔|護錄衛|葛溫|地脈": "地氣塔的地脈連著整片黑暗大陸的呼吸。塔心的伏息錄若落入心術不正的人手裡，地脈便會枯竭。",
+        "地脈伏息錄|手錄|奪錄|記錄": "伏息錄不在書架上，它藏在塔心的石壁後。先拿我這關來試你的氣，再談奪錄。"
+      }
+    }
+  },
+  "spawns": {
+    "isle-cliff": [
+      {
+        "item": "thunder-ore",
+        "max": 1
+      }
+    ],
+    "castle-hall": [
+      {
+        "item": "oath-helm-shard",
+        "max": 1
+      }
+    ],
+    "castle-crypt": [
+      {
+        "npc": "oath-depth-warden",
+        "max": 1
+      }
+    ],
+    "nether-abyss": [
+      {
+        "npc": "earthvein-warden",
+        "max": 1
+      }
+    ]
+  },
+  "lines": {
+    "w-eastern-side-weapon": {
+      "finalItems": [
+        "w-eastern/side-thunder-relic-sword"
+      ],
+      "steps": {
+        "1": {
+          "title": "棄劍石取鐵",
+          "desc": "到謫仙島天山腳下的棄劍石（isle-cliff）拾取「雷鳴鐵」。被天雷劈落的鐵屑就散在斷劍堆中。",
+          "goal": {
+            "type": "collect",
+            "item": "w-eastern/thunder-ore",
+            "count": 1
+          },
+          "done": "你在棄劍堆裡翻出一塊佈滿雷紋的奇鐵，雷鳴鐵在掌中嗡嗡低鳴。"
+        },
+        "2": {
+          "title": "尋劍廬覆命",
+          "desc": "回到天朝觀渡亭，把「雷鳴鐵」交給冒險者安惜迩，讓他替你重鑄紫霆遺劍。",
+          "goal": {
+            "type": "give",
+            "npc": "w-eastern/adventurer",
+            "item": "w-eastern/thunder-ore"
+          },
+          "done": "安惜迩接過雷鳴鐵，眼中一亮，當場以舊劍為骨重鑄；一柄紫霆遺劍在雷光中新生，劍身隱有電紋游走。"
+        }
+      }
+    },
+    "w-eastern-side-armor": {
+      "finalItems": [
+        "w-eastern/side-oath-silver-helm"
+      ],
+      "steps": {
+        "1": {
+          "title": "大廳訪舊盔",
+          "desc": "在諾達尼亞城騎士大廳（castle-hall）的舊盔架上取下「銀誓盔片」。",
+          "goal": {
+            "type": "collect",
+            "item": "w-eastern/oath-helm-shard",
+            "count": 1
+          },
+          "done": "你從舊盔邊緣取下一片銀甲，背面半句誓文被歲月磨得發亮。"
+        },
+        "2": {
+          "title": "深淵試煉",
+          "desc": "深入死亡迷宮・深淵廳（castle-crypt），與「深淵守誓衛 奧德里克」切磋，守誓銀盔才會認你為主。",
+          "goal": {
+            "type": "duel",
+            "target": "w-eastern/oath-depth-warden",
+            "count": 1
+          },
+          "done": "奧德里克單膝跪地，將完整的守誓銀盔捧到你面前：「誓約未絕，今後由你承續。」"
+        }
+      }
+    },
+    "w-eastern-side-book": {
+      "finalItems": [
+        "w-eastern/side-earthvein-record"
+      ],
+      "steps": {
+        "1": {
+          "title": "地氣塔",
+          "desc": "進入黑暗大陸地獄深處的地氣塔（nether-abyss），尋找《地脈伏息錄》真本。",
+          "goal": {
+            "type": "enter",
+            "room": "w-eastern/nether-abyss"
+          },
+          "done": "地氣塔內土黃光暈流轉，一道石甲身影自塔心緩步走出，擋在石壁前。"
+        },
+        "2": {
+          "title": "護錄衛試氣",
+          "desc": "在氣塔中與「地氣塔護錄衛 葛溫」切磋，讓地脈承認你的吐納。",
+          "goal": {
+            "type": "duel",
+            "target": "w-eastern/earthvein-warden",
+            "count": 1
+          },
+          "done": "葛溫胸口的地脈石黯淡下來，石壁後滑出一卷《地脈伏息錄》，土黃光暈在字裡行間緩緩呼吸。"
+        }
+      }
+    }
+  }
+};
+  const __line = (id) => {
+    const line = (zoneData.stories || []).find((s) => s.id === id);
+    if (!line) throw new Error('[v79] side story missing: ' + id);
+    return line;
+  };
+  for (const [k, v] of Object.entries(__P.items || {})) {
+    if (zoneData.items[k]) throw new Error('[v79] item already exists: ' + k);
+    zoneData.items[k] = v;
+  }
+  for (const [k, v] of Object.entries(__P.npcs || {})) {
+    if (zoneData.npcs[k]) throw new Error('[v79] npc already exists: ' + k);
+    zoneData.npcs[k] = v;
+  }
+  for (const [roomKey, spawns] of Object.entries(__P.spawns || {})) {
+    const room = zoneData.rooms[roomKey];
+    if (!room) throw new Error('[v79] room missing: ' + roomKey);
+    room.spawns ||= [];
+    for (const entry of spawns) {
+      const id = entry.npc || entry.item;
+      if (!room.spawns.some((s) => (s.npc || s.item) === id)) room.spawns.push(entry);
+    }
+  }
+  for (const [npcKey, asks] of Object.entries(__P.askAdd || {})) {
+    const npc = zoneData.npcs[npcKey];
+    if (!npc) throw new Error('[v79] ask target missing: ' + npcKey);
+    npc.ask ||= {};
+    for (const [topic, ans] of Object.entries(asks)) if (!(topic in npc.ask)) npc.ask[topic] = ans;
+  }
+  for (const [id, patch] of Object.entries(__P.lines || {})) {
+    const line = __line(id);
+    for (const k of ['giver', 'topic', 'intro', 'thanks']) if (k in patch) line[k] = patch[k];
+    const finalItems = patch.finalItems || [];
+    if (finalItems.length) {
+      const s1 = line.steps[1];
+      const s2 = line.steps[2];
+      const old1 = s1.reward || {};
+      const old2 = s2.reward || {};
+      s1.reward = { ...old1, items: [] };
+      delete s1.reward.title;
+      s2.reward = { ...old2, items: [...(old2.items || []), ...finalItems] };
+      if (old1.title && !s2.reward.title) s2.reward.title = old1.title;
+    }
+    for (const [idx, patchStep] of Object.entries(patch.steps || {})) {
+      const st = line.steps[Number(idx)];
+      if (!st) throw new Error('[v79] step missing: ' + id + '#' + idx);
+      Object.assign(st, patchStep);
+    }
+  }
+}
+
+export default zoneData;

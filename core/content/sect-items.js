@@ -7,6 +7,9 @@
 //   - 缺少參照的物品或 NPC 會丟出明確錯誤。
 
 import { SECT_GEAR } from './sect-gear.js';
+import { RELATED_ITEMS } from './related-arts.js';
+import { RANK2_PLAN } from './rank2-plan.js';
+import { EXTRA_SECT_ITEMS } from './extra-sects.js';
 
 export const SECT_ITEMS = {
   // ============================================================
@@ -967,6 +970,135 @@ export const SECT_ITEMS = {
     desc: '金獅鏢局的鏢旗，金線繡成的一頭雄獅踏著祥雲，是風雲城綠林最認得的記號。',
     type: 'misc',
     value: 3000,
+    weight: 1,
+  },
+
+  // 中華閣（正派）：無名所傳的劍道與中華劍心。
+  'w-fengyun/zhonghua-sword': {
+    name: '中華清風劍',
+    ids: ['zhonghua sword', 'clear wind sword', '中華清風劍', '清風劍'],
+    unit: '把',
+    desc: '中華閣弟子所佩的長劍，劍身薄如秋水，出鞘時只聞一縷清風，劍格刻著「中華」二字。',
+    type: 'weapon',
+    weapon: { skill: 'sword', damage: 34 },
+    req: { realm: 'jindan' },
+    value: 8400,
+    weight: 4,
+  },
+  'w-fengyun/zhonghua-robe': {
+    name: '中華閣青衫',
+    ids: ['zhonghua robe', 'azure scholar robe', '中華閣青衫', '青衫'],
+    unit: '件',
+    desc: '中華閣弟子所穿的素青長衫，衣料輕軟卻經劍氣淬煉，袖口繡著一線竹紋。',
+    type: 'armor',
+    armor: { slot: 'body', ac: 13 },
+    req: { realm: 'zhuji' },
+    value: 6800,
+    weight: 3,
+  },
+  'w-fengyun/zhonghua-manual': {
+    name: '《中華劍心》',
+    ids: ['zhonghua manual', 'sword heart manual', 'book', '中華劍心'],
+    unit: '冊',
+    desc: '無名留在中華閣窗前的劍道心法手稿，以茶水寫成，字跡疏淡；翻開卻似有萬千劍影映入眼簾。',
+    type: 'book',
+    book: { skill: 'zhonghua-force', max: 135 },
+    value: 10000,
+    weight: 1,
+  },
+  'w-fengyun/zhonghua-token': {
+    name: '中華閣令',
+    ids: ['zhonghua token', 'zhonghua seal', '中華閣令'],
+    unit: '面',
+    desc: '中華閣的竹製令牌，正面刻「無名」二字，背面刻著「得無名者得天下」——令牌主人卻只守著一閣清風。',
+    type: 'misc',
+    value: 3200,
+    weight: 1,
+  },
+
+  // 無神絕宮（反派）：絕無神的不滅金身與無神絕功。
+  'w-fengyun/wushen-war-gauntlets': {
+    name: '無神戰拳',
+    ids: ['wushen war gauntlets', 'wushen gauntlet', '無神戰拳', '絕宮拳套'],
+    unit: '副',
+    desc: '無神絕宮以寒鐵與金霞砂鍛成的戰拳，拳面隱現暗金紋路；運起無神絕功時，拳風可裂金石。',
+    type: 'weapon',
+    weapon: { skill: 'unarmed', damage: 35 },
+    req: { realm: 'jindan' },
+    value: 8600,
+    weight: 3,
+  },
+  'w-fengyun/wushen-heavy-armor': {
+    name: '無神絕宮重甲',
+    ids: ['wushen heavy armor', 'wushen cuirass', '無神絕宮重甲', '絕宮重甲'],
+    unit: '件',
+    desc: '以東海寒鐵層層鍛叠的重甲，胸甲正中鑄著一張猙獰鬼面；沉重非常，卻能承受劈山裂石之擊。',
+    type: 'armor',
+    armor: { slot: 'body', ac: 14 },
+    req: { realm: 'zhuji' },
+    value: 7200,
+    weight: 5,
+  },
+  'w-fengyun/wushen-golden-manual': {
+    name: '《無神金身訣》',
+    ids: ['wushen golden manual', 'immortal body manual', 'book', '無神金身訣'],
+    unit: '冊',
+    desc: '無神絕宮的不傳護體心法，封面以金漆書《無神金身訣》五字；每頁都留著絕無神以指力刻下的行氣要訣。',
+    type: 'book',
+    book: { skill: 'bumie-jinshen', max: 135 },
+    value: 10200,
+    weight: 1,
+  },
+  'w-fengyun/wushen-palace-token': {
+    name: '無神絕宮令',
+    ids: ['wushen palace token', 'wushen order token', '無神絕宮令', '絕宮令'],
+    unit: '面',
+    desc: '無神絕宮的玄鐵令牌，正面刻著一張鬼面，背面刻「絕宮」二字；持此令者，可自由出入絕神殿。',
+    type: 'misc',
+    value: 3400,
+    weight: 1,
+  },
+
+  // 天門（反派）：帝釋天的聖心訣與天極劍法，破軍的破軍劍法亦歸天門。
+  'w-fengyun/tianmen-star-sword': {
+    name: '天門星極劍',
+    ids: ['tianmen star sword', 'star extreme sword', '天門星極劍', '星極劍'],
+    unit: '把',
+    desc: '天門以星鐵鑄造的長劍，劍身鑲著七點星紋，出鞘時星光流轉，與天極殿穹頂星圖隱隱相應。',
+    type: 'weapon',
+    weapon: { skill: 'sword', damage: 36 },
+    req: { realm: 'jindan' },
+    value: 8800,
+    weight: 4,
+  },
+  'w-fengyun/tianmen-star-robe': {
+    name: '天門星紋戰袍',
+    ids: ['tianmen star robe', 'starlight battle robe', '天門星紋戰袍', '星紋戰袍'],
+    unit: '件',
+    desc: '天門弟子所穿的白底星紋戰袍，袍角以銀線繡出周天星斗；夜間行走，星紋會隨月華微微發亮。',
+    type: 'armor',
+    armor: { slot: 'body', ac: 14 },
+    req: { realm: 'zhuji' },
+    value: 7000,
+    weight: 3,
+  },
+  'w-fengyun/tianmen-sacred-manual': {
+    name: '《天門聖心錄》',
+    ids: ['tianmen sacred manual', 'sacred heart manual', 'book', '天門聖心錄'],
+    unit: '冊',
+    desc: '天門歷代門主手錄的聖心訣註解，以星圖為頁、銀線為字；參悟者可得聖心流轉、生生不息之妙。',
+    type: 'book',
+    book: { skill: 'shengxin-jue', max: 140 },
+    value: 10500,
+    weight: 1,
+  },
+  'w-fengyun/tianmen-star-token': {
+    name: '天門星令',
+    ids: ['tianmen star token', 'tianmen star order', '天門星令', '星令'],
+    unit: '面',
+    desc: '天門的星鐵令牌，正面刻著一座旋轉的星圖，背面刻「天門」二字；持令者可見天極殿中的星光。',
+    type: 'misc',
+    value: 3600,
     weight: 1,
   },
 
@@ -2078,7 +2210,7 @@ export const SECT_ITEMS = {
 
 // 65 個模擬玩家團體各 2 雙護手、2 雙靴與 1 件配飾（325 件）；由 sect-gear.js 產生資料，
 // 併入 SECT_ITEMS 後與其他門派物品一起注入各區域，並配給模擬玩家（見 sims.js 的 SIM_GEAR）。
-Object.assign(SECT_ITEMS, SECT_GEAR);
+Object.assign(SECT_ITEMS, SECT_GEAR, RELATED_ITEMS, EXTRA_SECT_ITEMS);
 
 // 53 位 rank 1、非 public 入門師父的裝備（key 是完整 NPC id）。
 // 新 NPC（newNpc: true）三件全上；既有師父只補缺：
@@ -2128,6 +2260,11 @@ export const MASTER_GEAR = {
   'w-fengyun/porter': { weapon: 'w-fengyun/jinshi-blade', wear: ['w-fengyun/jinshi-garb'], carry: ['w-fengyun/jinshi-token'] },
   'w-fengyun/tianxia-senior': { weapon: 'w-fengyun/tianxia-gauntlets', wear: ['w-fengyun/tianxia-robe'], carry: ['w-fengyun/tianxia-token'] },
   'w-fengyun/wushuang-master': { newNpc: true, weapon: 'w-fengyun/wushuang-sword', wear: ['w-fengyun/wushuang-battle-robe'], carry: ['w-fengyun/wushuang-token'] },
+  'w-fengyun/wu-ming': { weapon: 'w-fengyun/yingxiong-sword', wear: ['w-fengyun/wuming-robe'], carry: ['w-fengyun/zhonghua-token'] },
+  'w-fengyun/jue-wushen': { weapon: 'w-fengyun/wushen-gauntlets', wear: ['w-fengyun/wushen-robe'], carry: ['w-fengyun/wushen-palace-token'] },
+  'w-fengyun/di-shitian': { weapon: 'w-fengyun/tianji-sword', wear: ['w-fengyun/dishi-robe'], carry: ['w-fengyun/tianmen-star-token'] },
+  'w-fengyun/xiongba': { weapon: 'w-fengyun/xiongba-gauntlets', wear: ['w-fengyun/xiongba-robe'], carry: ['w-fengyun/tianxia-token'] },
+  'w-fengyun/jian-sheng': { weapon: 'w-fengyun/shengling-sword', wear: ['w-fengyun/jiansheng-robe'], carry: ['w-fengyun/wushuang-token'] },
 
   // ---------- 坦格拉美亞 ----------
   'w-kok/guts': { weapon: 'w-kok/warrior-greatsword', wear: ['w-kok/warrior-armor'], carry: ['w-kok/warrior-token'] },
@@ -2159,6 +2296,38 @@ export const MASTER_GEAR = {
   'w-pili/yu-lijing': {},
   'w-pili/daozong-master': { newNpc: true, weapon: 'w-pili/daozong-blade', wear: ['w-pili/daozong-garb'], carry: ['w-pili/daozong-token'] },
 };
+
+// 二階掌門與 P 類新入門的裝備：沿用原 rank1 的兵器／防具／信物（既有角色保留自己的），
+// 讓 v38 的「每位師父都有裝備」與 installSectItems 的完整效能檢查都通過。
+for (const plan of RANK2_PLAN) {
+  for (const role of [plan.finalRank1, plan.finalRank2]) {
+    if (!role?.npcId || MASTER_GEAR[role.npcId] || !role.gear) continue;
+    const g = {};
+    if (role.newNpc) g.newNpc = true;
+    // 只沿用真正有效的兵器／防具／信物（既有角色可能把秘笈或其他物品放在 carry，不能照搬）。
+    const gearZone = String(role.npcId).split('/')[0];
+    const gearDef = (id) => SECT_ITEMS[id] || SECT_ITEMS[`${gearZone}/${id}`];
+    if (role.gear.weapon) g.weapon = role.gear.weapon;
+    if (role.gear.wear?.length) g.wear = [...role.gear.wear];
+    if (role.gear.carry?.length) g.carry = role.gear.carry.filter((id) => gearDef(id)?.type === 'misc');
+    // 若原本的兵器／隨身物不是信物（例如張三豐只帶木劍），補上本門信物，確保每位入門師父都有可辨識的門派信物。
+    if (!g.carry?.length) {
+      const token = Object.entries(SECT_ITEMS).find(([id, d]) => id.startsWith(`${gearZone}/${plan.family}-`) && d.type === 'misc');
+      if (token) g.carry = [token[0]];
+    }
+    // 全新建立的 rank1／rank2 一律用本門自己的一套兵器／防具／信物（不沿用舊掌門的裝備）。
+    if (role.newNpc) {
+      const famItems = Object.entries(SECT_ITEMS).filter(([id]) => id.startsWith(`${gearZone}/${plan.family}-`));
+      const fw = famItems.find(([, d]) => d.type === 'weapon');
+      const fa = famItems.find(([id, d]) => d.type === 'armor' && !/-(gloves|boots)-[ab]$|-charm$/.test(id));
+      const ft = famItems.find(([, d]) => d.type === 'misc');
+      if (fw) g.weapon = fw[0];
+      if (fa) g.wear = [fa[0]];
+      if (ft) g.carry = [ft[0]];
+    }
+    MASTER_GEAR[role.npcId] = g;
+  }
+}
 
 // 把 SECT_ITEMS 與 MASTER_GEAR 套進區域內容（zones 是 { 'w-eastern': wEastern, ... }）。
 // 需要 9 個異界區域＋capital＋mountains；可重複呼叫（第二次不會再改動任何東西）。

@@ -3,6 +3,8 @@
 // 兩個門派的弟子都能學；其餘用 family。由 sects.js 的 installSectArts 併入 skills 與 master.teaches。
 // 新功夫的出招／招架／輕功／絕招文案格式由 tests/v30.test.js 把關。
 
+import { applyPerformRenames, PERFORM_PATCHES } from './perform-renames.js';
+
 export const SECT_ARTS = {
   "xianglong-zhang": {
     "name": "降龍十八掌",
@@ -3170,6 +3172,31 @@ export const MASTER_ARTS = {
     "jinshi-zhang",
     "jinshi-daofa"
   ],
+  "w-fengyun/wu-ming": [
+    "zhonghua-force",
+    "wanjian-guizong",
+    "moming-jianfa"
+  ],
+  "w-fengyun/jue-wushen": [
+    "bumie-jinshen",
+    "wushen-juegong",
+    "juexin-jianfa"
+  ],
+  "w-fengyun/di-shitian": [
+    "shengxin-jue",
+    "tianji-jianfa",
+    "pojun-jianfa"
+  ],
+  "w-fengyun/xiongba": [
+    "sanfen-guiyuan",
+    "paiyun-zhang",
+    "tianshuang-quan",
+    "fengshen-tui"
+  ],
+  "w-fengyun/jian-sheng": [
+    "shengling-jianfa",
+    "wushuang-jianfa"
+  ],
   "w-kok/guts": [
     "kuangzhan-jianfa",
     "xuanfeng-zhan"
@@ -3272,3 +3299,5 @@ export const MASTER_ARTS = {
     "tianyi-wufeng"
   ]
 };
+
+applyPerformRenames(SECT_ARTS, PERFORM_PATCHES['sect-arts']);

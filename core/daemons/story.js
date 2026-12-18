@@ -3,6 +3,9 @@
 
 const DEFAULT_TOPICS = '劇情|故事|任務|委託|quest';
 const match = (topic, keys) => String(keys).split('|').some((k) => k === topic || k.toLowerCase() === String(topic).toLowerCase());
+const STRIKE_GOALS = new Set(['kill', 'duel', 'survive']);
+const DUEL_GOALS = new Set(['duel', 'survive']);
+const SPAR_GOALS = new Set(['duel', 'survive', 'subdue']);
 
 export default {
   init(world) {
@@ -40,6 +43,116 @@ export default {
     p.quests.linesDone ||= [];
   },
 
+  // 近期擊殺快取：同一 protoId 在 10 分鐘（w.pulses 2400）內殺過的數量。
+  // 放在 p._recentKills（不進存檔）；讓後續才接到的 kill 步驟可回溯認列，不必等怪物重生。
+  RECENT_KILL_WINDOW: 2400,
+
+  recordKill(p, protoId) {
+    if (!p || !protoId) return;
+    const w = this.world;
+    const cache = (p._recentKills ||= {});
+    const e = cache[protoId];
+    if (!e || w.pulses - (e.pulse ?? -Infinity) > this.RECENT_KILL_WINDOW) cache[protoId] = { count: 1, pulse: w.pulses };
+    else {
+      e.count = (e.count || 0) + 1;
+      e.pulse = w.pulses;
+    }
+    for (const [id, x] of Object.entries(cache)) {
+      if (w.pulses - (x?.pulse ?? -Infinity) > this.RECENT_KILL_WINDOW) delete cache[id];
+    }
+  },
+
+  recentKills(p, protoId) {
+    const e = p?._recentKills?.[protoId];
+    if (!e) return 0;
+    if (typeof e === 'number') return e;
+    if (this.world.pulses - (e.pulse ?? -Infinity) > this.RECENT_KILL_WINDOW) return 0;
+    return e.count || 0;
+  },
+
+  // 這位玩家目前是否有「檢定戰／撐招」步驟正指向這個 NPC。
+  // life.js 會用它在玩家帶著對應劇情時關閉 spar Boss 的主動攻擊，避免一進房就被真身打死。
+  isDuelTarget(p, targetId) {
+    if (!p || !targetId) return false;
+    for (const [line, st] of this.active(p)) {
+      const step = this.current(line, st);
+      if (step && SPAR_GOALS.has(step.goal.type) && step.goal.target === targetId) return true;
+    }
+    return false;
+  },
+
+  // 制服（subdue）目標：只能用 fight／duel 切磋打到指定血量百分比，不可擊殺真身。
+  isSubdueTarget(p, targetId) {
+    if (!p || !targetId) return false;
+    for (const [line, st] of this.active(p)) {
+      const step = this.current(line, st);
+      if (step?.goal.type === 'subdue' && step.goal.target === targetId) return true;
+    }
+    return false;
+  },
+
+  // 切磋自動停手門檻：subdue 依 goal.hpPct（預設 20%）；duel／survive／一般 spar 仍為 50%。
+  sparThreshold(p, targetId) {
+    if (!targetId) return 0.5;
+    for (const [line, st] of this.active(p)) {
+      const step = this.current(line, st);
+      if (step?.goal.type === 'subdue' && step.goal.target === targetId) {
+        const pct = Number(step.goal.hpPct);
+        return Number.isFinite(pct) && pct > 0 && pct < 1 ? pct : 0.2;
+      }
+    }
+    // 尚未接取／不在該步時，仍以「這個目標在某條劇情是 subdue 目標」判定 20%，
+    // 避免被同時標了 subdue flag 的 duel 對手（如馮錫範）誤判。
+    for (const line of this.lines.values()) {
+      for (const step of line.steps) {
+        if (step.goal?.type === 'subdue' && step.goal.target === targetId) {
+          const pct = Number(step.goal.hpPct);
+          return Number.isFinite(pct) && pct > 0 && pct < 1 ? pct : 0.2;
+        }
+      }
+    }
+    return 0.5;
+  },
+
+  // 新 kill／collect 步驟啟動後的自動認列：近期已殺足夠數量（或背包已有足夠物品）就立即 advance。
+  // 用 __autoStepping 防止 showStep←→advance 互相遞迴；外層迴圈會接著處理新步驟。
+  autoStep(p, line) {
+    if (!p || p.__autoStepping) return;
+    p.__autoStepping = true;
+    try {
+      for (let guard = 0; guard < (line.steps?.length || 0) + 2; guard++) {
+        const st = p.quests.lines?.[line.id];
+        if (!st) return;
+        const step = this.current(line, st);
+        if (!step) return;
+        const need = step.goal.count || 1;
+        if (STRIKE_GOALS.has(step.goal.type)) {
+          const recent = this.recentKills(p, step.goal.target);
+          if (recent > (st.n || 0)) {
+            const old = st.n || 0;
+            st.n = Math.min(need, recent);
+            if (st.n > old) p.tell(`{HIM}【${line.title}】${step.title} ${st.n}/${need}（近期戰績自動認列）{NOR}\n`);
+          }
+          if ((st.n || 0) >= need) { this.advance(p, line); continue; }
+          return;
+        }
+        if (step.goal.type === 'collect') {
+          const have = p.inv.filter((o) => o.protoId === step.goal.item).length;
+          if (have > (st.n || 0)) {
+            const old = st.n || 0;
+            st.n = Math.min(need, have);
+            if (st.n > old) p.tell(`{HIM}【${line.title}】${step.title} ${st.n}/${need}{NOR}\n`);
+          }
+          if (have >= need) { this.advance(p, line); continue; }
+          return;
+        }
+        return;
+      }
+    } finally {
+      p.__autoStepping = false;
+    }
+  },
+
   active(p) {
     this.ensure(p);
     return Object.entries(p.quests.lines).map(([id, st]) => [this.lines.get(id), st]).filter(([l]) => l);
@@ -57,7 +170,17 @@ export default {
 
   // 問 NPC：開始劇情、或推進 ask 類型的步驟
   onAsk(p, npc, topic) {
+    // v99：修真橋接的動態問答（書中仙／凡人橋接）優先；不存在時完全不影響既有 story。
+    if (this.world.d.fanren?.onAsk?.(p, npc, topic)) return true;
     this.ensure(p);
+    // 韋小寶履歷面板：只有履歷類關鍵字才進 weilu，不搶四十二章經／七美／教訓鄭克塽等既有劇情 ask。
+    if (npc?.protoId === 'w-xiake/wei-xiaobao' && /履歷|履歷面板|職務|十組織|官職/.test(String(topic || ''))) {
+      const panel = this.world.d.weilu?.resumeText?.(p);
+      if (panel) {
+        p.tell(panel);
+        return true;
+      }
+    }
     for (const [line, st] of this.active(p)) {
       const step = this.current(line, st);
       if (step?.goal.type === 'ask' && npc.protoId === step.goal.npc && match(topic, step.goal.topic)) {
@@ -111,6 +234,7 @@ export default {
       p.tell(`{HIM}【${line.title} ${st.step + 1}/${line.steps.length}】${step.title}{NOR}：${step.desc}\n${hint ? `{CYN}去哪裡：${hint}（travel quest 自動帶路）{NOR}\n` : ''}`);
       p.tell(this.world.d.require.text(this.extraHints(p, step), ''));
     }
+    this.autoStep(p, line);
   },
 
   advance(p, line) {
@@ -149,6 +273,8 @@ export default {
     if (st.step >= line.steps.length) {
       delete p.quests.lines[line.id];
       p.quests.linesDone.push(line.id);
+      // v99：完成人界大主線時給百分比境界推進（w-fanren-xutian／yuanci／hulaoguai；未啟用 p.level 的玩家不受影響）。
+      w.d.leveling?.onStoryComplete?.(p, line.id);
       const ids = new Set(line.steps.filter((x) => ['give', 'collect'].includes(x.goal.type)).map((x) => x.goal.item));
       w.d.items?.recallQuestItems(p, ids);
       if (line.finale) p.tell(`\n{HIW}${line.finale}{NOR}\n`);
@@ -162,14 +288,68 @@ export default {
   },
 
   onKill(p, npc) {
+    // 先記錄近期擊殺，再推進目前步驟；這樣新步驟（含同一擊殺觸發的後續步驟）也能回溯認列。
+    const killedId = npc?.protoId || npc?.id;
+    this.recordKill(p, killedId);
+    const wasAuto = !!p.__autoStepping;
+    if (!wasAuto) p.__autoStepping = true;
+    try {
+      for (const [line, st] of this.active(p)) {
+        const step = this.current(line, st);
+        // duel／survive 也保留擊殺相容：真身被殺死時一樣算完成，舊測試與後期玩家直接挑戰都適用。
+        if (!step || !STRIKE_GOALS.has(step.goal.type) || killedId !== step.goal.target) continue;
+        st.n = (st.n || 0) + 1;
+        const need = step.goal.count || 1;
+        if (st.n >= need) this.advance(p, line);
+        else p.tell(`{HIM}【${line.title}】${step.title} ${st.n}/${need}{NOR}\n`);
+      }
+    } finally {
+      if (!wasAuto) p.__autoStepping = false;
+    }
+    if (!wasAuto) {
+      for (const [line] of this.active(p)) this.autoStep(p, line);
+    }
+  },
+
+  // 切磋勝利（combat.endSpar 在玩家贏下 spar 時呼叫）：duel 目標推進，survive 也視為成功撐過。
+  onSparWin(p, npc) {
+    if (!p || !npc) return false;
+    const target = npc.protoId || npc.id;
+    if (!target) return false;
+    let advanced = false;
     for (const [line, st] of this.active(p)) {
       const step = this.current(line, st);
-      if (!step || step.goal.type !== 'kill' || npc.protoId !== step.goal.target) continue;
+      if (!step || !SPAR_GOALS.has(step.goal.type) || step.goal.target !== target) continue;
+      const need = step.goal.type === 'survive' ? 1 : (step.goal.count || 1);
       st.n = (st.n || 0) + 1;
-      const need = step.goal.count || 1;
       if (st.n >= need) this.advance(p, line);
-      else p.tell(`{HIM}【${line.title}】${step.title} ${st.n}/${need}{NOR}\n`);
+      else p.tell(`{HIM}【${line.title}】${step.title} ${st.n}/${need}（切磋獲勝）{NOR}\n`);
+      advanced = true;
     }
+    return advanced;
+  },
+
+  // 撐招檢定：戰鬥每回合由 combat.round 呼叫；玩家仍站著且對手在場才計一回合，落敗／昏迷／逃跑不計。
+  onCombatRound(p, targets = []) {
+    if (!p || !Array.isArray(targets) || !targets.length) return false;
+    const ids = new Set(targets.map((t) => (typeof t === 'string' ? t : (t?.protoId || t?.id))).filter(Boolean));
+    if (!ids.size) return false;
+    let advanced = false;
+    for (const [line, st] of this.active(p)) {
+      const step = this.current(line, st);
+      if (!step || step.goal.type !== 'survive' || !ids.has(step.goal.target)) continue;
+      const rounds = Math.max(1, Math.round(Number(step.goal.rounds) || 3));
+      const n = (st.n || 0) + 1;
+      if (n >= rounds) {
+        st.n = n;
+        this.advance(p, line);
+      } else {
+        st.n = n;
+        p.tell(`{HIM}【${line.title}】${step.title} 撐過 ${n}/${rounds} 回合{NOR}\n`);
+      }
+      advanced = true;
+    }
+    return advanced;
   },
 
   onGive(p, npc, item) {
@@ -189,6 +369,11 @@ export default {
     for (const [line, st] of this.active(p)) {
       const step = this.current(line, st);
       if (step?.goal.type === 'enter' && room.id === step.goal.room) this.advance(p, line);
+    }
+    // 進入新地點時也認列背包既有收集物／近期擊殺（避免 onEnter 成唯一漏接入口）。
+    for (const [line] of this.active(p)) {
+      this.checkCollect(p, line);
+      this.autoStep(p, line);
     }
   },
 
@@ -219,6 +404,7 @@ export default {
       if (g.type === 'enter') return g.room;
       if (g.type === 'ask' || g.type === 'give') return nav.spawnRoomOf(g.npc);
       if (g.type === 'kill') return nav.spawnRoomOf(g.target);
+      if (g.type === 'duel' || g.type === 'survive' || g.type === 'subdue') return g.room || nav.spawnRoomOf(g.target);
       if (g.type === 'collect') return nav.spawnRoomOf(g.item) || nav.dropRoomOf(g.item);
     }
     return null;
@@ -280,14 +466,40 @@ export default {
       const r = at(nav.spawnRoomOf(g.target));
       return r ? `${name(g.target)}在「${r}」` : '';
     }
+    if (g.type === 'duel' || g.type === 'survive' || g.type === 'subdue') {
+      const r = at(g.room || nav.spawnRoomOf(g.target));
+      const who = name(g.target);
+      if (!r) return '';
+      if (g.type === 'subdue') {
+        const pct = Math.round((Number(g.hpPct) || 0.2) * 100);
+        return `${who}在「${r}」——制服檢定：用 fight ${who} 或 duel ${who} 打到 ${pct}% 血量即可過關（對方會壓制功力）；禁止擊殺真身`;
+      }
+      if (g.type === 'duel') return `${who}在「${r}」——劇情檢定戰，向${who}切磋（fight ${who} 或 duel ${who}）；對方會壓制功力與你相當，贏下即推進，不必擊殺真身`;
+      const rounds = Math.max(1, Math.round(Number(g.rounds) || 3));
+      return `${who}在「${r}」——劇情撐招檢定，與${who}交手並撐過 ${rounds} 回合（fight ${who}）；不可落敗，撐過即推進，不必擊殺真身`;
+    }
     if (g.type === 'ask' || g.type === 'give') {
       const r = at(nav.spawnRoomOf(g.npc));
       return r ? `${name(g.npc)}在「${r}」` : '';
     }
+    if (g.type === 'enter') {
+      const r = at(g.room);
+      return r ? `前往「${r}」` : '';
+    }
     if (g.type === 'collect') {
       const dropper = [...w.protos.values()].find((x) => x.kind === 'npc' && (x.drops || []).some((d) => w.resolveId(x.zone, d.item) === g.item));
-      const r = at(nav.dropRoomOf(g.item));
-      return dropper && r ? `${name(g.item)}從${dropper.name}身上取得，在「${r}」` : '';
+      const roomItem = [...w.rooms.values()].find((r) => (r.spawns || []).some((s) => s.id === g.item) || (r.inv || []).some((o) => o.protoId === g.item));
+      const r = at(roomItem?.id || nav.dropRoomOf(g.item) || nav.spawnRoomOf(g.item));
+      if (dropper && r) return `${name(g.item)}從${dropper.name}身上取得，在「${r}」`;
+      if (r) return `${name(g.item)}可在「${r}」找到`;
+      const giverStep = [...w.d.story.lines.values()].flatMap((l) => l.steps).find((s) => (s.reward?.items || []).includes(g.item));
+      if (giverStep) {
+        const gg = giverStep.goal || {};
+        const who = gg.npc ? name(gg.npc) : '';
+        const gr = gg.npc ? at(nav.spawnRoomOf(gg.npc)) : '';
+        return gr ? `${name(g.item)}由${who}在「${gr}」交給你，帶在身上` : `${name(g.item)}已在前一步取得，帶在身上`;
+      }
+      return '';
     }
     return '';
   },
@@ -295,7 +507,13 @@ export default {
   // 這一步除了位置以外的額外條件（MH、等級、物品來源…）
   extraHints(p, step) {
     const R = this.world.d.require;
-    return R ? R.goalHints(p, step.goal).filter((l) => !/（travel [^）]*）。$/.test(l)) : [];
+    const out = R ? R.goalHints(p, step.goal).filter((l) => !/（travel [^）]*）。$/.test(l)) : [];
+    if (step?.goal?.type === 'subdue') {
+      const who = this.world.protos.get(step.goal.target)?.name || step.goal.target;
+      const pct = Math.round((Number(step.goal.hpPct) || 0.2) * 100);
+      out.push(`【制服檢定】用 fight ${who} 或 duel ${who} 打到 ${pct}% 血量即停手過關；不可用 kill，真身不會死亡。`);
+    }
+    return out;
   },
 
   logText(p) {
@@ -306,7 +524,7 @@ export default {
         o += `{HIM}【劇情・${line.title}】{NOR} 存檔進度異常（第 ${(Number(st?.step) || 0) + 1} 步，共 ${line.steps.length} 步）；請向開始劇情的人重新打聽，或回報巫師。\n`;
         continue;
       }
-      const need = step.goal.count || 1;
+      const need = step.goal.type === 'survive' ? Math.max(1, Math.round(Number(step.goal.rounds) || 3)) : (step.goal.count || 1);
       const hint = this.stepHint(step);
       o += `{HIM}【劇情・${line.title} ${st.step + 1}/${line.steps.length}】${step.title}{NOR}\n  ${step.desc}${need > 1 ? `（${st.n || 0}/${need}）` : ''}\n${hint ? `  {CYN}去哪裡：${hint}（travel quest 自動帶路）{NOR}\n` : ''}`;
       o += this.world.d.require.text(this.extraHints(p, step));

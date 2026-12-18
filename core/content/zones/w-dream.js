@@ -1,4 +1,7 @@
-export default {
+import { applyEastDreamExtras } from './extra-east-dream.js';
+import { applyRouteFixes } from '../route-fixes.js';
+
+const zoneData = {
   id: 'w-dream',
   name: '異界・異想世界',
   reset: 900,
@@ -74,6 +77,7 @@ export default {
       name: '天劍派・劍心堂',
       desc: '寬闊明亮的木造劍堂，正壁懸著「天即是劍，故劍無所不在」九字墨寶。堂內第八代天劍五俠（司徒風羽等）留下的練劍劍痕猶新。螺旋木梯通往樓上劍心靜室，西通龍泉湖，東通魔氣瀰漫的影魔塔下，南回山門。',
       exits: { south: 'castle-gate', west: 'moon-lake', east: 'star-desert', up: 'bedchamber' },
+      spawns: [{ npc: 'tianjian-disciple', max: 1 }],
       details: {
         '墨寶': '「翔天流雲，至柔克剛；以心御劍，劍心自在。」',
       },
@@ -176,6 +180,9 @@ export default {
 
     // ---------- 練功路線（Lv18–58） ----------
     'train-18': {
+      details: {
+              "糖霜|糖果子": "小徑上的糖霜一踩即碎，糖果子在日光下閃著彩色糖衣。螞蟻搬走的是最外層的糖粒，留下一粒粒光禿的果核。",
+            },
       name: '糖霜小徑',
       desc: '林間小徑鋪著一層白白的糖霜，踩上去沙沙作響，路旁灌木結滿五顏六色的硬糖果子。空氣甜得發膩，螞蟻排成長隊搬運糖粒，樹根旁不時能看見黏著焦糖的乾草窩，裡頭傳來窸窸窣窣的聲音。往北回到迷藏森林；往南再深入是蜜漿花圃，那裡的對手更強。',
       exits: { north: 'candy-forest', south: 'train-23' },
@@ -184,6 +191,9 @@ export default {
     },
 
     'train-23': {
+      details: {
+              "巨花|蜜漿": "花瓣薄得透光，蜜漿順著花莖淌下，在根部凝成琥珀色的糖塊。幾隻拳頭大的蜂伏在花心，翅膀振得嗡嗡作響。",
+            },
       name: '蜜漿花圃',
       desc: '一片被遺忘的花圃，花朵開得比人頭還大，花瓣半透明，像是用麥芽糖吹出來的。花心淌著濃稠的金色蜜漿，滴在地上結成一顆顆糖珠。嗡嗡聲從四面八方傳來，連空氣都在輕輕震動。往北回到糖霜小徑；往南再深入是薑餅屋廢墟，那裡的對手更強。',
       exits: { north: 'train-18', south: 'train-28' },
@@ -192,6 +202,9 @@ export default {
     },
 
     'train-28': {
+      details: {
+              "薑餅小人|糖瓦": "碎在地上的薑餅小人仍帶著烘烤的焦香，有的缺了手臂，有的只剩半張笑臉。屋內牆角的糖漿早已凝成硬塊。",
+            },
       name: '薑餅屋廢墟',
       desc: '林子深處一座崩塌的薑餅小屋，牆壁受潮發軟，屋頂的糖瓦碎了一地，煙囪歪成古怪的角度。窗框上的糖霜花紋早已發黃，門口散落著斷手斷腳的薑餅小人，地上卻留著一串新鮮的碎餅屑腳印。往北回到蜜漿花圃；往南再深入是齒輪荒巷，那裡的對手更強。',
       exits: { north: 'train-23', south: 'train-33' },
@@ -200,6 +213,9 @@ export default {
     },
 
     'train-33': {
+      details: {
+              "鐘面|齒輪": "停擺的鐘面指針各自指向不同的時刻，有的停在三點，有的停在午夜。齒輪縫裡卡著糖粒與細小的發條。",
+            },
       name: '齒輪荒巷',
       desc: '小鎮邊緣一條沒有人住的窄巷，兩旁店鋪的招牌都換成了停擺的鐘面，指針各自停在不同的時刻。石板縫裡卡滿大大小小的齒輪與彈簧，牆角油漬泛著鐵鏽味，巷子深處不時傳來喀噠喀噠的上發條聲。往北回到薑餅屋廢墟；往南再深入是停擺鐘樓，那裡的對手更強。',
       exits: { north: 'train-28', south: 'train-38' },
@@ -208,6 +224,9 @@ export default {
     },
 
     'train-38': {
+      details: {
+              "大鐘|木梯": "生滿銅綠的大鐘鐘面刻著甜點圖案，鐘舌下掛著一團黑乎乎的絮狀物。木梯的踏板一踩就陷，得貼著牆走。",
+            },
       name: '停擺鐘樓',
       desc: '鎮中央那座高聳的鐘樓早已停擺，巨大的鐘面裂成好幾塊，一根斷掉的指針垂在半空。蛀爛的木梯盤旋而上，頂層懸著一口生滿銅綠的大鐘，鐘舌下倒掛著密密麻麻的黑影，一有動靜便翅聲大作。往北回到齒輪荒巷；往南再深入是斷劍石坡，那裡的對手更強。',
       exits: { north: 'train-33', south: 'train-43' },
@@ -216,6 +235,9 @@ export default {
     },
 
     'train-43': {
+      details: {
+              "斷劍|練劍場": "石坡上的斷劍有的鏽成暗紅，有的還泛著冷光；劍柄木質大多腐爛，只餘纏布。石板上縱橫的劍痕深淺不一，像是有許多人在此練過不同門派的劍。",
+            },
       name: '斷劍石坡',
       desc: '出了小鎮往山上走，一道亂石坡上插著許多斷劍，有的只剩劍柄，有的鏽成暗紅色。這裡曾是某座山門的練劍場，石階早已崩落，雜草從劍痕縱橫的石板縫裡長出。坡頂幾座破帳篷前，篝火終日不熄。往北回到停擺鐘樓；往南再深入是寒松絕壁，那裡的對手更強。',
       exits: { north: 'train-38', south: 'train-48' },
@@ -224,6 +246,9 @@ export default {
     },
 
     'train-48': {
+      details: {
+              "冰柱|爪印": "岩縫裡的冰柱粗如手臂，滴下的水在地上結成薄冰。雪地上一串碗口大的梅花爪印繞過老松，消失在崖壁轉角。",
+            },
       name: '寒松絕壁',
       desc: '山路越走越窄，最後只剩一條貼著絕壁鑿出的棧道。崖邊幾棵老松被積雪壓彎了腰，岩縫裡結著粗長的冰柱，寒風從谷底倒灌上來，吹得人睜不開眼。雪地上一串碗口大的梅花爪印，一路延伸到松樹後面。往北回到斷劍石坡；往南再深入是荒廢劍塚，那裡的對手更強。',
       exits: { north: 'train-43', south: 'train-53' },
@@ -232,6 +257,9 @@ export default {
     },
 
     'train-53': {
+      details: {
+              "無字碑|劍陣": "每一把劍下的無字碑都刻著同一個圖形——一片燒過的葉子。劍身不時輕顫，像是在對誰的到來有所感應。",
+            },
       name: '荒廢劍塚',
       desc: '絕壁盡頭的一片平台上，密密麻麻插滿了無主的長劍，每一把底下都壓著一塊無字石碑。這裡沒有鳥叫也沒有蟲鳴，連風聲都像被劍刃割碎了。偶爾某把劍會自己嗡嗡顫動，劍身映出一張模糊的人臉。往北回到寒松絕壁；往南再深入是雷劈枯峰，那裡的對手更強。',
       exits: { north: 'train-48', south: 'train-58' },
@@ -240,6 +268,9 @@ export default {
     },
 
     'train-58': {
+      details: {
+              "焦松|灰鐵骨片": "焦黑的松幹像一柄柄斷戟，山風穿過時發出低沉的哨音。散落的灰鐵骨片邊緣鋒利，斷面閃著不屬於這座山的冷光。",
+            },
       name: '雷劈枯峰',
       desc: '山頂只剩一片被雷火燒焦的亂石，枯死的松樹只剩焦黑樹幹，像一柄柄插在地上的斷戟。天空終日陰沉，悶雷在雲裡翻滾。碎石堆間散落著巴掌大的灰鐵骨片，邊緣鋒利如刀，不知是什麼巨獸褪下來的。往北回到荒廢劍塚；這裡已經是這條路的盡頭。',
       exits: { north: 'train-53' },
@@ -655,6 +686,21 @@ export default {
       chat: { chance: 0.02, lines: ['*趴在焦黑的巨石上，慢慢吐了吐分叉的舌頭。', '*背上的骨板一片片豎起又放下，發出金屬摩擦般的聲響。'] },
       attackMsgs: ['$N巨尾橫掃，刀刃般的骨板劈向$n的$l！', '$N張開血盆大口，狠狠咬住$n的$l！', '$N猛一側身，背脊骨板刮過$n的$l！'],
     },
+
+    'tianjian-disciple': {
+      name: '天劍派弟子',
+      title: '天劍派',
+      ids: ['tianjian disciple', 'disciple', '天劍派弟子', '劍心堂弟子', '天劍弟子'],
+      desc: '一名身穿月白劍袍的年輕弟子，正以抹布細細擦拭劍心堂兩側的木人樁。他腰間懸著一柄未開鋒的長劍，見你進門，規規矩矩地抱拳行禮：「劍心堂重地，請勿大聲喧嘩。」',
+      gender: 'male',
+      level: 40,
+      flags: ['nokill'],
+      ask: {
+        '天劍派|劍心堂|雲天翔': '天劍派以劍心堂為本，掌門雲天翔師尊在後面的天劍靜室清修。前院是江津武館，南邊山門通往武館；御法宗在東北。',
+        '天劍靜室|御法宗|魔界': '靜室在劍心堂樓上（up）；御法宗要出山門往西南回武館，再往東北走。近來魔界之門異動，皇極禁地也鎖得更嚴了。',
+      },
+      chat: { chance: 0.02, lines: ['*把木人樁擦得錚亮。', '劍心通明，方能一劍破萬法。', '師尊說過，練劍先練心。'] },
+    },
   },
 
   items: {
@@ -912,3 +958,327 @@ export default {
     },
   ],
 };
+
+applyRouteFixes('w-dream', zoneData);
+applyEastDreamExtras('w-dream', zoneData);
+
+
+// v79：任務去重＋尋寶支線多樣化（quest-dedupe-a：capital／w-eastern／w-dream／w-jianghu／w-xiake）
+{
+  const __P = {
+  "items": {
+    "blade-soul-iron": {
+      "name": "斷義刀魂鐵",
+      "ids": [
+        "blade soul iron",
+        "duanyi iron",
+        "斷義刀魂鐵",
+        "刀魂鐵"
+      ],
+      "unit": "塊",
+      "desc": "絕刀殿深處的刀魂凝結成一塊黑沉鐵胎，入手冰冷，耳邊似有斷刀悲鳴。用它重鑄妖刀，刀身會留下永不癒合的一線暗紅。",
+      "type": "misc",
+      "value": 2100,
+      "weight": 2
+    },
+    "sealgate-robe-shard": {
+      "name": "封門紫綬布片",
+      "ids": [
+        "sealgate robe shard",
+        "sealgate shard",
+        "封門紫綬布片",
+        "紫綬布片"
+      ],
+      "unit": "片",
+      "desc": "天劍派山門前拾到的一角紫綬布，金線勾著半個封門符印；布面殘留著封印深淵的冷香。",
+      "type": "misc",
+      "value": 1800,
+      "weight": 1
+    }
+  },
+  "npcs": {
+    "seal-robe-warden": {
+      "name": "封門紫綬衛 玄衣",
+      "title": "封印之地・封門紫綬衛",
+      "ids": [
+        "seal robe warden",
+        "warden xuanyi",
+        "玄衣",
+        "封門紫綬衛",
+        "紫綬衛"
+      ],
+      "gender": "male",
+      "level": 120,
+      "desc": "封印之地深處的守袍人，身披一襲繡滿封門符印的紫綬長袍，面容藏在兜帽陰影裡。她守著魔道深淵的衣冠封印，也守著封門紫綬袍不落凡俗。",
+      "flags": [
+        "spar"
+      ],
+      "skills": {
+        "unarmed": 120,
+        "sword": 120,
+        "dodge": 110,
+        "parry": 112,
+        "force": 115
+      },
+      "abilities": [
+        {
+          "name": "紫綬封門",
+          "kind": "damage",
+          "mult": 2.5,
+          "chance": 0.15,
+          "msg": "$N紫袖一揮，袖口符印亮起，一道封門紫氣如長綬般抽向$n的$l！"
+        },
+        {
+          "name": "玄衣縛魂",
+          "kind": "busy",
+          "rounds": 2,
+          "chance": 0.11,
+          "msg": "$N低聲誦咒，紫綬無風自揚，$n只覺神魂被輕輕一束，動作頓時澀滯！"
+        }
+      ],
+      "drops": [
+        {
+          "item": "common/salve",
+          "chance": 0.5
+        },
+        {
+          "item": "common/neili-pill",
+          "chance": 0.4
+        }
+      ],
+      "chat": {
+        "chance": 0.03,
+        "lines": [
+          "深淵的風，總想掀開這件袍子。",
+          "*兜帽下的目光微微抬起，紫綬上的符印閃了一閃。",
+          "站穩了，別讓影子先動。"
+        ]
+      },
+      "ask": {
+        "封門紫綬衛|玄衣|紫綬袍|封印": "封門紫綬袍不是一件衣裳，是一道符。穿上它的人，得先擋得住深淵的誘惑，再談守護。",
+        "魔道深淵|封印之地|深淵|試煉": "魔道深淵就在腳下；封印雖在，魔息從未斷過。你既然找到這件袍子的碎片，就來試試能否承接完整的紫綬。"
+      }
+    },
+    "jingzhe-warden": {
+      "name": "驚蟄拳衛 雷七",
+      "title": "皇極禁地・驚蟄拳衛",
+      "ids": [
+        "jingzhe warden",
+        "fist warden leiqi",
+        "雷七",
+        "驚蟄拳衛",
+        "驚蟄拳衛 雷七"
+      ],
+      "gender": "male",
+      "level": 125,
+      "desc": "皇極禁地看守拳譜的石傀衛士，關節間纏滿細小銅鏈，每動一拳便如春雷破土。它的拳路正是《驚蟄拳譜》的活註腳：不講花巧，只講一拳驚醒蟄伏的力道。",
+      "flags": [
+        "spar"
+      ],
+      "skills": {
+        "unarmed": 125,
+        "sword": 125,
+        "dodge": 115,
+        "parry": 117,
+        "force": 120
+      },
+      "abilities": [
+        {
+          "name": "驚蟄破土",
+          "kind": "damage",
+          "mult": 2.6,
+          "chance": 0.16,
+          "msg": "$N拳峰一沉，如春雷破土般自下而上轟出，直震$n的$l！"
+        },
+        {
+          "name": "連環震脈",
+          "kind": "busy",
+          "rounds": 2,
+          "chance": 0.1,
+          "msg": "$N雙拳連震，銅鏈嘩然作響，$n被震得氣血翻騰，一時難以站穩！"
+        }
+      ],
+      "drops": [
+        {
+          "item": "common/salve",
+          "chance": 0.5
+        },
+        {
+          "item": "common/neili-pill",
+          "chance": 0.4
+        }
+      ],
+      "chat": {
+        "chance": 0.03,
+        "lines": [
+          "春雷一響，百蟲皆驚。拳也一樣。",
+          "*銅鏈隨呼吸輕響，拳面泛起淡淡雷光。",
+          "出手要快，收手要更穩。"
+        ]
+      },
+      "ask": {
+        "驚蟄拳衛|雷七|拳譜|驚蟄": "拳譜不是給人背的，是給人打的。驚蟄一到，蟄伏的力道自會醒來；你準備好了嗎？",
+        "皇極禁地|禁地|拳衛|試煉": "這片禁地藏著皇極拳譜的真意；想帶走《驚蟄拳譜》，先接下我的驚蟄三震。"
+      }
+    }
+  },
+  "spawns": {
+    "hourglass": [
+      {
+        "item": "blade-soul-iron",
+        "max": 1
+      }
+    ],
+    "castle-gate": [
+      {
+        "item": "sealgate-robe-shard",
+        "max": 1
+      }
+    ],
+    "throne": [
+      {
+        "npc": "seal-robe-warden",
+        "max": 1
+      }
+    ],
+    "library-stacks": [
+      {
+        "npc": "jingzhe-warden",
+        "max": 1
+      }
+    ]
+  },
+  "lines": {
+    "w-dream-side-weapon": {
+      "finalItems": [
+        "w-dream/side-duanyi-blade"
+      ],
+      "steps": {
+        "1": {
+          "title": "絕刀殿取魂鐵",
+          "desc": "進入影魔塔的絕刀殿（hourglass），在斷刀堆中拾取「斷義刀魂鐵」。",
+          "goal": {
+            "type": "collect",
+            "item": "w-dream/blade-soul-iron",
+            "count": 1
+          },
+          "done": "你在斷刀堆底摸到一塊黑沉鐵胎，刀魂鐵在掌中發出一聲低沉的刀鳴。"
+        },
+        "2": {
+          "title": "藥舖覆命",
+          "desc": "回江津武館前院的藥舖，把「斷義刀魂鐵」交給藥舖掌櫃，請他轉交鑄刀師重鑄斷義妖刀。",
+          "goal": {
+            "type": "give",
+            "npc": "w-dream/merchant",
+            "item": "w-dream/blade-soul-iron"
+          },
+          "done": "藥舖掌櫃把刀魂鐵封進木匣，不一會兒鑄刀師便送來一柄斷義妖刀：刀身如墨，刃口卻泛著一線暗紅，像是不肯熄滅的刀魂。"
+        }
+      }
+    },
+    "w-dream-side-armor": {
+      "finalItems": [
+        "w-dream/side-sealgate-robe"
+      ],
+      "steps": {
+        "1": {
+          "title": "山門拾紫綬",
+          "desc": "到天劍派山門（castle-gate）拾取「封門紫綬布片」。",
+          "goal": {
+            "type": "collect",
+            "item": "w-dream/sealgate-robe-shard",
+            "count": 1
+          },
+          "done": "你在山門石階縫裡撿到一角紫綬布，金線符印依然清晰，布面透著封印深處的冷香。"
+        },
+        "2": {
+          "title": "深淵試袍",
+          "desc": "進入封印之地的魔道深淵（throne），與「封門紫綬衛 玄衣」切磋；勝出才能讓完整的封門紫綬袍認主。",
+          "goal": {
+            "type": "duel",
+            "target": "w-dream/seal-robe-warden",
+            "count": 1
+          },
+          "done": "玄衣解下身上的紫綬長袍，親手披到你肩頭：「深淵的冷，從今往後由你替它擋著。」"
+        }
+      }
+    },
+    "w-dream-side-book": {
+      "finalItems": [
+        "w-dream/side-jingzhe-fist-manual"
+      ],
+      "steps": {
+        "1": {
+          "title": "皇極禁地",
+          "desc": "自皇極藏書閣進入皇極禁地（library-stacks），追查《驚蟄拳譜》的真本。",
+          "goal": {
+            "type": "enter",
+            "room": "w-dream/library-stacks"
+          },
+          "done": "禁地深處書頁翻飛如蝶，一道纏著銅鏈的石傀身影自書架陰影間走出，拳面雷光隱現。"
+        },
+        "2": {
+          "title": "驚蟄三震",
+          "desc": "在皇極禁地與「驚蟄拳衛 雷七」切磋，接下驚蟄三震。",
+          "goal": {
+            "type": "duel",
+            "target": "w-dream/jingzhe-warden",
+            "count": 1
+          },
+          "done": "雷七收拳，銅鏈嘩然垂落；書架頂端飛下一冊泛黃拳譜，封面四個墨字如雷貫耳：《驚蟄拳譜》。"
+        }
+      }
+    }
+  }
+};
+  const __line = (id) => {
+    const line = (zoneData.stories || []).find((s) => s.id === id);
+    if (!line) throw new Error('[v79] side story missing: ' + id);
+    return line;
+  };
+  for (const [k, v] of Object.entries(__P.items || {})) {
+    if (zoneData.items[k]) throw new Error('[v79] item already exists: ' + k);
+    zoneData.items[k] = v;
+  }
+  for (const [k, v] of Object.entries(__P.npcs || {})) {
+    if (zoneData.npcs[k]) throw new Error('[v79] npc already exists: ' + k);
+    zoneData.npcs[k] = v;
+  }
+  for (const [roomKey, spawns] of Object.entries(__P.spawns || {})) {
+    const room = zoneData.rooms[roomKey];
+    if (!room) throw new Error('[v79] room missing: ' + roomKey);
+    room.spawns ||= [];
+    for (const entry of spawns) {
+      const id = entry.npc || entry.item;
+      if (!room.spawns.some((s) => (s.npc || s.item) === id)) room.spawns.push(entry);
+    }
+  }
+  for (const [npcKey, asks] of Object.entries(__P.askAdd || {})) {
+    const npc = zoneData.npcs[npcKey];
+    if (!npc) throw new Error('[v79] ask target missing: ' + npcKey);
+    npc.ask ||= {};
+    for (const [topic, ans] of Object.entries(asks)) if (!(topic in npc.ask)) npc.ask[topic] = ans;
+  }
+  for (const [id, patch] of Object.entries(__P.lines || {})) {
+    const line = __line(id);
+    for (const k of ['giver', 'topic', 'intro', 'thanks']) if (k in patch) line[k] = patch[k];
+    const finalItems = patch.finalItems || [];
+    if (finalItems.length) {
+      const s1 = line.steps[1];
+      const s2 = line.steps[2];
+      const old1 = s1.reward || {};
+      const old2 = s2.reward || {};
+      s1.reward = { ...old1, items: [] };
+      delete s1.reward.title;
+      s2.reward = { ...old2, items: [...(old2.items || []), ...finalItems] };
+      if (old1.title && !s2.reward.title) s2.reward.title = old1.title;
+    }
+    for (const [idx, patchStep] of Object.entries(patch.steps || {})) {
+      const st = line.steps[Number(idx)];
+      if (!st) throw new Error('[v79] step missing: ' + id + '#' + idx);
+      Object.assign(st, patchStep);
+    }
+  }
+}
+
+export default zoneData;

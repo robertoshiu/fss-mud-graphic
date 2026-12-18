@@ -1,3 +1,4 @@
+import { applyPerformRenames, PERFORM_PATCHES } from './perform-renames.js';
 // 武功定義。basic = 基本功；special = 特殊功（可 enable 到 cats 裡的類別）。
 // actions：攻擊敘述，$N 攻擊者 $n 目標 $w 武器 $l 部位。performs：絕招。
 
@@ -466,6 +467,21 @@ const skills = {
       poqian: { name: '劍破千軍', kind: 'aoe', mult: 2.0, cost: 115, minLevel: 90, msg: '{HIY}$N手中$w橫掃，使出「破軍劍法」的絕招「劍破千軍」，劍氣如潮掃向$n與四週！{NOR}' },
     },
   },
+  'juexin-jianfa': {
+    name: '絕心劍法', type: 'special', cats: ['sword', 'parry'], school: 'wushen',
+    desc: '無神絕宮少主絕心所創的劍法，劍走偏鋒、陰冷狠厲；每一劍都像毒蛇吐信，專尋敵手破綻。',
+    actions: [
+      '$N手中$w一顫，使出「絕心劍法」的「絕心一劍」，劍光如毒蛇吐信直取$n的$l。',
+      '$N側身斜掠，手中$w反手削出，使出「絕心劍法」的「冷月無聲」，劍鋒悄無聲息地切向$n的$l。',
+      '$N眼神一寒，手中$w連抖，使出「絕心劍法」的「誅心七刺」，七點寒星罩向$n的$l。',
+    ],
+    parryMsgs: ['$n手中$w斜挑，以「絕心劍法」的陰冷劍意卸開來招。'],
+    performs: {
+      juexin: { name: '絕心一劍', kind: 'damage', mult: 2.8, cost: 65, minLevel: 40, msg: '{HIM}$N手中$w一顫，使出「絕心劍法」的絕招「絕心一劍」，劍光如毒蛇吐信直取$n的$l！{NOR}' },
+      lengyue: { name: '冷月無聲', kind: 'multi', hits: 3, cost: 85, minLevel: 70, msg: '{HIM}$N側身斜掠，手中$w連削三劍，使出「絕心劍法」的絕招「冷月無聲」，三道冷芒分取$n的$l！{NOR}' },
+      zhuxin: { name: '誅心七刺', kind: 'damage', mult: 3.3, cost: 105, minLevel: 90, msg: '{HIR}$N眼神一寒，手中$w疾抖，使出「絕心劍法」的絕招「誅心七刺」，七點寒星直取$n的$l！{NOR}' },
+    },
+  },
   'fengshan-force': {
     name: '封山心法', type: 'special', cats: ['force'], school: 'fengshan', dazuo: 1.2, breakthrough: 12,
     desc: '封山劍派歷代劍廬弟子吐納山嵐寒氣所成的內功，劍意清冷、內息沉穩（突破境界成功率 +12%）。',
@@ -536,6 +552,10 @@ const skills = {
     name: '金獅心法', type: 'special', cats: ['force'], school: 'jinshi', dazuo: 1.1, breakthrough: 10,
     desc: '金獅鏢局走鏢人練的內功，氣沉丹田、力貫雙臂，扛得起金獅旗（突破境界成功率 +10%）。',
   },
+  'zhonghua-force': {
+    name: '中華劍心', type: 'special', cats: ['force'], school: 'zhonghua', dazuo: 1.35, breakthrough: 26,
+    desc: '中華閣無名所傳的劍道心法：以心御劍、以靜制動，萬念歸一而劍意自生（突破境界成功率 +26%）。',
+  },
   'shushan-force': {
     name: '蜀山心法', type: 'special', cats: ['force'], school: 'shushan', dazuo: 1.4, breakthrough: 23,
     desc: '蜀山派的仙家吐納，引山川靈氣入體，氣脈清靈、直指大道（突破境界成功率 +23%）。',
@@ -604,15 +624,29 @@ const skills = {
   'beast-claw': {
     name: '獸爪', type: 'special', cats: ['unarmed'],
     actions: ['$N低吼一聲，撲向$n的$l狠狠一咬！', '$N揮出利爪，抓向$n的$l。', '$N猛地一撞，衝向$n的$l。'],
+    performs: {
+      pounce: { name: '猛撲', kind: 'damage', mult: 2.5, cost: 30, minLevel: 20, msg: '{HIY}$N後肢一蹬，使出「猛撲」，身子如離弦之箭射向$n，利爪直取$n的$l！{NOR}' },
+      rend: { name: '裂爪撕咬', kind: 'damage', mult: 2.3, cost: 28, minLevel: 35, msg: '{HIY}$N低吼一聲，使出「裂爪撕咬」，雙爪交錯撕向$n的$l，接著狠狠咬下！{NOR}' },
+    },
   },
   'machine-strike': {
     name: '機兵打擊', type: 'special', cats: ['unarmed'],
     actions: ['$N的機械臂發出嘎吱聲，重重砸向$n的$l。', '$N的感測器紅光一閃，一道光束射向$n的$l。', '$N的鋼爪高速旋轉，削向$n的$l。'],
+    performs: {
+      overload: { name: '過載衝擊', kind: 'damage', mult: 2.6, cost: 40, minLevel: 25, msg: '{HIY}$N的核心忽然亮起紅光，液壓臂帶著過載的轟鳴使出「過載衝擊」，砸向$n的$l！{NOR}' },
+      saw: { name: '迴旋鋼爪', kind: 'damage', mult: 2.2, cost: 32, minLevel: 45, msg: '{HIY}$N的鋼爪高速旋轉，使出「迴旋鋼爪」，帶著刺耳的金屬聲削向$n的$l！{NOR}' },
+    },
   },
   'wild-fist': {
     name: '野路拳', type: 'special', cats: ['unarmed'],
     actions: ['$N掄起拳頭，沒頭沒腦地砸向$n的$l。', '$N一記髒招，偷踢$n的$l。'],
+    performs: {
+      heihu: { name: '黑虎掏心', kind: 'damage', mult: 2.4, cost: 28, minLevel: 15, msg: '{HIY}$N拳頭一沉，一式「黑虎掏心」直搗$n的$l！{NOR}' },
+      kaoda: { name: '貼身靠打', kind: 'damage', mult: 2.2, cost: 26, minLevel: 30, msg: '{HIY}$N忽然貼身欺近，肩肘並用，使出「貼身靠打」撞向$n的$l！{NOR}' },
+    },
   },
 };
+
+applyPerformRenames(skills, PERFORM_PATCHES.skills);
 
 export default skills;

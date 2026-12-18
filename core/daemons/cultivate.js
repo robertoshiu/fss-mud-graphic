@@ -133,7 +133,7 @@ export default {
     if (me.hp >= me.maxHp) return me.tell('你現在氣血充盈，不需要療傷。\n');
     me.neili -= cost;
     if (me.isFighting()) me.busy = Math.max(me.busy, 1);
-    const heal = 30 + eff * 2;
+    const heal = Math.round((30 + eff * 2) * (this.world.d?.jobtree?.healMult?.(me) || 1));
     me.hp = Math.min(me.maxHp, me.hp + heal);
     me.act(`${me.name}深吸一口氣，運功療傷，臉色紅潤了些。\n`, `你運起內力在體內流轉一周，恢復了 ${heal} 點氣血。\n`);
   },
@@ -141,7 +141,7 @@ export default {
   usePill(me, it) {
     const p = it.pill;
     if (p.effect === 'realm') return me.tell(`${it.name}要在突破境界時才派得上用場（輸入 breakthrough）。\n`);
-    if (p.effect === 'hp') me.hp = Math.min(me.maxHp, me.hp + p.amount);
+    if (p.effect === 'hp') me.hp = Math.min(me.maxHp, me.hp + Math.round(p.amount * (this.world.d?.jobtree?.healMult?.(me) || 1)));
     if (p.effect === 'jing') me.jing = Math.min(me.maxJing, me.jing + p.amount);
     if (p.effect === 'neili') me.neili = Math.min(me.maxNeili, me.neili + p.amount);
     me.act(`${me.name}服下一顆${it.name}。\n`, `你服下${it.name}，一股暖流在體內散開。\n`);
@@ -180,13 +180,16 @@ export default {
 
     const S = w.d.skills;
     // 突破成功率吃有效根骨與福緣（玩家依境界加成）
-    let chance = 0.6 + (me.attr('con') + me.attr('luck') - 40) / 100 - me.realm * 0.05 + (S.forceBest(me, 'breakthrough', 0) * S.forceSynergy(me)) / 100;
+    let chance = 0.6 + (me.attr('con') + me.attr('luck') - 40) / 100 - me.realm * 0.05 + (S.forceBest(me, 'breakthrough', 0) * S.forceSynergy(me)) / 100 + (Number(me.breakthroughBonus) || 0) / 100;
     chance = Math.max(0.05, Math.min(0.95, chance));
     if (pill) pill.moveTo(null);
     me.trialPassed = null;
     me.act(`${me.name}盤膝而坐，周身真氣鼓盪，衣袍無風自動。\n`, `你盤膝而坐，將全身真氣聚於丹田，向${next.name}的關隘發起衝擊……\n`);
     if (w.rng.chance(chance)) {
       me.realm++;
+      // v99：破境成功「靈氣灌體」+5 級緩衝（只在玩家有 level 進度時套用；不影響舊武俠玩家）。
+      w.d.leveling?.onRealmBreakthrough?.(me);
+      me.breakthroughBonus = 0;
       me.fullHeal();
       me.food = me.maxFood;
       me.water = me.maxWater;

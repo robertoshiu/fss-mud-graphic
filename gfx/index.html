@@ -27,9 +27,17 @@
       <div id="char-list" class="char-list"></div>
       <div class="title-actions">
         <button type="button" class="primary" id="btn-new">✦ 建立新角色</button>
-        <button type="button" id="btn-import-text" hidden>匯入文字版角色</button>
+        <button type="button" id="btn-import-text">📥 從文字版讀取存檔</button>
         <label class="file-btn">匯入存檔檔案<input type="file" id="file-import" accept=".json,application/json" hidden></label>
         <button type="button" id="btn-paste">貼上存檔</button>
+      </div>
+      <div id="text-picker" class="text-picker" hidden>
+        <div class="tp-head">
+          <b>從文字版讀取存檔</b>
+          <button type="button" id="text-picker-close" class="tp-close" aria-label="關閉">✕</button>
+        </div>
+        <p class="tp-note">同一個瀏覽器（同網域）的文字版單機角色會列在這裡。讀取後會複製成圖形版存檔；圖形版已有相同代號時會覆蓋那一份。</p>
+        <div id="text-save-list" class="char-list"></div>
       </div>
       <div id="paste-box" class="paste-box" hidden>
         <textarea id="paste-text" rows="4" placeholder="把「設定 → 複製存檔」得到的文字貼在這裡" spellcheck="false"></textarea>

@@ -308,6 +308,51 @@ test('遊戲外殼：建角、自動走路、擷取指令輸出、存檔前綴',
   assert.ok(ids.includes('walker'), '存檔沒有出現在角色清單');
 });
 
+test('存檔鏡像與文字版讀取：圖形版進度複製到 fss-mud:p:<代號>V，每次都能重新讀取文字版存檔', async () => {
+  const store = new Map();
+  const fake = {
+    get length() { return store.size; },
+    key(i) { return [...store.keys()][i] ?? null; },
+    getItem(k) { return store.has(k) ? store.get(k) : null; },
+    setItem(k, v) { store.set(k, String(v)); },
+    removeItem(k) { store.delete(k); },
+  };
+  const prev = globalThis.localStorage;
+  globalThis.localStorage = fake;
+  try {
+    const st = new BrowserStorage();
+    assert.equal(st.persistent, true);
+    await st.savePlayer('walker', { id: 'walker', name: '行路客', exp: 123, realm: 1 });
+    assert.equal(JSON.parse(fake.getItem(`${PREFIX}p:walker`)).name, '行路客');
+    const mirror = JSON.parse(fake.getItem('fss-mud:p:walkerV'));
+    assert.equal(mirror.id, 'walkerV', '鏡像存檔的帳戶名稱要在代號後加大寫 V');
+    assert.equal(mirror.name, '行路客');
+    assert.equal(mirror.exp, 123);
+    assert.ok(!st.listTextPlayers().some((x) => x.id === 'walkerV'), '鏡像存檔不列為可選的文字版角色');
+
+    // 文字版角色即使圖形版已有同代號，也能重新讀取最新進度（覆蓋圖形版同名存檔）。
+    fake.setItem('fss-mud:p:oldhero', JSON.stringify({ id: 'oldhero', name: '文字俠', exp: 999, realm: 2, family: 'shaolin' }));
+    assert.ok(st.listTextPlayers().some((x) => x.id === 'oldhero'));
+    await st.savePlayer('oldhero', { id: 'oldhero', name: '圖形俠', exp: 1 });
+    assert.equal(JSON.parse(fake.getItem(`${PREFIX}p:oldhero`)).name, '圖形俠');
+    assert.equal(st.importTextSave('oldhero', { overwrite: true }).name, '文字俠');
+    assert.equal(JSON.parse(fake.getItem(`${PREFIX}p:oldhero`)).name, '文字俠', '讀取文字版存檔要覆蓋圖形版同名角色');
+    fake.setItem('fss-mud:p:oldhero', JSON.stringify({ id: 'oldhero', name: '文字俠二', exp: 1000, realm: 3 }));
+    st.importTextSave('oldhero');
+    assert.equal(JSON.parse(st.exportPlayer('oldhero')).name, '文字俠二');
+
+    // 圖形版存檔另寫一份文字版格式，但不改動原本的文字版角色。
+    await st.savePlayer('oldhero', { id: 'oldhero', name: '圖形俠二', exp: 2 });
+    assert.equal(JSON.parse(fake.getItem('fss-mud:p:oldhero')).name, '文字俠二');
+    assert.equal(JSON.parse(fake.getItem('fss-mud:p:oldheroV')).name, '圖形俠二');
+    assert.throws(() => st.importTextSave('walkerV'), /小寫英文字母/);
+    assert.throws(() => st.importTextSave('nobody'), /找不到/);
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prev;
+  }
+});
+
 test('訊息標記：色碼轉成 span、可點的指令變成連結、HTML 被跳脫', () => {
   const html = markup('{HIR}危險{NOR} <b>');
   assert.match(html, /<span class="c-HIR">危險<\/span>/);

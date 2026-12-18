@@ -1,4 +1,6 @@
-export default {
+import { applyRouteFixes } from '../route-fixes.js';
+
+const zoneData = {
   id: 'w-lost',
   name: '異界・失落的國度',
   reset: 900,
@@ -7,8 +9,8 @@ export default {
   rooms: {
     'entry': {
       name: '愚人鎮・新手渡口',
-      desc: '星門的光在你身後闔上，四周迷霧茫茫，腳下是「失落的國度」新手起點愚人鎮外的石砌渡口。殘缺石柱上刻著「有失落的地方就有愛」的古老銘文，水底隱約映著沉沒於海底的坎德斯王國輪廓。北邊石堤伸進陰森的鬼魅森林。在此輸入 portal home 可返回萬界星門。',
-      exits: { north: 'mist-marsh' },
+      desc: '星門的光在你身後闔上，四周迷霧茫茫，腳下是「失落的國度」新手起點愚人鎮外的石砌渡口。殘缺石柱上刻著「有失落的地方就有愛」的古老銘文，水底隱約映著沉沒於海底的坎德斯王國輪廓。北邊石堤伸進陰森的鬼魅森林，西邊一條月光灑落的小路通往月光村。在此輸入 portal home 可返回萬界星門。',
+      exits: { north: 'mist-marsh', west: 'moon-village-gate' },
       flags: ['water', 'portal', 'safe', 'outdoor'],
       details: {
         '石柱|銘文': '石柱上刻著坎德斯遺民的口號：「有失落的地方就有愛（Where is lost, where is love）」。',
@@ -96,7 +98,7 @@ export default {
     'catacomb-stair': {
       name: '索斯古墓石階',
       desc: '暗門底下是通往「索斯古墓」與「封印之塔地宮」的潮濕石階，壁龕裡堆滿白骨，食屍鬼在暗處發出低沉啃咬聲。北邊進入地下墓穴，往上回聖堂。',
-      exits: { up: 'cathedral-nave', north: 'catacombs' },
+      exits: { up: 'cathedral-nave', northeast: 'catacombs' },
       flags: ['dark'],
       spawns: [{ npc: 'crypt-ghoul', max: 1 }],
       details: {
@@ -107,7 +109,7 @@ export default {
     'catacombs': {
       name: '封印之塔・地宮',
       desc: '縱橫交錯的地下魔窟，牆壁刻滿封印之塔力之宮與地之宮的古老陣紋。幾頭食屍鬼在骨堆間爬行，東邊盡頭是一扇灼熱的赤鐵魔門。南邊回石階。',
-      exits: { south: 'catacomb-stair', east: 'guard-crypt' },
+      exits: { southwest: 'catacomb-stair', east: 'guard-crypt' },
       flags: ['dark'],
       spawns: [{ npc: 'crypt-ghoul', max: 2 }],
       details: {
@@ -183,6 +185,9 @@ export default {
 
     // ---------- 練功路線（Lv58–98） ----------
     'train-58': {
+      details: {
+              "泥沼|氣泡": "水面上的綠沫一踩就散，底下的泥卻越陷越深。氣泡破開時帶出一股腥臭，遠處水下傳來的鳴叫像在打嗝。",
+            },
       name: '腐葦泥沼',
       desc: '迷霧裡一片望不到邊的泥沼，枯黃蘆葦長得比人還高，水面浮著一層油亮的綠沫。每走一步，腳下就咕嘟冒出一串帶腥臭的氣泡。遠處偶爾傳來沉悶的鳴叫，像有什麼東西在水下打嗝。往西回到黑暗大陸・鬼魅森林；往東再深入是沉船黑灘，那裡的對手更強。',
       exits: { west: 'mist-marsh', east: 'train-63' },
@@ -191,6 +196,9 @@ export default {
     },
 
     'train-63': {
+      details: {
+              "船骸|破帆": "擱淺的船骸一艘疊著一艘，船釘早已鏽斷。破帆在風裡嘆息般地響，船板上的藤壺殼一摸就碎。",
+            },
       name: '沉船黑灘',
       desc: '退潮後露出的一片黑沙灘，擱淺的船骸一艘疊著一艘，歪斜的桅杆刺向灰濛濛的天空。船板上爬滿藤壺與海藻，風吹過破帆，發出嘆息般的聲響。沙裡偶爾閃過一點白，是被浪磨亮的骨頭。往西回到腐葦泥沼；往東再深入是淹沒的長街，那裡的對手更強。',
       exits: { west: 'train-58', east: 'train-68' },
@@ -199,6 +207,9 @@ export default {
     },
 
     'train-68': {
+      details: {
+              "石屋|噴泉": "石屋的門窗被泥沙封死，窗框邊緣還留著海藻的印子。乾涸的噴泉水池底躺著幾枚長綠鏽的錢幣，幣面花紋已看不出來。",
+            },
       name: '淹沒的長街',
       desc: '沉沒王城外圍的一條長街，海水退去後仍留著齊膝的黑水。兩旁石屋的門窗都被泥沙封死，屋簷下垂著一串串發白的海藻，像死人的頭髮。街心噴泉早已乾涸，池底躺著幾枚長滿綠鏽的錢幣。往西回到沉船黑灘；往東再深入是王陵積水墓廊，那裡的對手更強。',
       exits: { west: 'train-63', east: 'train-73' },
@@ -207,6 +218,9 @@ export default {
     },
 
     'train-73': {
+      details: {
+              "墓廊|磷火": "壁上的磷火隨氣流輕輕搖曳，映得積水一片幽綠。翻倒的棺木裡散著碎骨與陪葬的銅器，有些銅器竟還泛著新光。",
+            },
       name: '王陵積水墓廊',
       desc: '地底一條長長的墓廊，積水漫過石階，水面倒映著壁上搖曳的幽綠磷火。兩側石龕裡的棺木大多已經翻倒，陪葬的器物散落一地。空氣又濕又冷，每吸一口氣都像有水灌進肺裡。往西回到淹沒的長街；往東再深入是斷柱王庭廣場，那裡的對手更強。',
       exits: { west: 'train-68', east: 'train-78' },
@@ -215,6 +229,9 @@ export default {
     },
 
     'train-78': {
+      details: {
+              "石柱|無頭石像": "斷柱上的浮雕依稀是王庭出征的場面，人物面目已被海水蝕平。無頭石像周圍的碎石排列得太整齊，像有人特意擺過。",
+            },
       name: '斷柱王庭廣場',
       desc: '王城中央一片巨大的廣場，數十根石柱倒的倒、斷的斷，浮雕被海水蝕得只剩模糊輪廓。正中立著一尊無頭石像，石座四周散落的碎石排列得有些古怪，不像是被浪沖來的。往西回到王陵積水墓廊；往東再深入是焦黑裂谷，那裡的對手更強。',
       exits: { west: 'train-73', east: 'train-83' },
@@ -223,6 +240,9 @@ export default {
     },
 
     'train-83': {
+      details: {
+              "火光|爪痕": "谷底的火光把岩壁映成暗紅，熱風推得人往後退。岩壁上的爪痕深如刀刻，邊緣竟還帶著一絲沒有冷透的焦黑。",
+            },
       name: '焦黑裂谷',
       desc: '大地在此裂開一道長長的深谷，谷底透出暗紅的火光，熱風夾著硫磺味一陣陣湧上來。岩壁被燒得焦黑發亮，上頭留著巨大的爪痕。這裡寸草不生，連迷霧都不敢靠近。往西回到斷柱王庭廣場；往東再深入是黑幡祭營，那裡的對手更強。',
       exits: { west: 'train-78', east: 'train-88' },
@@ -231,6 +251,9 @@ export default {
     },
 
     'train-88': {
+      details: {
+              "黑幡|指骨": "黑幡的布面被風撕得殘破，幡腳綴著的指骨在火光下泛白。營火燒的是棺板，火焰竟帶著一點幽綠。",
+            },
       name: '黑幡祭營',
       desc: '魔堡外牆下一片簡陋的營地，帳篷用黑布與獸皮胡亂搭成，營火燒的是不知從哪拆來的棺板。帳前插著一排黑幡，幡腳綴滿乾枯的指骨。營中瀰漫著焚香與腐肉混雜的怪味。往西回到焦黑裂谷；往東再深入是黑曜城垛，那裡的對手更強。',
       exits: { west: 'train-83', east: 'train-93' },
@@ -239,6 +262,9 @@ export default {
     },
 
     'train-93': {
+      details: {
+              "垛口|旗幟": "黑曜石垛口摸上去冰涼光滑，像永遠不會融的冰。城上爛成灰的旗幟在夜風裡幾乎看不出顏色，只餘一根焦黑的旗桿。",
+            },
       name: '黑曜城垛',
       desc: '魔堡最外一圈的城牆頂端，黑曜石砌成的垛口冰冷光滑，摸上去像一塊永遠不會融的冰。城下黑霧翻湧，城上的旗幟早已爛成了灰。夜空中不時有巨大的黑影掠過，捲起帶著血腥味的風。往西回到黑幡祭營；往東再深入是深淵之緣，那裡的對手更強。',
       exits: { west: 'train-88', east: 'train-98' },
@@ -247,11 +273,148 @@ export default {
     },
 
     'train-98': {
+      details: {
+              "深淵|呼吸": "平台邊緣的岩石光滑如鏡，蹲下能聽見深淵裡極緩慢的吐息。看久了，彷彿黑暗正沿著腳踝一寸寸往上爬。",
+            },
       name: '深淵之緣',
       desc: '黑石平台的盡頭是一道望不見底的深淵，邊緣的岩石被某種巨力磨得光滑如鏡。從底下升起的不是風，而是一聲聲極其緩慢的呼吸。站得久了，會覺得腳下的黑暗正一寸一寸地爬上來。往西回到黑曜城垛；這裡已經是這條路的盡頭。',
       exits: { west: 'train-93' },
       flags: ['outdoor', 'nomh'],
       spawns: [{ npc: 'tr-abyss-lurker', max: 1 }],
+    },
+
+    // ── 月光村：愚人鎮西側的安全聚落，月光守望者與重整中的公會駐地 ──
+    'moon-village-gate': {
+      name: '月光村・村口哨塔',
+      desc: '一座低矮的木石哨塔立在村口，塔頂懸著一盞以月長石磨成的長明燈，燈光在霧裡暈開一圈溫柔的銀白。村道兩旁栽著耐霜的月光花，哨兵站在塔下，遠遠便能看見愚人鎮渡口的星門微光。東邊回愚人鎮渡口，北邊進月光村。',
+      exits: { east: 'entry', north: 'moon-village' },
+      flags: ['outdoor', 'city', 'safe'],
+      spawns: [{ npc: 'moon-sentry', max: 1 }],
+      details: {
+        '哨塔|長明燈|月長石': '塔頂的月長石燈罩上刻滿守望者的名字，最上面一行是「願歸人皆見燈火」。',
+        '月光花|村道|星門': '月光花只在夜裡舒展花瓣，花心泛著淡淡的銀藍光；從這裡回望，愚人鎮渡口的星門像落在霧裡的一顆星。',
+      },
+    },
+
+    'moon-village': {
+      name: '月光村・村中廣場',
+      desc: '廣場中央是一口以沉沒王宮白石砌成的老井，井水映著月光，村婦們在井邊打水，孩子們繞著石磨追逐。村長站在井旁的公告木牌前，正和幾名重整公會的志願者討論防線。東邊是月光酒館，西邊是重整公會營地，北邊的林間小道通往沉沒王宮的方向；南邊回村口哨塔。',
+      exits: { south: 'moon-village-gate', east: 'moon-tavern', west: 'moon-camp', north: 'moon-forest-path' },
+      flags: ['outdoor', 'city', 'safe'],
+      spawns: [{ npc: 'village-elder', max: 1 }],
+      details: {
+        '老井|白石|井水': '井沿的白石上有細細的浪紋，據說那是整座沉沒王宮的地基石材；井水清甜，喝一口像含著月光。',
+        '公告木牌|防線|公會': '木牌上釘著幾張手繪的地圖，鬼魅森林與林間小道的路口都被圈了紅線，旁邊寫著「夜裡別單獨出村」。',
+      },
+    },
+
+    'moon-tavern': {
+      name: '月光村・月光酒館',
+      desc: '酒館由一間廢棄的哨屋改建，屋樑上掛著曬乾的月光花與幾面褪色的坎德斯舊旗。爐火燒得很旺，粗木桌上擺著熱湯、黑麥麵包與村民自釀的月光蜜酒；老闆娘羅莎在吧台後擦著杯子，總替晚歸的旅人留一盞燈。西邊回到村中廣場。',
+      exits: { west: 'moon-village' },
+      flags: ['inn', 'city', 'safe'],
+      spawns: [{ npc: 'moon-innkeeper', max: 1 }],
+      details: {
+        '舊旗|坎德斯|屋樑': '舊旗上的紫晶紋已經褪成灰紫色，但邊角的王冠繡線仍能辨認；老闆娘說那是曾祖父從沉沒王宮外撿回來的。',
+        '蜜酒|爐火|麵包': '月光蜜酒入口微甜，後勁卻像夜裡的霧一樣慢慢湧上來；爐火旁永遠溫著一鍋給晚歸人的熱湯。',
+      },
+    },
+
+    'moon-camp': {
+      name: '月光村・重整公會營地',
+      desc: '村西的空地上搭起幾頂灰藍色帳篷，馬車改成的公會辦事桌擺滿地圖、卷宗與尚未歸檔的委託單。幾名公會志願者正修補破損的盾牌與繩梯，一位披著舊公會披風的隊長站在圖桌前，把自願守夜的村民名字一一寫進冊子。東邊回村中廣場。',
+      exits: { east: 'moon-village' },
+      flags: ['outdoor', 'city', 'safe'],
+      spawns: [{ npc: 'reform-captain', max: 1 }],
+      details: {
+        '帳篷|地圖|委託單': '帳篷布上補丁疊著補丁，釘著一張張來自各地的委託單；最上面那張用紅筆圈著「沉沒王宮・古神封印」。',
+        '盾牌|繩梯|冊子': '修補中的盾牌邊緣還留著舊爪痕，繩梯的麻繩剛換過；隊長的名冊上已寫了半頁，字跡一筆一畫都很用力。',
+      },
+    },
+
+    'moon-forest-path': {
+      name: '月光村・林間小道',
+      desc: '林間小道沿著村外的坡地往北延伸，月光穿過稀疏的枝葉灑在潮濕的泥地上，路旁插著幾支以布條綁成的路標。遠處能聽見海浪拍打沉沒王宮殘垣的聲音，東邊岔路通往一處被枯枝遮蔽的埋伏地。南邊回月光村，北邊通往沉沒王宮的潮汐入口。',
+      exits: { south: 'moon-village', north: 'sunken-palace-gate', east: 'moon-ambush' },
+      flags: ['outdoor'],
+      spawns: [{ npc: 'forest-guide', max: 1 }],
+      details: {
+        '路標|泥地|月光': '路標的布條濕得發沉，卻仍繫得牢牢的；泥地上有雜亂的腳印和幾道拖行的痕跡，一路往東邊的枯枝後延伸。',
+        '海浪|殘垣|沉沒王宮': '越往北，海浪聲越清晰；霧裡偶爾露出半截雕著王冠的白石柱，像從海底伸出來的手臂。',
+      },
+    },
+
+    'moon-ambush': {
+      name: '月光村・林間埋伏地',
+      desc: '枯枝與倒木圍出一塊狹窄的林間空地，月光幾乎照不進來，泥地上留著被利爪翻起的痕跡。一團由陰影與怨氣凝成的「月夜掠影」伏在暗處，正等著落單的旅人；西邊穿過枯枝可回到林間小道。',
+      exits: { west: 'moon-forest-path' },
+      flags: ['outdoor', 'dark'],
+      spawns: [{ npc: 'moon-raider', max: 1 }],
+      details: {
+        '枯枝|倒木|泥地': '倒木的斷面早已腐空，上頭留著幾道新鮮的爪痕；泥地裡的腳印從西邊一路延伸到暗處。',
+        '陰影|怨氣|月夜掠影': '那團陰影沒有固定的形狀，只有一雙泛著暗紅的細長眼睛，偶爾從枯枝間閃過。',
+      },
+    },
+
+    // ── 沉沒的坎德斯王宮與古神封印祭壇 ──
+    'sunken-palace-gate': {
+      name: '坎德斯沉沒王宮・潮汐入口',
+      desc: '潮水退去後，海底露出一條通往沉沒王宮的白石階道。兩側的珊瑚與藤壺攀滿宮牆，原本莊嚴的王宮浮雕被海水磨得只剩模糊的輪廓，門楣上的紫晶王冠卻仍泛著幽光。一名披著舊王宮甲冑的守衛立在階道前，長戟上纏著海藻。南邊回林間小道，北邊通往遺詔王座。',
+      exits: { south: 'moon-forest-path', north: 'sunken-palace-throne' },
+      flags: ['dark'],
+      spawns: [{ npc: 'palace-guardian', max: 1 }],
+      details: {
+        '白石階道|珊瑚|宮牆': '石階被海水沖得光滑如鏡，縫隙間的白沙裡埋著細小的貝殼；珊瑚叢中偶爾閃過一兩點幽藍的光。',
+        '紫晶王冠|浮雕|潮水': '門楣上的紫晶王冠缺了一角，卻仍映著微光；浮雕上似乎刻著初代坎德斯王與古神立約的場景。',
+      },
+    },
+
+    'sunken-palace-throne': {
+      name: '坎德斯沉沒王宮・遺詔王座',
+      desc: '王座大廳的穹頂已經塌了半邊，海水從缺口滲入，在王座前匯成一面淺淺的水鏡。紫金王座上已無國王，只有一卷以蠟封住的古老遺詔懸在座前的光柱裡。守衛隊長站在王座旁，目光警惕地看著每一個踏進大廳的人。南邊回潮汐入口，西邊是遺詔密室，北邊通往古神封印祭壇。',
+      exits: { south: 'sunken-palace-gate', west: 'sunken-palace-vault', north: 'ancient-altar' },
+      flags: ['dark'],
+      spawns: [{ npc: 'palace-warden', max: 1 }],
+      details: {
+        '王座|水鏡|光柱': '水鏡映著崩落的穹頂與一角星空；懸在光柱裡的遺詔被海風吹得輕輕轉動，蠟封上的紫晶印仍完整無缺。',
+        '守衛隊長|長戟|舊甲': '隊長的甲冑滿是鹽漬，長戟卻磨得雪亮；他的眼神像在守著一個比性命更重要的承諾。',
+      },
+    },
+
+    'sunken-palace-vault': {
+      name: '坎德斯沉沒王宮・遺詔密室',
+      desc: '王座西側的密室以紫晶與黑曜石封閉，海水只能從門縫滲進幾滴，在地上積成細小的水珠。石臺上攤著一卷泛黃的坎德斯遺詔，旁邊的守詔史官正以炭筆小心抄錄著上面的字句，生怕海風帶走任何一劃。東邊回到遺詔王座。',
+      exits: { east: 'sunken-palace-throne' },
+      flags: ['dark'],
+      spawns: [{ npc: 'vault-scribe', max: 1 }, { item: 'sunken-edict', max: 1 }],
+      details: {
+        '遺詔|蠟封|石臺': '遺詔的紙邊已泛黃捲曲，墨跡卻仍清晰；蠟封上的紫晶印與王座光柱中的那卷一模一樣。',
+        '史官|炭筆|抄本': '史官的指尖沾著炭灰，抄本要不時壓上鎮紙才不會被海風吹翻；他說這份遺詔記載著古神封印的真正代價。',
+      },
+    },
+
+    'ancient-altar': {
+      name: '古神封印祭壇',
+      desc: '王座後方的石門通往一座圓形祭壇，八根刻滿古神符文的石柱環成結界，中央的紫晶祭臺上懸著一顆跳動的暗紫色晶核。海水在這裡被無形的力量隔開，空氣乾燥得發苦，祭壇邊緣的符文一明一滅。古神祭司站在祭臺旁，雙手按著一本比人還高的石典。南邊回遺詔王座，北邊通往封印核心。',
+      exits: { south: 'sunken-palace-throne', north: 'ancient-altar-heart' },
+      flags: ['dark'],
+      spawns: [{ npc: 'ancient-priest', max: 1 }],
+      details: {
+        '石柱|符文|結界': '八根石柱上的符文像被海水浸過的星圖，每一道都對應著祭臺上晶核的一次跳動。',
+        '紫晶祭臺|晶核|石典': '晶核內部像有一團被關住的風暴，偶爾透出紫黑色的閃電；石典攤開的那一頁，刻著「以王血為鎖，以遺詔為鑰」。',
+      },
+    },
+
+    'ancient-altar-heart': {
+      name: '古神封印祭壇・封印核心',
+      desc: '祭壇最深處是一間被紫晶包圍的圓室，地面刻著巨大的封印法陣，陣心懸著一道緩緩旋轉的暗紫色裂隙。裂隙另一端傳來低沉的心跳與邪神的呢喃，仿佛整座沉沒王宮的重量都壓在這一道封印上。古神封印守衛持戟立在陣邊，鎧甲上覆著薄薄的紫晶。南邊回古神封印祭壇。',
+      exits: { south: 'ancient-altar' },
+      flags: ['dark'],
+      spawns: [{ npc: 'seal-guardian', max: 1 }],
+      details: {
+        '封印法陣|裂隙|心跳': '法陣的每一道紋路都在微微發光，裂隙裡的心跳聲與祭臺晶核的跳動同步，彷彿有生命被鎖在另一端。',
+        '守衛|紫晶|長戟': '守衛的鎧甲上凝著一層薄薄的紫晶，長戟橫在裂隙前；他說自己的職責不是殺敵，而是不讓任何人把封印打開。',
+      },
     },
   },
 
@@ -461,7 +624,7 @@ export default {
         { item: 'common/jindan-pill', chance: 0.5 },
         { item: 'common/comet-core', chance: 0.05 },
       ],
-      flags: ['aggressive', 'boss'],
+      flags: ['aggressive', 'boss', 'spar'],
       chat: { chance: 0.02, lines: ['我邪神心中所想，就是將整個世界納入黑暗統治！'] },
       attackMsgs: [
         '$N揮動暗黑魔爪，邪能鎖鏈勒向$n的$l！',
@@ -668,6 +831,174 @@ export default {
       chat: { chance: 0.02, lines: ['*獨眼緩緩轉動，盯著你手中的光亮看了很久。', '*幾條細長的影子從深淵邊緣探出來，又悄悄縮了回去。'] },
       attackMsgs: ['$N伸出數條影觸，纏向$n的$l！', '$N獨眼一睜，冰冷的黑暗湧入$n的$l！', '$N整團黑影罩下，將$n的$l吞沒在陰影裡！'],
     },
+
+    // ── 月光村與沉沒王宮 NPC ──
+    'moon-sentry': {
+      name: '月光村哨兵 諾亞',
+      title: '月光村村口哨塔守望者',
+      ids: ['moon sentry', 'sentry', '諾亞', '月光村哨兵'],
+      desc: '諾亞的皮甲上縫著一塊月光花形的布徽，長弓斜背在肩後，腰間掛著一只裝滿燈油的銅壺。他每天黃昏點亮哨塔的月長石燈，直到天明才熄；他說只要燈還亮著，夜歸的人就不會找不到家。',
+      gender: 'male',
+      level: 140,
+      flags: ['nokill'],
+      skills: { sword: 140, force: 140, dodge: 130, parry: 130 },
+      enable: { sword: 'sword', parry: 'parry', dodge: 'dodge', force: 'force' },
+      chat: { chance: 0.03, lines: ['燈亮著，村裡的人就能安心睡覺。', '林間小道最近不太平，入夜後別一個人往北走。'] },
+      ask: { '哨塔|異動|鬼魅|月光村|防衛': '巡夜時我在林間小道看見鬼魅的腳印，比往年都深。村長和公會的人正在商量對策，你往北進村就能找到他們。' },
+    },
+
+    'village-elder': {
+      name: '月光村長 瑪琳',
+      title: '月光村守望者・村長',
+      ids: ['village elder', 'elder', '瑪琳', '月光村長', '村長'],
+      desc: '瑪琳的頭髮已經花白，背卻仍像哨塔的木柱一樣挺直。她年輕時曾在坎德斯王宮當過侍女，親眼看著整座王國沉入海底；如今她守著月光村，不讓任何一個村民再被黑暗帶走。',
+      gender: 'female',
+      level: 150,
+      flags: ['nokill'],
+      skills: { spells: 150, force: 150, dodge: 120, parry: 130 },
+      enable: { force: 'force', spells: 'spells', parry: 'parry', dodge: 'dodge' },
+      chat: { chance: 0.03, lines: ['月光村不大，但每一盞燈都是村民自己點的。', '沉沒王宮的潮水退了，海底的壞東西也跟著醒了。'] },
+      ask: {
+        '月光村|防衛|委託|月夜': '近來林間埋伏地有月夜掠影出沒，村裡的人夜裡不敢出門。你願意替月光村走一趟嗎？先問哨兵諾亞，再找公會重整隊長朵拉商量防線。',
+        '沉沒王宮|遺詔|坎德斯': '坎德斯王宮沉在海底四千年了，只有潮水退得最低時才露出入口。村西公會營地的朵拉隊長對王宮很熟，你可以去問她。',
+      },
+    },
+
+    'moon-innkeeper': {
+      name: '月光酒館老闆 荷莉',
+      title: '月光村酒館兼旅店主人',
+      ids: ['moon innkeeper', 'innkeeper', '荷莉', '月光酒館老闆'],
+      desc: '荷莉把酒館的爐火生得很旺，吧台後的架子上排著村民自釀的月光蜜酒與一罐罐醃菜。她說旅人不必客氣，進了門就是月光村的客人，喝碗熱湯再上路也不遲。',
+      gender: 'female',
+      level: 120,
+      flags: ['shopkeeper', 'nokill'],
+      shop: { sells: ['common/salve', 'common/neili-pill', 'common/jing-pill', 'common/jindan-pill'] },
+      skills: { unarmed: 120, force: 120, dodge: 110, parry: 100 },
+      enable: { unarmed: 'unarmed', parry: 'parry', dodge: 'dodge', force: 'force' },
+      chat: { chance: 0.04, lines: ['進來坐吧，爐火邊還有位子。', '月光蜜酒甜得很，可別當水喝。'] },
+      ask: { '月光酒館|旅店|休息|補給|藥': '樓上有乾淨的客房，爐邊有熱湯；金創藥、聚氣丹、安神丹、金丹我這兒都備著。' },
+    },
+
+    'reform-captain': {
+      name: '公會重整隊長 朵拉',
+      title: '月光村重整公會營地隊長',
+      ids: ['reform captain', 'captain', '朵拉', '公會重整隊長'],
+      desc: '朵拉的披風洗得發白，邊角卻縫得整整齊齊。她原是坎德斯公會的見習書記，王國沉沒後帶著一箱殘存的委託單在月光村重整公會；她相信只要還有人願意接委託、守承諾，失落的地方就不算真的失落。',
+      gender: 'female',
+      level: 210,
+      flags: ['nokill'],
+      skills: { sword: 210, force: 210, dodge: 180, parry: 190 },
+      enable: { sword: 'sword', parry: 'parry', dodge: 'dodge', force: 'force' },
+      chat: { chance: 0.03, lines: ['委託單不是紙，是有人把希望交到你手上。', '沉沒王宮的封印最近不太穩，海水退了又漲，像在呼吸。'] },
+      ask: {
+        '月光村|防線|公會|重整|防衛': '林間埋伏地的月夜掠影必須先清掉，否則村民連北邊的路都走不了。我已經把守夜的名冊排好了，只差有人去把那東西趕回暗處。',
+        '沉沒王宮|遺詔|王宮|潮汐': '潮水退到最低時，沉沒王宮的潮汐入口會從林間小道北面露出來。王座前懸著一卷以紫晶封住的遺詔，聽說裡頭藏著古神封印的代價。',
+        '古神|封印|祭壇': '王座北邊還有座古神封印祭壇，祭壇深處的裂隙連著邪神被封印的地方。老實說，我每次靠近那裡都覺得海水在發抖。',
+      },
+    },
+
+    'forest-guide': {
+      name: '林間嚮導 艾文',
+      title: '月光村林間小道嚮導',
+      ids: ['forest guide', 'guide', '艾文', '林間嚮導'],
+      desc: '艾文的靴底沾滿泥，肩上停著一隻灰羽小鳥。他每天清晨走一遍林間小道，檢查路標的布條有沒有被夜風扯掉；東邊埋伏地的枯枝，他從來不讓村民靠近。',
+      gender: 'male',
+      level: 160,
+      flags: ['nokill'],
+      skills: { sword: 160, force: 160, dodge: 150, parry: 140 },
+      enable: { sword: 'sword', parry: 'parry', dodge: 'dodge', force: 'force' },
+      chat: { chance: 0.03, lines: ['路標的布條是我綁的，看到它就別走岔。', '東邊枯枝後頭有動靜，沒把握別過去。'] },
+      ask: { '林間|埋伏|沉沒王宮|路|方向': '北邊順著路標走就是沉沒王宮的潮汐入口；東邊那叢枯枝後是埋伏地，月夜掠影盤踞在那裡。' },
+    },
+
+    'moon-raider': {
+      name: '月夜掠影',
+      title: '林間埋伏地・暗影怨靈',
+      ids: ['moon raider', 'raider', '月夜掠影', '掠影'],
+      desc: '一團由海霧、怨氣與枯枝陰影纏成的魔物，身形忽長忽短，只有一雙暗紅的細長眼睛始終不變。它總在月光照不到的角落等待落單的旅人，出手時像一陣帶著鹽腥味的冷風。',
+      gender: 'none',
+      level: 165,
+      flags: ['elite', 'aggressive'],
+      skills: { blade: 165, force: 165, dodge: 160, parry: 140 },
+      enable: { blade: 'blade', parry: 'parry', dodge: 'dodge', force: 'force' },
+      drops: [
+        { item: 'common/rare-hide', chance: 0.4 },
+        { item: 'common/yuanying-fruit', chance: 0.35 },
+        { item: 'common/neili-pill', chance: 0.4 },
+      ],
+      chat: { chance: 0.03, lines: ['*暗紅的眼睛在枯枝間一閃。', '*它的形影忽然拉長，像一道被海風扯動的黑布。'] },
+      attackMsgs: ['$N化作一道暗影從側面掠向$n的$l！', '$N的細長手臂如鉤，抓向$n的$l！', '$N帶著鹽腥寒風撲下，黑影纏向$n的$l！'],
+    },
+
+    'palace-guardian': {
+      name: '沉沒王宮守衛 布蘭',
+      title: '坎德斯沉沒王宮潮汐入口守衛',
+      ids: ['palace guardian', 'guardian', '布蘭', '沉沒王宮守衛'],
+      desc: '布蘭身上的舊甲冑滿是海水留下的鹽漬，長戟卻仍磨得雪亮。他是自願留下守著沉沒王宮入口的守望者，只認得兩件事：潮汐的時辰，以及不讓沒有敬意的人踏進王座大廳。',
+      gender: 'male',
+      level: 200,
+      flags: ['spar'],
+      skills: { sword: 200, force: 200, dodge: 160, parry: 180 },
+      enable: { sword: 'sword', parry: 'parry', dodge: 'dodge', force: 'force' },
+      chat: { chance: 0.03, lines: ['潮水退時進，潮水漲前出，否則你會留在海底。', '王座上的遺詔不是給貪心的人看的。'] },
+      ask: { '潮汐|王宮|遺詔|入口': '潮水退到最低，白石階道才會露出來。王座在裡頭，遺詔懸在光柱中；守衛隊長奧斯華會告訴你王座的規矩。' },
+    },
+
+    'palace-warden': {
+      name: '沉沒王宮守衛隊長 奧斯華',
+      title: '坎德斯沉沒王宮遺詔守護者',
+      ids: ['palace warden', 'warden', '奧斯華', '沉沒王宮守衛隊長'],
+      desc: '奧斯華的銀甲已斑駁，面容卻像王座上的白石一樣沉靜。他守了遺詔四千年，看著海水一次次漫過王座又一次次退去；他說遺詔不是命令，而是初代國王留給後人的一個問題。',
+      gender: 'male',
+      level: 220,
+      flags: ['spar'],
+      skills: { sword: 220, force: 220, dodge: 180, parry: 200 },
+      enable: { sword: 'sword', parry: 'parry', dodge: 'dodge', force: 'force' },
+      chat: { chance: 0.03, lines: ['我守的不是王座，是一個還沒被回答的問題。', '古神祭壇的封印鬆了，海水才會這樣反覆無常。'] },
+      ask: { '遺詔|王座|潮汐|古神|凱瑞納': '遺詔的抄本在密室裡，守詔史官賽拉斯知道怎麼讀。封印的代價只有遺詔上寫得清楚；讀完它，去問問老朋友羅塔和路易，他們比誰都清楚古神的事。' },
+    },
+
+    'vault-scribe': {
+      name: '守詔史官 賽拉斯',
+      title: '坎德斯遺詔密室史官',
+      ids: ['vault scribe', 'scribe', '賽拉斯', '守詔史官'],
+      desc: '賽拉斯的指尖永遠沾著炭灰，懷裡總揣著一疊裁好的抄紙。他原是坎德斯王宮的年輕史官，沉沒那夜抱著遺詔抄本躲進密室，靠著一點微光與海風搶奪的紙頁活了下來；如今他要把遺詔上的每一個字都留給後世。',
+      gender: 'male',
+      level: 210,
+      flags: ['nokill'],
+      skills: { spells: 210, force: 210, dodge: 160, parry: 170 },
+      enable: { force: 'force', spells: 'spells', parry: 'parry', dodge: 'dodge' },
+      chat: { chance: 0.03, lines: ['遺詔上寫的不是王位，是代價。', '海風又來了，快幫我壓住這頁紙。'] },
+      ask: { '遺詔|封印|王座|抄本': '遺詔上寫著：古神以王血為鎖，以遺詔為鑰；若後人只知王權而忘了守護，封印便會從內側鬆動。要讀懂它，親手把石臺上的遺詔拿起來吧。' },
+    },
+
+    'ancient-priest': {
+      name: '古神祭司 維達',
+      title: '古神封印祭壇祭司',
+      ids: ['ancient priest', 'priest', '維達', '古神祭司'],
+      desc: '維達的長袍上繡著早已被世人遺忘的古神符文，雙眼在祭壇的紫光裡顯得格外清亮。他每天都在祭壇前重複同一段禱文，不是求古神賜福，而是求那道封印再多撐一天。',
+      gender: 'male',
+      level: 250,
+      flags: ['spar'],
+      skills: { spells: 250, force: 250, dodge: 190, parry: 210 },
+      enable: { force: 'force', spells: 'spells', parry: 'parry', dodge: 'dodge' },
+      chat: { chance: 0.03, lines: ['封印不是牆，是一道需要有人守著的門。', '晶核又跳得快了，邪神在另一頭聽著。'] },
+      ask: { '封印|古神|邪神|遺詔': '古神的力量不是用來崇拜的，是用來封住更深的黑暗。如今封印核心的裂隙正在變寬，若黑暗邪神掙脫，整座失落的國度都會再沉一次。' },
+    },
+
+    'seal-guardian': {
+      name: '古神封印守衛 泰倫',
+      title: '古神封印核心守衛',
+      ids: ['seal guardian', '泰倫', '古神封印守衛'],
+      desc: '泰倫的鎧甲上凝著一層薄薄的紫晶，長戟橫在封印裂隙之前。他的眼神疲憊卻堅定，像是在這裡站了比四千年更久的時間；他說自己不是守衛，只是不肯讓封印在他眼前打開的人。',
+      gender: 'male',
+      level: 240,
+      flags: ['spar'],
+      skills: { sword: 240, force: 240, dodge: 190, parry: 220 },
+      enable: { sword: 'sword', parry: 'parry', dodge: 'dodge', force: 'force' },
+      chat: { chance: 0.03, lines: ['裂隙後面有東西在敲門，別回應它。', '紫晶不是裝飾，是封印長出來的痂。'] },
+      ask: { '封印|裂隙|古神|邪神': '裂隙每跳一次，祭壇的晶核就跟著跳一次。若要徹底了結，得打敗黑暗邪神本身的意志；但別在這裡把裂隙打開。' },
+    },
   },
 
   items: {
@@ -800,6 +1131,16 @@ export default {
       value: 4000,
       weight: 2,
     },
+    'sunken-edict': {
+      name: '坎德斯沉沒遺詔',
+      ids: ['sunken edict', 'edict', '遺詔', '坎德斯遺詔', '沉沒遺詔'],
+      unit: '卷',
+      desc: '以紫晶蠟封封住的坎德斯王室遺詔，紙邊被海水浸得泛黃，墨跡卻仍清晰：古神以王血為鎖、以遺詔為鑰，若後人只知王權而忘了守護，封印便會從內側鬆動。是《沉沒王宮的遺詔》的關鍵證物。',
+      type: 'misc',
+      flags: ['quest'],
+      value: 0,
+      weight: 0,
+    },
   },
 
   story: {
@@ -854,7 +1195,7 @@ export default {
       {
         title: '邪神要塞終戰',
         desc: '攜帶紫水晶碎片前往坎德斯王道北邊的邪神要塞・前庭（或由艾索魔殿往上），再往北殺入黑暗王座，徹底擊敗「黑暗邪神」！',
-        goal: { type: 'kill', target: 'crownless-king', count: 1 },
+        goal: { type: 'duel', target: 'crownless-king', count: 1 },
         done: '正義紫光貫穿中子球與黑暗王座！邪神發出震天慘嚎，惡龍黑影寸寸崩滅，十聖器之一的「聖者之杖」在聖光中顯現。失落的國度，終於迎來了久違的黎明！',
         reward: { exp: 110000, pot: 40000, gold: 27500, title: '坎德斯守護者' },
       },
@@ -966,5 +1307,267 @@ export default {
       finale: '索丹魔塔頂層的暗星黯淡了幾分。聖鐘樓上，米瑞安為兩位曾經同窗的法師各點了一盞燈，一盞為過去，一盞為將來。',
       thanks: '米瑞安在胸前劃了個十字：「願光明指引你的每一道咒文。」',
     },
+
+    {
+      id: 'w-lost-moon-defense',
+      title: '月光村防衛戰',
+      giver: 'village-elder',
+      topic: '月光村|防衛|守望|月夜',
+      min: 120,
+      levels: '120–190',
+      intro: '月光村長瑪琳指著村口的方向，語氣沉重：「近來林間埋伏地出現一頭月夜掠影，專挑夜歸的村民下手。哨兵諾亞已經盯了牠好幾夜，公會重整隊長朵拉也把防線排好了；只是村裡能拿兵器的人不多。你願意替月光村走這一趟嗎？」',
+      steps: [
+        {
+          title: '哨塔問異動',
+          desc: '從愚人鎮渡口往西到月光村村口哨塔，向「月光村哨兵 諾亞」打聽夜裡的異動（ask 諾亞 about 異動）。',
+          goal: { type: 'ask', npc: 'w-lost/moon-sentry', topic: '哨塔|異動|鬼魅|林間' },
+          done: '諾亞指向北邊的林間小道：「那東西在東邊枯枝後面築了窩，腳印比平常的鬼魅深得多。公會隊長朵拉在村西營地，她已經把防線畫好了，你先去聽她怎麼說。」',
+          reward: { exp: 5000, pot: 1500, gold: 1200 },
+        },
+        {
+          title: '營地看防線',
+          desc: '從哨塔往北進月光村，往西到重整公會營地，找「公會重整隊長 朵拉」了解防線（ask 朵拉 about 防線）。',
+          goal: { type: 'ask', npc: 'w-lost/reform-captain', topic: '月光村|防線|公會|重整' },
+          done: '朵拉攤開手繪的地圖：「村民守村口，我們守營地；唯一的口子是林間小道東邊的埋伏地。你從村北的林間小道過去，把月夜掠影處理掉，我們就能把巡夜的路線重新連起來。」',
+          reward: { exp: 6000, pot: 1800, gold: 1500 },
+        },
+        {
+          title: '林間埋伏地',
+          desc: '從月光村北邊進入林間小道，往東穿過枯枝進入「月光村・林間埋伏地」（enter 林間埋伏地）。月夜掠影就藏在暗處。',
+          goal: { type: 'enter', room: 'w-lost/moon-ambush' },
+          done: '枯枝後的空地幾乎照不到月光，泥地上滿是利爪翻起的痕跡。一團暗紅眼睛的陰影從倒木後緩緩升起，帶著海水與鹽腥的冷風。',
+          reward: { exp: 7000, pot: 2000, gold: 2000 },
+        },
+        {
+          title: '驅逐月夜掠影',
+          desc: '在月光村・林間埋伏地擊敗「月夜掠影」，替月光村清出夜行的道路。',
+          goal: { type: 'kill', target: 'w-lost/moon-raider', count: 1 },
+          done: '月夜掠影在月光與枯枝間散成一團冷霧，暗紅的眼睛最後閃了一下便熄滅了。林間小道的月光重新落了下來，泥地上的爪痕也慢慢平復。',
+          reward: { exp: 22000, pot: 5500, gold: 6000 },
+        },
+        {
+          title: '回村長覆命',
+          desc: '回到月光村・村中廣場，向「月光村長 瑪琳」回報防衛戰的結果（ask 瑪琳 about 覆命）。',
+          goal: { type: 'ask', npc: 'w-lost/village-elder', topic: '覆命|防衛|守望' },
+          done: '瑪琳聽完，長長鬆了一口氣，轉頭吩咐村民把哨塔的燈油添滿：「從今晚起，孩子們又能坐在井邊聽故事了。月光村欠你一份情，這枚月光守望者的徽記請你收下。」',
+          reward: { exp: 10000, pot: 3000, gold: 3000, title: '月光守望者', items: ['common/yuanying-fruit'] },
+        },
+      ],
+      finale: '哨塔的月長石燈亮了一整夜。月光村的廣場上重新傳出孩子們的笑聲，公告木牌上多了一行新字：「林間小道已通，夜歸無懼。」',
+      thanks: '月光村長瑪琳把一盞小月光燈遞給你：「帶著它，往後夜裡走路，記得有人在等你回來。」',
+    },
+
+    {
+      id: 'w-lost-palace-edict',
+      title: '沉沒王宮的遺詔',
+      giver: 'chronicler',
+      topic: '沉沒王宮|遺詔|王誓',
+      min: 190,
+      levels: '190–285',
+      intro: '大魔法師凱瑞納把一卷舊地圖攤在光明聖殿密室桌上：「潮水退得越來越低了，沉沒王宮的遺詔恐怕已經暴露。那上面記著古神封印的真正代價，而黑暗邪神的意志正在另一頭等著有人讀懂它。先去月光村找公會重整隊長朵拉，再問羅塔與路易；務必在潮水再漲之前，把遺詔帶出來。」',
+      steps: [
+        {
+          title: '羅塔的建議',
+          desc: '在光明聖殿密室向「羅塔」詢問月光村與沉沒王宮的近況（ask 羅塔 about 月光村）。',
+          goal: { type: 'ask', npc: 'w-lost/rotar', topic: '月光村|凱瑞納|重整|公會' },
+          done: '羅塔放下手中的地圖：「朵拉隊長在月光村重整公會，她最清楚王宮的潮汐時辰。路易前幾天還在說，封印祭壇那邊的海水一直在發抖——你先去找朵拉，再回頭問路易。」',
+          reward: { exp: 9000, pot: 2500, gold: 2400 },
+        },
+        {
+          title: '月光村的拜託',
+          desc: '從愚人鎮渡口往西經月光村村口哨塔、村中廣場，到村西的重整公會營地，向「公會重整隊長 朵拉」打聽沉沒王宮（ask 朵拉 about 沉沒王宮）。',
+          goal: { type: 'ask', npc: 'w-lost/reform-captain', topic: '沉沒王宮|遺詔|王宮|潮汐' },
+          done: '朵拉從冊子裡抽出一張手繪的潮汐圖：「潮水退到最低時，林間小道北邊會露出王宮的潮汐入口。王座前懸著遺詔，守衛隊長奧斯華會告訴你王座的規矩；遺詔的抄本在密室裡，守詔史官賽拉斯知道怎麼讀。」',
+          reward: { exp: 10000, pot: 2800, gold: 2800 },
+        },
+        {
+          title: '王座前的守衛',
+          desc: '從林間小道往北進「坎德斯沉沒王宮・潮汐入口」，穿過潮汐階道到「遺詔王座」，向「沉沒王宮守衛隊長 奧斯華」詢問遺詔（ask 奧斯華 about 遺詔）。',
+          goal: { type: 'ask', npc: 'w-lost/palace-warden', topic: '遺詔|王座|古神' },
+          done: '奧斯華的長戟在光柱前微微一側：「遺詔不是命令，是初代國王留給後人的問題。抄本在密室石臺上，守詔史官賽拉斯守著它；讀完之後，去問問羅塔與路易，古神的封印不是靠一把劍就能守住。」',
+          reward: { exp: 12000, pot: 3200, gold: 3200 },
+        },
+        {
+          title: '遺詔密室取證',
+          desc: '從遺詔王座往西進入「坎德斯沉沒王宮・遺詔密室」，取得石臺上的「坎德斯沉沒遺詔」（get 坎德斯沉沒遺詔）。',
+          goal: { type: 'collect', item: 'w-lost/sunken-edict', count: 1 },
+          done: '你展開泛黃的遺詔，紫晶蠟封在指尖微微一熱。紙上寫著：「古神以王血為鎖，以遺詔為鑰；若後人只知王權而忘了守護，封印便會從內側鬆動。」字跡到最後一行有些發顫，卻仍力透紙背。',
+          reward: { exp: 14000, pot: 3800, gold: 3800 },
+        },
+        {
+          title: '路易談古神',
+          desc: '帶著遺詔的內容沿原路回到索丹法師書殿，再進光明聖殿密室，向「路易」詢問古神封印與邪神（ask 路易 about 古神）。',
+          goal: { type: 'ask', npc: 'w-lost/louie', topic: '古神|封印|邪神' },
+          done: '路易的臉色沉了下來：「遺詔上說的一點沒錯。邪神的意志從來沒有消失，只是被封印壓在黑暗王座底下。如今封印鬆動，祂已在王座上等著有人帶著紫晶與遺詔走近——你要去，就別指望祂會手下留情。」',
+          reward: { exp: 16000, pot: 4200, gold: 4200 },
+        },
+        {
+          title: '黑暗王座終戰',
+          desc: '帶著讀懂的遺詔，從坎德斯王道殺入邪神要塞・前庭，再往北進入黑暗王座，向「黑暗邪神」發起劇情檢定戰（duel 黑暗邪神）。',
+          goal: { type: 'duel', target: 'w-lost/crownless-king', count: 1 },
+          done: '黑暗王座上的邪影在王誓與紫晶的光芒中寸寸崩散，過了許久，沉沒王宮深處傳來一聲悠長的嘆息。遺詔上的最後一行字在光裡浮現：「以守護為王，則鎖不開。」失落的國度，終於有人替坎德斯回答了那個四千年的問題。',
+          reward: { exp: 45000, pot: 12000, gold: 15000, title: '坎德斯王誓', items: ['common/comet-crystal', 'common/yuanying-fruit'] },
+        },
+      ],
+      finale: '潮水重新漫過沉沒王宮的白石階道，但這一次，王座上的遺詔不再顫抖。光明聖殿密室裡，凱瑞納、羅塔與路易把你的名字寫進了坎德斯的新編年史。',
+      thanks: '凱瑞納收起地圖，語氣難得柔和：「王權不是鎖，守護才是。你替坎德斯讀懂了這句話。」',
+    },
   ],
 };
+
+// v80：w-lost side 尋寶線多樣化＋重複 Boss 去重＋古神祭壇終戰分流。
+{
+  const allLines = () => [zoneData.story, ...(zoneData.stories || [])].filter(Boolean);
+  const lineOf = (id) => allLines().find((l) => l.id === id);
+  const setLine = (id, patch) => { const l = lineOf(id); if (l) Object.assign(l, patch); };
+  const addSpawn = (roomKey, npcKey) => {
+    const r = zoneData.rooms?.[roomKey];
+    if (!r) return;
+    r.spawns ||= [];
+    if (!r.spawns.some((s) => s && (s.npc === npcKey || s.npc === `w-lost/${npcKey}`))) r.spawns.push({ npc: npcKey, max: 1 });
+  };
+
+  Object.assign(zoneData.items, {
+    'blood-bat-fang': { name: '血蝠獠牙', ids: ['blood bat fang', 'bat fang', '血蝠獠牙', '獠牙'], unit: '枚', type: 'misc', value: 1200, weight: 1, desc: '暗夜血壇裡老血蝠的獠牙，骨質泛著暗紅血光，仍帶著一絲灼熱的血氣；哈伯特說重鑄血蝠魔杖時，少了這枚引子便壓不住杖上的血焰。' },
+    'abyss-iron-plate': { name: '地獄火護心鐵', ids: ['abyss iron plate', 'hellfire plate', '地獄火護心鐵', '護心鐵'], unit: '塊', type: 'misc', value: 1600, weight: 2, desc: '從艾索魔殿熔岩爐底夾出的赤黑鐵片，表面佈滿細密的蜂窩紋，觸手溫熱。哈伯特說，用它墊在盔內，才擋得住惡魔戰盔反噬的獄火。' },
+  });
+
+  Object.assign(zoneData.npcs, {
+    'demon-warden': {
+      name: '魔殿鐵衛 骨鐸', title: '艾索魔殿・戰盔守衛',
+      ids: ['demon warden', 'guduo', '骨鐸', '魔殿鐵衛', '魔殿鐵衛 骨鐸'], gender: 'male', level: 180,
+      desc: '艾索魔殿深處的鐵甲衛士，臉上覆著一張以熔岩冷卻後的黑石磨成的面甲，看不清五官。他原是戴諾帳下最沉默的副將，如今守在惡魔密室最深處，替那頂真正的地獄火戰盔擋住一切來人。',
+      flags: ['elite', 'spar'], skills: { sword: 180, parry: 178, force: 180, dodge: 165, unarmed: 160 },
+      enable: { sword: 'sword', parry: 'parry', force: 'force' }, weapon: 'common/iron-sword',
+      abilities: [
+        { name: '熔鐵重斬', kind: 'damage', mult: 2.4, chance: 0.15, msg: '$N雙臂一沉，$w帶著一線赤紅火光直劈$n的$l，像整座熔爐都被他舉了起來！' },
+        { name: '鐵壁回震', kind: 'busy', rounds: 1, chance: 0.1, msg: '$N橫劍一封，鐵甲的縫隙裡爆出一圈熱浪，$n被震得腳步一亂！' },
+      ],
+      drops: [{ item: 'common/neili-pill', chance: 0.35 }, { item: 'common/jindan-pill', chance: 0.04 }],
+      chat: { chance: 0.03, lines: ['此盔只屬於能活著走出魔殿的人。', '*面甲後傳來沉悶的呼吸聲，像熔岩在地下流動。'] },
+    },
+    'star-warden': {
+      name: '星象守衛 黯星', title: '索丹魔塔・星象頂層守衛',
+      ids: ['star warden', 'anxing', '黯星', '星象守衛', '星象守衛 黯星'], gender: 'male', level: 180,
+      desc: '索丹魔塔星象頂層的守衛，身披一襲繡滿暗星紋的灰藍長袍，手中托著一顆黯淡的水晶球。他曾是尤麗最信任的觀星助手，如今替她守著那冊誰也不許碰的《索丹魔導秘典》，眼神像窗外永不天亮的暗星。',
+      flags: ['elite', 'spar'], skills: { spells: 180, parry: 170, force: 180, dodge: 160, unarmed: 150 },
+      enable: { spells: 'spells', parry: 'parry', force: 'force' },
+      abilities: [
+        { name: '黯星落', kind: 'damage', mult: 2.5, chance: 0.16, msg: '$N托起水晶球，穹頂的暗星忽然亮了一瞬，一道灰藍星芒直貫$n的$l！' },
+        { name: '星圖錯位', kind: 'busy', rounds: 2, chance: 0.1, msg: '$N手指在星圖上一撥，$n只覺四周星光全被挪了位，一時分不清東南西北！' },
+      ],
+      drops: [{ item: 'common/neili-pill', chance: 0.35 }, { item: 'common/jindan-pill', chance: 0.04 }],
+      chat: { chance: 0.03, lines: ['星辰不會說謊，但看星的人會。', '秘典不是誰都能翻的，翻錯了，燒掉的是自己的命。'] },
+    },
+    'ancient-warden': {
+      name: '古神守衛 寂淵', title: '古神封印祭壇・封印守衛',
+      ids: ['ancient warden', 'jiyuan', '寂淵', '古神守衛', '古神守衛 寂淵'], gender: 'male', level: 285,
+      desc: '古神封印祭壇深處的沉默守衛，身形高瘦，披著一襲綴滿青銅封紋的長袍，面上沒有面具，卻像被歲月磨去了所有表情。他不是邪神，而是古神留下看守封印核心的最後一道鎖；千年來，他只在有人踏入封印核心時睜開眼睛。',
+      flags: ['boss', 'spar'], skills: { spells: 285, unarmed: 280, force: 285, dodge: 260, parry: 270 },
+      enable: { spells: 'spells', unarmed: 'unarmed', parry: 'parry', force: 'force' },
+      abilities: [
+        { name: '封神印', kind: 'damage', mult: 2.8, chance: 0.16, charge: true, warn: '$N雙手結出一枚青銅古印，祭壇四壁的封紋同時亮起——他要把你封進這座祭壇！', msg: '$N雙掌推出，青銅古印帶著千年的沉寂壓向$n的$l，封紋如鎖鏈般纏繞而上！' },
+        { name: '寂淵回響', kind: 'aoe', mult: 1.6, chance: 0.12, msg: '$N低聲誦念古神真言，祭壇地面浮現無數符文，沉悶的回響同時撞向四周所有來人！' },
+      ],
+      drops: [{ item: 'common/comet-core', chance: 0.5 }, { item: 'common/neili-pill', chance: 0.4 }],
+      chat: { chance: 0.02, lines: ['封印不可解，只能守。', '你身上沒有邪神的氣息……那為何要踏進核心？', '*青銅封紋在衣袍上微微發亮，像在數著來人的腳步。'] },
+    },
+  });
+
+  addSpawn('sunken-palace-gate', 'demon-warden');
+  addSpawn('royal-library', 'star-warden');
+  addSpawn('ancient-altar-heart', 'ancient-warden');
+
+  setLine('w-lost-side-weapon', {
+    intro: '哈伯特把鐵鎚往砧上一擱，抹了把汗：「索斯那柄血蝠魔杖，杖身原是拜瑞爾聖堂的銀杖，被他嵌上蝙蝠骨，又拿血壇的血養了幾百年。要重鑄它，得用血壇老血蝠的獠牙做引；聖鐘樓的米瑞安手裡還留著一枚。你先去問她。」',
+    steps: [
+      {
+        title: '鐘樓窺壇', desc: '從摩里斯貨棧往東、往北經城門到坎德斯王道，往西進拜瑞爾聖堂遺跡，往上登牧師聖鐘樓，問「米瑞安」血壇的事（ask 米瑞安 about 血壇）。',
+        goal: { type: 'ask', npc: 'w-lost/bell-ringer', topic: '血壇|血蝠魔杖|索斯' },
+        done: '米瑞安握緊聖十字架，從袖中取出一枚暗紅獠牙交給你：「這是血壇裡老血蝠留下的。哈伯特說要重鑄那柄杖，少了它便壓不住血焰。你帶回去給他吧。」',
+        reward: { exp: 6720, pot: 2100, gold: 2100, items: ['w-lost/blood-bat-fang'] },
+      },
+      {
+        title: '血蝠獠牙', desc: '你已從米瑞安手中取得血蝠獠牙；確認身上帶著它（若沒有，可在聖鐘樓再找找）。',
+        goal: { type: 'collect', item: 'w-lost/blood-bat-fang', count: 1 },
+        done: '血蝠獠牙在你掌中微微發燙，暗紅血光與聖堂的燭火互相映照。',
+      },
+      {
+        title: '貨棧覆命', desc: '帶著血蝠獠牙回迪納鎮・摩里斯貨棧，將獠牙交給鐵匠哈伯特（give 哈伯特 血蝠獠牙）。',
+        goal: { type: 'give', npc: 'w-lost/peddler', item: 'w-lost/blood-bat-fang' },
+        done: '哈伯特接過獠牙，投入爐火，拉風箱直到火焰轉成暗紅。他從爐中夾出重鑄好的血蝠魔杖，杖頭蝙蝠骨上的血焰已褪成溫潤的銀紅：「血氣馴了，剩下的看用的人。」',
+        reward: { exp: 40320, pot: 10500, gold: 12180, items: ['w-lost/reliquary-staff'] },
+      },
+    ],
+    finale: '那夜拜瑞爾聖堂的紅燭第一次全數熄滅。鐘樓上的米瑞安說，她聽見後殿傳來一聲很輕的嘆息，像那柄杖終於睡著了。',
+    thanks: '哈伯特敲了敲鐵砧：「下回兵器缺了口，拿來摩里斯貨棧，我替你免費補！」',
+  });
+
+  setLine('w-lost-side-armor', {
+    intro: '羅塔拔出黑鋼闊劍，指著刃口一道缺痕：「這是當年砍在戴諾頭盔上留下的。戴諾倒台後，那頂真正的惡魔戰盔一直由他的副將骨鐸守著；近來他退到坎德斯沉沒王宮的潮汐入口。想破它，先去迪納鎮找鐵匠哈伯特——他替我修過這把劍，也打得出一塊擋得住獄火的護心鐵。」',
+    steps: [
+      {
+        title: '缺口裡的線索', desc: '從光明聖殿密室往南到索丹法師書殿，往西回坎德斯王道，往南經城門到鬼魅森林，再往西進摩里斯貨棧，問「哈伯特」戰盔的事（ask 哈伯特 about 戰盔）。',
+        goal: { type: 'ask', npc: 'w-lost/peddler', topic: '戰盔|惡魔戰盔|缺口' },
+        done: '哈伯特瞇眼回想：「羅塔那道缺口，是被盔上的魔角卡住崩的。那副盔由骨鐸守著，硬闖不得；你先把這塊地獄火護心鐵帶上，墊在胸口，才扛得住盔上的獄火。」他從爐底夾出一塊赤黑鐵片，熱氣逼人。',
+        reward: { exp: 7040, pot: 2200, gold: 2200, items: ['w-lost/abyss-iron-plate'] },
+      },
+      {
+        title: '地獄火護心鐵', desc: '你已從哈伯特手中取得地獄火護心鐵；帶著它往艾索魔殿・惡魔密室去（collect 會自動認列）。',
+        goal: { type: 'collect', item: 'w-lost/abyss-iron-plate', count: 1 },
+        done: '護心鐵貼在胸口，竟像第二層心跳，將四周的熱浪隔在外面。',
+      },
+      {
+        title: '地宮伐魔', desc: '從坎德斯王道往東南到坎德斯沉沒王宮・潮汐入口，與守衛「骨鐸」切磋（duel 骨鐸；fight／切磋）。',
+        goal: { type: 'duel', target: 'w-lost/demon-warden', count: 1 },
+        done: '骨鐸單膝跪地，面甲後的呼吸聲漸漸平息。他伸手卸下胸前的扣環，那頂惡魔戰盔從石座上滑落；盔頂魔角還帶著餘溫，內襯卻冰得像地宮的石頭。',
+        reward: { exp: 42240, pot: 11000, gold: 12760, items: ['w-lost/guard-helm'] },
+      },
+    ],
+    finale: '光明聖殿密室裡，羅塔第一次把那柄缺了口的闊劍掛回牆上。他說那道缺口不必補了，留著，好記得是誰替他還了這筆帳。',
+    thanks: '羅塔用力拍了拍你的肩膀：「戰士公會的大門，永遠為你敞開！」',
+  });
+
+  setLine('w-lost-side-book', {
+    intro: '米瑞安握著聖十字架，神情憂慮：「尤麗把她鑽研多年的禁咒全寫進了一冊《索丹魔導秘典》，地獄火與絕對零度都在裡頭。尤麗失蹤後，星象頂層由她的星象守衛黯星守著，誰也不許靠近。路易曾率騎士強攻那座魔塔，最清楚上頭的情形，你先去密室問他。」',
+    steps: [
+      {
+        title: '騎士舊戰', desc: '從牧師聖鐘樓往下回聖堂中殿，往東到坎德斯王道，再往東進索丹法師書殿、往北到光明聖殿密室，問「路易」魔塔的事（ask 路易 about 魔塔）。',
+        goal: { type: 'ask', npc: 'w-lost/louie', topic: '魔塔|秘典|星象頂層' },
+        done: '路易沉默片刻：「那一仗我帶上去十二個人，只走下來三個。螺旋鐵梯就在書殿裡，往上便是星象頂層。如今守在頂層的是黯星，他手裡那顆水晶球能挪動星光，別被他騙了方向。秘典他從不離身。」',
+      },
+      {
+        title: '星象頂層', desc: '從光明聖殿密室往南到索丹法師書殿，循黯星留下的星圖暗記走入書殿深處（enter 索丹法師書殿）。',
+        goal: { type: 'enter', room: 'w-lost/royal-library' },
+        done: '索丹法師書殿深處的星圖忽然亮了一圈，水晶球在黯星掌中轉了轉，映出你踏進門的身影。',
+      },
+      {
+        title: '黯星守衛', desc: '在索丹魔塔・星象頂層與星象守衛「黯星」切磋（duel 黯星；fight／切磋）。水晶球亮起時他正在引星芒，先穩住腳步再還手。',
+        goal: { type: 'duel', target: 'w-lost/star-warden', count: 1 },
+        done: '黯星手中的水晶球滾落在地，光芒一點點暗下去。他望向窗外的暗星，低聲道：「秘典……終究還是要交給能讀懂它的人。」書頁從他袖中滑出，封面上的星紋微微發亮。',
+        reward: { exp: 44640, pot: 11625, gold: 13485, items: ['w-lost/starfall-grimoire'] },
+      },
+    ],
+    finale: '索丹魔塔頂層的暗星黯淡了幾分。聖鐘樓上，米瑞安為兩位曾經同窗的法師各點了一盞燈，一盞為過去，一盞為將來。',
+    thanks: '米瑞安在胸前劃了個十字：「願光明指引你的每一道咒文。」',
+  });
+
+  // w-lost-palace-edict：最終戰改為古神祭壇的新守衛，讓主線的黑暗邪神保持唯一。
+  {
+    const l = lineOf('w-lost-palace-edict');
+    const i = l?.steps?.findIndex((s) => s.goal?.target === 'w-lost/crownless-king') ?? -1;
+    if (i >= 0) {
+      l.steps[i] = {
+        ...l.steps[i],
+        title: '古神祭壇終戰',
+        desc: '帶著沉沒遺詔踏入古神封印祭壇最深處的封印核心，與古神守衛「寂淵」切磋（duel 寂淵；fight／切磋），問明遺詔與封印的真相。',
+        goal: { type: 'duel', target: 'w-lost/ancient-warden', count: 1 },
+        done: '寂淵雙掌合攏，青銅封紋自衣袍上層層退去。他望著你手中的遺詔良久，終於讓開封印核心前的最後一步：「千年了……終於有人帶著王室的遺詔走到這裡。去吧，封印該由活人來守，不該由我這道舊鎖來鎖。」',
+        reward: { ...(l.steps[i].reward || {}), exp: (l.steps[i].reward?.exp || 0) + 18000, pot: (l.steps[i].reward?.pot || 0) + 4200, gold: (l.steps[i].reward?.gold || 0) + 4200 },
+      };
+    }
+  }
+}
+
+applyRouteFixes('w-lost', zoneData);
+export default zoneData;
