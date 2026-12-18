@@ -180,22 +180,25 @@ export class Battle {
     const w = this.game.world;
     const pfs = w.d.skills.performStatus(p);
     const pill = p.inv.find((o) => o.pill?.effect === 'hp');
+    const neiliPill = p.inv.find((o) => o.pill?.effect === 'neili');
     const cats = perfCategories(pfs);
     if (!cats.includes(this.perfCat)) this.perfCat = cats[0] || '';
     const shown = pfs.filter((pf) => perfCatOf(pf) === this.perfCat);
-    const key = JSON.stringify([pfs, pill?.protoId || null, p.neili >= 20, this.perfCat]);
+    const key = JSON.stringify([pfs, pill?.protoId || null, neiliPill?.protoId || null, p.neili >= 20, this.perfCat]);
     if (key === this.actKey) return;
     this.actKey = key;
     const kw = pill ? pill.protoId.split('/')[1] : '';
+    const nkw = neiliPill ? neiliPill.protoId.split('/')[1] : '';
     const tabs = cats.length > 1
       ? `<span class="bt-tabs" role="tablist" aria-label="絕招類別">${cats.map((c) => `<button type="button" role="tab" aria-selected="${c === this.perfCat}" data-pcat="${esc(c)}" class="pftab${c === this.perfCat ? ' on' : ''}">${esc(perfCatLabel(c))}<small>${pfs.filter((pf) => perfCatOf(pf) === c).length}</small></button>`).join('')}</span>`
       : '';
     this.actEl.innerHTML = [
       tabs,
-      ...shown.map((pf) => `<button type="button" class="pf ${pf.wait || !pf.ok ? 'cd' : ''}" data-cmd="perform ${esc(pf.key)}" title="內力 ${pf.cost}">${iconSvg('spark')}<span>${esc(pf.name)}${pf.wait ? ` ${pf.wait}s` : ''}</span></button>`),
+      ...shown.map((pf) => `<button type="button" class="pf${pf.wait ? ' cd' : ''}${!pf.ok ? ' low' : ''}" data-cmd="perform ${esc(pf.key)}" title="內力 ${pf.cost}">${iconSvg('spark')}<span>${esc(pf.name)}${pf.wait ? ` 冷卻 ${pf.wait}s` : ''}</span><small class="cost">${pf.cost}</small></button>`),
       `<button type="button" data-cmd="defend">${iconSvg('shield')}<span>防禦</span></button>`,
       `<button type="button" data-cmd="exert recover">${iconSvg('heart')}<span>運功療傷</span></button>`,
       pill ? `<button type="button" data-cmd="eat ${esc(kw)}">${iconSvg('pill')}<span>${esc(pill.name)}</span></button>` : '',
+      neiliPill ? `<button type="button" data-cmd="eat ${esc(nkw)}">${iconSvg('pill')}<span>${esc(neiliPill.name)}</span></button>` : '',
       `<button type="button" class="flee" data-cmd="flee">${iconSvg('door')}<span>逃跑</span></button>`,
     ].join('');
   }

@@ -31,6 +31,19 @@ export class MapView {
     this.lay = null;
     this.tiles = new Map();
     this.iconCache = new Map();
+    // 預載地圖常用線條圖示，避免第一次畫到設施／狀態時出現短暫空白。
+    for (const [name, color] of [
+      ['alert', '#ffffff'], ['bed', '#ffffff'], ['briefcase', '#ffffff'], ['spark', '#ffffff'],
+      ['shield', '#ffffff'], ['heart', '#ffffff'], ['pill', '#ffffff'], ['door', '#ffffff'],
+      ['pin', '#ffd36a'], ['ghost', '#d9e6ff'], ['mech', '#b8cbe9'], ['swords', '#ff7a7a'],
+      ['hourglass', '#ffd36a'], ['hammer', '#ffffff'], ['sect', '#ffffff'], ['bank', '#ffffff'],
+      ['scale', '#ffffff'], ['clipboard', '#ffffff'], ['portal', '#ffffff'], ['rocket', '#ffffff'],
+      ['flag', '#ffffff'], ['skull', '#ffffff'], ['box', '#ffffff'],
+    ]) {
+      const img = new Image();
+      img.src = iconDataUri(name, color);
+      this.iconCache.set(`${name}|${color}`, img);
+    }
     this.pos = null;
     this.anim = null;
     this.roomId = null;
@@ -63,8 +76,14 @@ export class MapView {
     }));
   }
 
-  setZoom(z) {
-    this.zoom = Math.max(0.4, Math.min(2.2, z));
+  // 以螢幕座標 (sx, sy) 為中心縮放：該點底下的世界座標保持不動
+  setZoom(z, sx = this.W / 2, sy = this.H / 2) {
+    const nz = Math.max(0.4, Math.min(2.2, z));
+    if (nz === this.zoom) return;
+    const before = this.toWorld(sx, sy);
+    this.zoom = nz;
+    this.cam.x = before.x - (sx - this.W / 2) / nz;
+    this.cam.y = before.y - (sy - this.H / 2) / nz;
   }
 
   // 世界座標 ↔ 螢幕座標
@@ -137,7 +156,13 @@ export class MapView {
       const room = this.world.room(id);
       const list = [];
       for (const o of room.inv) if (o instanceof Living && o !== p) list.push({ l: o, info: classifyLiving(o, p, this.world) });
-      rooms.set(id, { livings: list, items: room.inv.filter((o) => o instanceof Item) });
+      const marks = this.world.d.ui?.npcMarks?.(p, room) || {};
+      let mark = '';
+      for (const m of Object.values(marks)) {
+        if (m?.accept) { mark = '!'; break; }
+        if (m?.ask) mark = '?';
+      }
+      rooms.set(id, { livings: list, items: room.inv.filter((o) => o instanceof Item), mark });
     }
     this.snap.rooms = rooms;
     return rooms;
@@ -203,11 +228,18 @@ export class MapView {
     const quest = this.questTarget(now);
     this.hits = [];
     ctx.setTransform(this.dpr * this.zoom, 0, 0, this.dpr * this.zoom, this.dpr * (this.W / 2 - this.cam.x * this.zoom), this.dpr * (this.H / 2 - this.cam.y * this.zoom));
+    // 視口裁切：只畫目前畫面看得到的房間（大地區與高 DPR 行動裝置可省下大量繪圖）。
+    const viewA = this.toWorld(-TILE, -TILE);
+    const viewB = this.toWorld(this.W + TILE, this.H + TILE);
+    const inView = (id) => {
+      const c = this.center(id);
+      return c.x + TILE / 2 >= viewA.x && c.x - TILE / 2 <= viewB.x && c.y + TILE / 2 >= viewA.y && c.y - TILE / 2 <= viewB.y;
+    };
     this.drawEdges(ctx, visited);
     this.drawOuts(ctx, visited, quest, now);
     this.drawPath(ctx, now);
-    for (const id of near) this.drawFog(ctx, id);
-    for (const id of visited) this.drawRoom(ctx, this.world.room(id), snap.get(id), id === room.id && !this.anim);
+    for (const id of near) if (inView(id)) this.drawFog(ctx, id);
+    for (const id of visited) if (id === room.id || inView(id)) this.drawRoom(ctx, this.world.room(id), snap.get(id), id === room.id && !this.anim);
     this.drawQuest(ctx, quest, now);
     this.drawHere(ctx, room, snap.get(room.id), now);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -454,12 +486,11 @@ export class MapView {
     const c = this.center(room.id);
     const x = c.x - TILE / 2;
     const y = c.y - TILE / 2;
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetY = 5;
+    // 用便宜的偏移底影取代每幀 shadowBlur（大幅降低行動裝置 GPU 開銷）
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    roundRect(ctx, x + 3, y + 5, TILE, TILE, TILE * 0.12);
+    ctx.fill();
     ctx.drawImage(this.tileFor(room), x, y, TILE, TILE);
-    ctx.restore();
     if (here) {
       const t = performance.now() / 1000;
       ctx.strokeStyle = `rgba(255,211,106,${0.65 + 0.35 * Math.sin(t * 3)})`;
@@ -504,8 +535,23 @@ export class MapView {
       ctx.stroke();
       this.drawIcon(ctx, labelParts(icon).icon || 'box', x + TILE - 13, y + 13, 15, '#f2e7c8');
     }
+    // 左下角：房間裡有可接（!）或可覆命（?）任務的 NPC
+    if (snap?.mark) {
+      ctx.fillStyle = 'rgba(30,22,6,0.9)';
+      ctx.strokeStyle = 'rgba(255,211,106,0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x + 13, y + TILE - 13, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffd36a';
+      ctx.font = `bold 13px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(snap.mark, x + 13, y + TILE - 12);
+    }
     // 房間名稱
-    if (this.zoom > 0.5 || here) {
+    if (this.zoom >= 0.72 || here) {
       const short = room.name.includes('・') && room.name.length > 8 ? room.name.split('・').pop() : room.name;
       const name = short.length > 9 ? short.slice(0, 8) + '…' : short;
       ctx.font = `${here ? 'bold ' : ''}12px ${SANS}`;
@@ -546,7 +592,7 @@ export class MapView {
       const list = snap.livings;
       const shown = list.slice(0, 10);
       const r = shown.length <= 5 ? 13 : shown.length <= 8 ? 11 : 9.5;
-      const R = TILE * 0.33;
+      const R = TILE * 0.29;
       shown.forEach(({ l, info }, i) => {
         const a = -Math.PI / 2 - Math.PI / 4 + (i / Math.max(shown.length, 6)) * Math.PI * 2;
         const x = c.x + Math.cos(a) * R;
@@ -557,12 +603,10 @@ export class MapView {
         const hov = this.hover?.kind === 'living' && this.hover.data === l;
         drawToken(ctx, info, x, y, hov ? r * 1.15 : r, { hp: hurt ? hp / max : undefined, glow: l.isFighting() ? '#ff3b30' : null });
         if (l.isFighting()) {
-          ctx.font = `${r * 0.8}px ${EMOJI}`;
-          ctx.fillText('⚔️', x + r * 0.85, y + r * 0.7);
+          this.drawIcon(ctx, 'swords', x + r * 0.85, y + r * 0.7, r * 1.05, '#ff8a8a');
         }
         if (l.unconscious > 0) {
-          ctx.font = `${r * 0.8}px ${EMOJI}`;
-          ctx.fillText('💫', x, y - r);
+          this.drawIcon(ctx, 'hourglass', x, y - r, r * 1.05, '#ffd36a');
         }
         this.hits.push({ kind: 'living', x, y, r: r + 3, data: l });
       });
@@ -594,14 +638,11 @@ export class MapView {
       const bob = this.anim ? Math.sin(now / 50) * 2 : 0;
       const pr = 17;
       if (p.mech) {
-        ctx.font = `${pr * 1.1}px ${EMOJI}`;
-        ctx.textAlign = 'center';
-        ctx.fillText('🦾', this.pos.x + pr, this.pos.y - pr * 0.6);
+        this.drawIcon(ctx, 'mech', this.pos.x + pr, this.pos.y - pr * 0.6, pr * 1.1, '#b8cbe9');
       }
       drawToken(ctx, info, this.pos.x, this.pos.y + bob, pr, { glow: p.isFighting() ? '#ff3b30' : '#ffd36a' });
       if (p.ghost) {
-        ctx.font = `${pr}px ${EMOJI}`;
-        ctx.fillText('👻', this.pos.x + pr, this.pos.y - pr);
+        this.drawIcon(ctx, 'ghost', this.pos.x + pr, this.pos.y - pr, pr, '#d9e6ff');
       }
       this.hits.push({ kind: 'self', x: this.pos.x, y: this.pos.y, r: pr + 3, data: p });
     }
@@ -744,6 +785,7 @@ export class MapView {
       else if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
         this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom };
+        this.follow = false;
         if (this.drag) this.drag.moved = true;
       }
     });
@@ -752,7 +794,8 @@ export class MapView {
       if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, pt);
       if (this.pinch && this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
-        this.setZoom(this.pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, this.pinch.d)));
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        this.setZoom(this.pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, this.pinch.d)), mid.x, mid.y);
         return;
       }
       if (this.drag) {
@@ -795,7 +838,9 @@ export class MapView {
     });
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.setZoom(this.zoom * Math.exp(-e.deltaY * 0.0015));
+      const pt = local(e);
+      this.follow = false;
+      this.setZoom(this.zoom * Math.exp(-e.deltaY * 0.0015), pt.x, pt.y);
     }, { passive: false });
   }
 

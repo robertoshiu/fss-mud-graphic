@@ -294,7 +294,7 @@ export class UI {
     $('#hud-gold').textContent = p.gold.toLocaleString();
     const SH = '子丑寅卯辰巳午未申酉戌亥';
     const wname = ['晴朗', '多雲', '微風', '細雨', '雷雨', '起霧'][w.d.nature.weather] || '';
-    $('#hud-time').textContent = `${w.d.nature.isNight() ? '🌙' : '☀️'} ${SH[t.shichen]}時・${wname}`;
+    $('#hud-time').innerHTML = `${iconSvg(w.d.nature.isNight() ? 'moon' : 'sun')} ${SH[t.shichen]}時・${esc(wname)}`;
     const hc = $('#hud-token');
     const ctx = hc.getContext('2d');
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -338,7 +338,7 @@ export class UI {
     if (danger) badges.push(`<span class="badge ${danger === 'deadly' ? 'danger' : 'warn'}">${iconSvg('alert')} ${danger === 'deadly' ? '危險區域' : '小心'}・敵人約 ${S.dangerOf(room.id)} 級</span>`);
     if (room.outdoor) {
       const wname = ['晴朗', '多雲', '微風', '細雨', '雷雨', '起霧'][w.d.nature.weather];
-      badges.push(`<span class="badge">${w.d.nature.isNight() ? '🌙 夜' : '☀️ 日'}・${wname}</span>`);
+      badges.push(`<span class="badge">${iconSvg(w.d.nature.isNight() ? 'moon' : 'sun')} ${w.d.nature.isNight() ? '夜' : '日'}・${esc(wname)}</span>`);
     }
     const claim = w.d.nation?.claimText(room);
     if (claim) {
@@ -491,7 +491,7 @@ export class UI {
     const dirButton = (d, to) => {
       const dg = to ? danger[d] : null;
       const title = dg === 'deadly' ? ' title="危險：那裡的敵人遠比你強，會主動追殺"' : dg === 'risky' ? ' title="小心：那裡的敵人比你強一些"' : '';
-      return `<button type="button" data-dir="${d}" class="${dg || ''}" ${to ? '' : 'disabled'}${title}>${DIR_NAMES[d]}${dg ? ' ⚠' : ''}<small>${esc(to ? name(d) : '')}</small></button>`;
+      return `<button type="button" data-dir="${d}" class="${dg || ''}" ${to ? '' : 'disabled'}${title}>${DIR_NAMES[d]}${dg ? ` ${iconSvg('alert')}` : ''}<small>${esc(to ? name(d) : '')}</small></button>`;
     };
     let html = grid.map((d) => {
       if (!d) return '<button type="button" class="here" data-cmd="look">◎<small>四處看看</small></button>';
@@ -502,6 +502,67 @@ export class UI {
     el.innerHTML = html;
     el.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => this.send(b.dataset.dir, { echo: false })));
     el.querySelector('[data-cmd]').addEventListener('click', () => this.lookRoom());
+  }
+
+  // 地圖滑鼠懸停提示：房名、步數、危險度、人物等級與難度
+  mapHover(h, x, y) {
+    let el = $('#map-hover');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'map-hover';
+      el.className = 'map-hover';
+      el.hidden = true;
+      $('#map-wrap').appendChild(el);
+    }
+    if (!h || !this.p) {
+      el.hidden = true;
+      return;
+    }
+    const w = this.w;
+    const p = this.p;
+    let html = '';
+    if (h.kind === 'room') {
+      const r = w.room(h.data);
+      if (!r) return;
+      const steps = r.id === p.room().id ? 0 : w.d.nav.findPath(p, p.room().id, r.id)?.length;
+      const danger = w.d.service?.dangerFor(p, r.id);
+      const zone = w.zones.get(r.zone);
+      html = `<b>${esc(r.name)}</b><small>${esc(zone?.world ? zone.world.name : zone?.name || '')}${steps != null ? `・${steps} 步` : ''}${danger ? `・${danger === 'deadly' ? '危險區域' : '小心'}` : ''}</small>`;
+    } else if (h.kind === 'living') {
+      const l = h.data;
+      const info = classifyLiving(l, p, w);
+      const tags = [];
+      if (l.level) tags.push(`Lv${l.level}`);
+      if (l.rank === 'boss') tags.push('首領');
+      else if (l.rank === 'elite') tags.push('菁英');
+      if (info.diff) tags.push(DIFF_NAMES[info.diff]);
+      if (l.sim) tags.push('模擬玩家');
+      else if (l.master) tags.push('師父');
+      else if (l.shop) tags.push('商人');
+      html = `<b>${esc(l.name)}</b><small>${esc(tags.join('・'))}</small>`;
+    } else if (h.kind === 'item') {
+      const it = h.data;
+      html = `<b>${esc(it.name)}</b><small>${it.type === 'corpse' ? '屍體' : '物品'}${it.value ? `・價值 ${it.value}` : ''}</small>`;
+    } else if (h.kind === 'out') {
+      const o = h.data;
+      html = `<b>${esc(w.room(o.to)?.name || '出口')}</b><small>往 ${esc(DIR_NAMES[o.dir] || o.dir)}・${esc(w.room(o.from)?.name || '')}</small>`;
+    } else if (h.kind === 'self') {
+      html = `<b>${esc(p.name)}</b><small>${esc(REALMS[p.realm]?.name || '')}・${esc(this.sectNames(p))}</small>`;
+    }
+    if (!html) {
+      el.hidden = true;
+      return;
+    }
+    el.innerHTML = html;
+    el.hidden = false;
+    const wrap = $('#map-wrap').getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    let left = x - wrap.left + 14;
+    let top = y - wrap.top + 14;
+    if (left + box.width > wrap.width - 8) left = Math.max(8, x - wrap.left - box.width - 12);
+    if (top + box.height > wrap.height - 8) top = Math.max(8, y - wrap.top - box.height - 12);
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
   }
 
   async lookRoom() {
@@ -599,12 +660,20 @@ export class UI {
 
   // ---------- 視窗 ----------
   showModal(title, kind) {
+    // 同一個視窗重新繪製（吃藥、練功、切換開關…）時保留捲動位置；只有新開視窗才回到頂端。
+    const keepScroll = !this.modal.hidden && this.modalKind === kind;
+    const scrollTop = keepScroll ? this.modalBody.scrollTop : 0;
     this.closePop();
     $('#modal-title').textContent = title;
     this.modalKind = kind;
     this.modal.hidden = false;
     this.modalBody.innerHTML = '';
-    this.modalBody.scrollTop = 0;
+    this.modalBody.scrollTop = scrollTop;
+    if (keepScroll && scrollTop > 0) {
+      requestAnimationFrame(() => {
+        if (!this.modal.hidden && this.modalKind === kind) this.modalBody.scrollTop = scrollTop;
+      });
+    }
     return this.modalBody;
   }
 
@@ -803,7 +872,7 @@ export class UI {
         btns.className = 'btnrow';
         const price = document.createElement('span');
         price.className = 'price';
-        price.textContent = `${proto.value} 🪙`;
+        price.innerHTML = `${proto.value} ${iconSvg('coin')}`;
         btns.appendChild(price);
         for (const n of [1, 5]) {
           const b = document.createElement('button');
@@ -837,7 +906,7 @@ export class UI {
         btns.className = 'btnrow';
         const price = document.createElement('span');
         price.className = 'price';
-        price.textContent = `${Math.floor(d.value * 0.4)} 🪙`;
+        price.innerHTML = `${Math.floor(d.value * 0.4)} ${iconSvg('coin')}`;
         btns.appendChild(price);
         const b = document.createElement('button');
         b.type = 'button';
@@ -990,7 +1059,7 @@ export class UI {
         const c = document.createElement('div');
         c.className = `cell qb-${d.quality}${d.reqOk ? '' : ' locked'}${selected === d.key ? ' on' : ''}`;
         c.title = `${d.name}${d.stats ? `\n${d.stats}` : ''}${d.req ? `\n需要${d.req}境界` : ''}`;
-        c.innerHTML = `${d.count > 1 ? `<span class="n">×${d.count}</span>` : ''}${d.reqOk ? '' : '<span class="lock">🔒</span>'}${d.quest ? '<span class="lock">★</span>' : ''}
+        c.innerHTML = `${d.count > 1 ? `<span class="n">×${d.count}</span>` : ''}${d.reqOk ? '' : `<span class="lock">${iconSvg('lock')}</span>`}${d.quest ? `<span class="lock">${iconSvg('star')}</span>` : ''}
           <div class="ic">${itemIconSvg(it, `q-${it.quality || 'common'}`)}</div><div class="lb q-${d.quality}">${esc(d.name)}</div>`;
         c.addEventListener('click', () => select(d.key));
         bag.appendChild(c);
@@ -1190,6 +1259,7 @@ export class UI {
     body.appendChild(this.btnRow([
       ['📋 詳細資料', async () => (out.innerHTML = markup(await this.game.capture('score')))],
       ['⚡ 嘗試突破', async () => (out.innerHTML = markup(await this.game.capture('breakthrough')))],
+      ['🧬 修仙狀態', () => this.runText('凡人修仙狀態', 'fanren status')],
       ['🏆 排行榜', async () => (out.innerHTML = markup(await this.game.capture('top')))],
       ['🏰 國家', () => this.openNation()],
     ]));
@@ -1319,12 +1389,18 @@ export class UI {
         const world = e.world ? `<span class="muted">${esc(e.world)}</span>` : '';
         const g = e.guide && typeof e.guide === 'object' ? e.guide : null;
         const gRow = (label, key, text) => (text ? `<div class="qguide-row qguide-${key}"><span class="qguide-k">${label}</span><span class="qguide-v">${esc(text)}</span></div>` : '');
-        const guideHtml = g ? `<div class="qguide">${gRow('位置與導航', 'location', g.location)}${gRow('建議實力與隊伍', 'level', g.level)}${gRow('執行指令', 'command', g.command)}${gRow('前置與替代解', 'prerequisite', g.prerequisite)}</div>` : '';
+        const cmdRow = g?.command ? `<div class="qguide-row qguide-command"><span class="qguide-k">執行指令</span><button type="button" class="qguide-cmd" data-cmd="${esc(g.command)}">${esc(g.command)}</button></div>` : '';
+        const guideHtml = g ? `<div class="qguide">${gRow('位置與導航', 'location', g.location)}${gRow('建議實力與隊伍', 'level', g.level)}${cmdRow}${gRow('前置與替代解', 'prerequisite', g.prerequisite)}</div>` : '';
         card.innerHTML = `<div class="qh"><span class="ic">${iconSvg(ic)}</span><span class="kind">${kind}</span><b></b>${world}${steps}</div><p></p>
           ${guideHtml}
           ${e.total ? `<div class="prog"><i style="width:${pct(e.step - 1, e.total)}"></i></div>` : ''}${e.progress ? `<div class="qp">進度 ${esc(e.progress)}</div>` : ''}`;
         $('b', card).textContent = e.title;
         $('p', card).innerHTML = markup(e.desc || '', false);
+        $('.qguide-cmd', card)?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.closeModal();
+          this.prefill(ev.currentTarget.dataset.cmd || '');
+        });
         list.appendChild(card);
       }
       body.appendChild(list);
@@ -1695,7 +1771,7 @@ export class UI {
       <li>旅店、神殿、門派客房、異界入口可以 🛏 休息（補滿並吃飽喝足，實力 20 以下免費）；麥田、酒館、碼頭等地方可以 💼 打工</li>
       <li>地圖上紅框是危險區域、橘框要小心（會主動攻擊的敵人比你強）；自動走路會繞開，非經過不可時先問你</li>
       <li>人物旁的 Lv 是等級；輸給誰之後 30 回合內不能再戰，差太多會標「不可挑戰」。「可切磋請教」的高人會配合你的實力過招並指點</li>
-      <li>不同世界可以同時拜師（共 53 個師門、10 個區域），同一區域只能拜一位；師門武功與絕招全部保留（help family）</li>
+      <li>不同世界可以同時拜師（共 97 個門派、最多同時保有 13 門師門）；師門武功與絕招全部保留（help family）</li>
       <li>模擬玩家（青綠棋子）會在各世界走動練功：點它可以查看完整狀態（inspect），或找它結盟討伐比你高 5 級以上的敵人（ally）</li>
       <li>雙手可以各拿一把劍或刀（右手、左手）；背包分頁可依兵器、防具、丹藥食物、秘笈書籍與其他篩選，同類物品可以「全部賣掉」</li>
       <li>任務分頁有「進行中」、各個世界與「已完成」：進行中會列出已接的任務與所在世界可接的劇情支線</li>

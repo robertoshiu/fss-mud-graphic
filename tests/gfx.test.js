@@ -2,6 +2,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { makeWorld } from './helpers.js';
 import { layoutRooms, layoutZone, VEC } from '../gfx/layout.js';
 import { terrainOf, roomIcon, PALETTE, TERRAIN_NAMES, seeded } from '../gfx/terrain.js';
@@ -358,6 +359,33 @@ test('訊息標記：色碼轉成 span、可點的指令變成連結、HTML 被�
   assert.match(html, /<span class="c-HIR">危險<\/span>/);
   assert.ok(html.includes('&lt;b&gt;'));
   assert.equal(esc('"&'), '&quot;&amp;');
+});
+
+test('介面優化：Modal 重繪保留捲動、標題 resize 單一監聽、游標中心縮放與地圖裁切、手機保留戰報與狀態條', async () => {
+  const ui = await readFile(new URL('../gfx/ui.js', import.meta.url), 'utf8');
+  const title = await readFile(new URL('../gfx/title.js', import.meta.url), 'utf8');
+  const map = await readFile(new URL('../gfx/mapview.js', import.meta.url), 'utf8');
+  const css = await readFile(new URL('../gfx/style.css', import.meta.url), 'utf8');
+  // Modal：同視窗重繪時記錄並還原捲動位置，且 flex 內容可真正捲動。
+  assert.match(ui, /const keepScroll = !this\.modal\.hidden && this\.modalKind === kind;/);
+  assert.match(ui, /this\.modalBody\.scrollTop = scrollTop/);
+  assert.match(ui, /mapHover\(h, x, y\)/);
+  assert.match(ui, /qguide-cmd/);
+  assert.match(css, /\.modal-body \{ overflow-y: auto; min-height: 0;/);
+  assert.match(css, /max-height: calc\(100dvh - 32px\)/);
+  // 標題星空：resize 只在建構時綁一次，不再每次登出重啟動畫時重複綁定。
+  assert.match(title, /this\.onWindowResize = \(\) => this\.skyResize\?\.\(\);/);
+  assert.match(title, /window\.addEventListener\('resize', this\.onWindowResize\)/);
+  assert.doesNotMatch(title, /window\.addEventListener\('resize', resize\)/);
+  // 地圖：以游標為中心縮放、視口裁切、狀態角標改用 SVG、房間任務標記。
+  assert.match(map, /setZoom\(z, sx = this\.W \/ 2, sy = this\.H \/ 2\)/);
+  assert.match(map, /const inView = \(id\) =>/);
+  assert.match(map, /this\.drawIcon\(ctx, 'swords'/);
+  assert.match(map, /this\.drawIcon\(ctx, 'ghost'/);
+  assert.match(map, /snap\?\.mark/);
+  // 行動版：戰報保留、機甲與低食物／飲水條不被藏掉。
+  assert.match(css, /\.bt-log \{ display: block; min-height: 0;/);
+  assert.match(css, /\.hud-bars \.bar\[data-k="mech"\]:not\(\[hidden\]\), \.hud-bars \.bar\.sm\.low/);
 });
 
 test('單一 HTML：樣式、圖示、程式全部內嵌，沒有外部檔案', async () => {

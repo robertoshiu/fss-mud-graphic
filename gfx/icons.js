@@ -82,6 +82,9 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   skull: '<path d="M12 3a8 8 0 0 0-8 8c0 2.8 1.4 4.6 3 5.6V20h10v-3.4c1.6-1 3-2.8 3-5.6a8 8 0 0 0-8-8Z"/><circle cx="9" cy="11" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="11" r="1.4" fill="currentColor" stroke="none"/><path d="M10 17v3M14 17v3"/>',
+  ghost: '<path d="M5 21V10a7 7 0 0 1 14 0v11l-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2Z"/><circle cx="9.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/>',
+  moon: '<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>',
 };
 
 export function iconSvg(name, cls = '') {
@@ -117,6 +120,7 @@ export const EMOJI_ICON = {
   '💾': 'save', '🚪': 'door', '⬇': 'download', '📂': 'box',
   '✳': 'spark', '✴': 'spark', '⛑': 'helmet', '⚰': 'coffin',
   '🛠️': 'hammer', '🛠': 'hammer', '⛩️': 'sect', '⛩': 'sect', '☠️': 'skull', '☠': 'skull',
+  '👻': 'ghost', '❗': 'alert', '☀️': 'sun', '☀': 'sun', '🌙': 'moon',
 };
 
 const EMOJI_SPLIT = /^(\S+)(?:\s+|$)([\s\S]*)$/;

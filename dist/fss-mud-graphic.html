@@ -44,6 +44,7 @@ button {
 }
 button:hover:not(:disabled) { border-color: var(--gold2); color: var(--gold); }
 button:disabled { opacity: 0.4; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a.cmd:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 button.primary { background: linear-gradient(180deg, #c9a24c, #8e6b25); color: #1a1205; border-color: #e6c36a; font-weight: 700; }
 button.primary:hover:not(:disabled) { color: #000; filter: brightness(1.1); }
 button.danger { border-color: #7a2c2c; color: #ff9a9a; }
@@ -138,7 +139,9 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 @keyframes lowpulse { 50% { border-color: var(--red); box-shadow: 0 0 8px rgba(255, 90, 90, 0.6); } }
 .hud-meta { display: flex; gap: 12px; color: var(--dim); font-size: 13px; white-space: nowrap; }
 .hud-meta b { color: var(--ink); font-weight: 600; }
-.hud-time { color: var(--accent); }
+.hud-time { color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
+.hud-time .ico, .hud-ico .ico { width: 14px; height: 14px; }
+.hud-ico { display: inline-flex; align-items: center; vertical-align: -2px; color: var(--gold); }
 
 .stage {
   display: grid; min-height: 0;
@@ -155,6 +158,9 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .map-tools { display: flex; gap: 6px; pointer-events: auto; align-items: start; }
 .map-tools button { background: rgba(20, 28, 48, 0.85); backdrop-filter: blur(4px); min-width: 34px; }
 .map-tools button .ico { width: 16px; height: 16px; }
+.map-hover { position: absolute; z-index: 25; pointer-events: none; max-width: 260px; padding: 6px 9px; border-radius: 8px; background: rgba(10, 15, 28, 0.94); border: 1px solid var(--line); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45); font-size: 12.5px; line-height: 1.45; }
+.map-hover b { display: block; color: var(--gold); font-weight: 600; }
+.map-hover small { display: block; color: var(--dim); font-size: 11.5px; margin-top: 2px; }
 .walking { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(20, 28, 48, 0.9); border: 1px solid var(--gold2);
   border-radius: 20px; padding: 6px 8px 6px 14px; color: var(--gold); display: flex; gap: 10px; align-items: center; }
 .walking button { padding: 3px 10px; border-radius: 14px; }
@@ -199,6 +205,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .compass button.here { color: var(--gold); }
 .compass button[data-dir].deadly { border-color: #e5484d; color: #ff8589; box-shadow: inset 0 0 0 1px rgba(229, 72, 77, 0.45); }
 .compass button[data-dir].risky { border-color: #f59e0b; color: #fbbf5a; }
+.compass button[data-dir] .ico { width: 12px; height: 12px; margin-left: 2px; vertical-align: -1px; }
 .compass .extra { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 5px; }
 .compass .extra button { flex: 1; }
 
@@ -265,6 +272,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .bt-actions button .ico { width: 15px; height: 15px; }
 .bt-actions button.pf { border-color: #6a4a9a; color: #dcc6ff; }
 .bt-actions button.cd { opacity: 0.45; }
+.bt-actions button.low { border-color: #7a2c2c; color: #ff9a9a; }
+.bt-actions button small.cost { font-size: 10px; opacity: 0.7; margin-left: 1px; font-variant-numeric: tabular-nums; }
 .bt-actions button.flee { border-color: #7a2c2c; color: #ffb0b0; }
 .bt-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; width: min(760px, 100%); }
 .bt-tabs button { padding: 4px 11px; border-radius: 999px; font-size: 12px; border-color: #4a2030; color: var(--dim); background: rgba(20, 28, 48, 0.85); }
@@ -293,6 +302,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .qb-fine { border-color: rgba(111, 224, 138, 0.55) !important; } .qb-rare { border-color: rgba(106, 168, 255, 0.6) !important; }
 .qb-legend { border-color: rgba(255, 209, 102, 0.75) !important; box-shadow: inset 0 0 10px rgba(255, 209, 102, 0.15); }
 .cell .lock { position: absolute; left: 4px; top: 2px; font-size: 11px; font-family: var(--emoji); }
+.cell .lock .ico { width: 13px; height: 13px; }
 .cell.locked .ic { opacity: 0.5; }
 .wt { margin-left: 10px; display: inline-flex; align-items: center; gap: 6px; }
 .wt .prog { width: 90px; display: inline-block; }
@@ -313,6 +323,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .qguide-v { flex: 1 1 auto; color: var(--ink); overflow-wrap: anywhere; }
 .qguide-command .qguide-v { font-family: var(--mono); color: #c8f7ff; }
 .qguide-prerequisite .qguide-v { color: #d7dceb; }
+.qguide-cmd { flex: 1 1 auto; text-align: left; padding: 3px 8px; font: 12px/1.45 var(--mono); color: #c8f7ff; background: rgba(127, 209, 255, 0.08); border: 1px solid rgba(127, 209, 255, 0.28); border-radius: 6px; overflow-wrap: anywhere; }
+.qguide-cmd:hover { border-color: var(--gold2); color: var(--gold); }
 .tips { margin: 0; padding-left: 20px; line-height: 1.8; }
 /* 萬王之王：國旗、國家視窗 */
 .flag { display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; background: var(--fc, #8a93a6);
@@ -333,12 +345,12 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 
 /* ---------- 視窗 ---------- */
 .modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(2, 4, 10, 0.66); padding: 16px; animation: fadein 0.15s; }
-.modal-box { width: min(760px, 100%); max-height: 100%; display: flex; flex-direction: column; background: linear-gradient(180deg, #151d33, #0e1424);
+.modal-box { width: min(760px, 100%); max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: linear-gradient(180deg, #151d33, #0e1424);
   border: 1px solid var(--gold2); border-radius: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6); }
 .modal-box > header { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .modal-box h2 { margin: 0; font-family: var(--serif); color: var(--gold); font-size: 19px; letter-spacing: 0.15em; font-weight: 600; }
 .modal-box .x { background: transparent; border: none; font-size: 18px; }
-.modal-body { overflow-y: auto; padding: 14px 16px; }
+.modal-body { overflow-y: auto; min-height: 0; padding: 14px 16px; }
 .textout { font-family: var(--mono); white-space: pre-wrap; line-height: 1.6; font-size: 13px; overflow-wrap: anywhere; }
 .btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .muted { color: var(--dim); font-size: 12.5px; }
@@ -435,6 +447,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
   .stage { grid-template-columns: minmax(0, 1fr) 300px; }
   .hud-bars { grid-template-columns: repeat(3, minmax(70px, 1fr)); }
   .hud-bars .sm { display: none; }
+  .hud-bars .bar[data-k="mech"]:not([hidden]), .hud-bars .bar.sm.low { display: block; }
   .hud-meta .hud-time { display: none; }
 }
 
@@ -457,7 +470,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
   .side, .logbox { grid-area: pane; border-left: none; border-top: none; }
   .stage[data-tab="side"] .logbox { display: none; }
   .stage[data-tab="logbox"] .side { display: none; }
-  .hotbar { justify-content: flex-start; gap: 0; padding: 4px 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
+  .hotbar { justify-content: flex-start; gap: 0; padding: 4px 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 16px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 16px), transparent 100%); }
   .hotbar button { min-width: 54px; padding: 3px 4px; }
   .hotbar i { width: 21px; height: 21px; }
   .hotbar i .ico { width: 20px; height: 20px; }
@@ -479,7 +492,8 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
   .fighter canvas { width: 62px; height: 62px; }
   .bt-vs { font-size: 20px; }
   .battle { padding-top: 44px; gap: 6px; }
-  .bt-log { display: none; }
+  .bt-log { display: block; min-height: 0; max-height: 3.2em; padding: 4px 8px; font-size: 11.5px; }
+  .bt-log div:not(:nth-last-child(-n+2)) { display: none; }
   .bt-actions button { padding: 6px 9px; font-size: 13px; }
   .toasts { left: 50%; right: auto; top: 50px; bottom: auto; transform: translateX(-50%); align-items: center; width: 92%; }
   .toast { font-size: 12px; line-height: 1.45; padding: 0 10px; border-top-width: 5px; border-bottom-width: 5px; border-top-color: transparent; border-bottom-color: transparent; max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
@@ -490,7 +504,7 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
   .toast.hint { -webkit-line-clamp: 5; }
   .wt { display: flex; margin: 4px 0 0; }
   .modal { padding: 0; place-items: end stretch; }
-  .modal-box { width: 100%; max-height: 88%; border-radius: 14px 14px 0 0; }
+  .modal-box { width: 100%; max-height: 88vh; max-height: 88dvh; border-radius: 14px 14px 0 0; }
   .title-screen { place-items: start center; }
 }
 @media (hover: none) and (pointer: coarse) {
@@ -586,9 +600,9 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
     </div>
     <div class="hud-meta">
       <span title="等級（依武功與內力綜合計算，區域與劇情的建議等級都以這個為準）">Lv <b id="hud-lv">0</b></span>
-      <span title="經驗">✦ <b id="hud-exp">0</b></span>
-      <span title="潛能">◈ <b id="hud-pot">0</b></span>
-      <span title="星團幣">🪙 <b id="hud-gold">0</b></span>
+      <span title="經驗"><span class="hud-ico" data-icon="star"></span> <b id="hud-exp">0</b></span>
+      <span title="潛能"><span class="hud-ico" data-icon="diamond"></span> <b id="hud-pot">0</b></span>
+      <span title="星團幣"><span class="hud-ico" data-icon="coin"></span> <b id="hud-gold">0</b></span>
       <span id="hud-time" class="hud-time"></span>
     </div>
   </header>
@@ -692,6 +706,12 @@ document.querySelectorAll('.hotbar button').forEach((b) => {
   const slot = b.querySelector('i');
   if (slot && HOTBAR_ICONS[key]) slot.innerHTML = iconSvg(HOTBAR_ICONS[key]);
 });
+document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = iconSvg(el.dataset.icon)));
+const HOTBAR_KEYS = { inventory: 'I', skills: 'K', character: 'C', quest: 'J', guide: 'G', atlas: 'M', nation: 'N', help: 'H' };
+document.querySelectorAll('.hotbar button').forEach((b) => {
+  const key = b.dataset.open || b.dataset.run;
+  if (HOTBAR_KEYS[key]) b.title = `${b.textContent.trim()}（快捷鍵 ${HOTBAR_KEYS[key]}）`;
+});
 $('#btn-questnav').innerHTML = `${iconSvg('pin')}<span>任務導航</span>`;
 $('#btn-center').innerHTML = iconSvg('target');
 $('#btn-zoomin').innerHTML = iconSvg('plus');
@@ -704,6 +724,7 @@ const map = new MapView($('#map'), game, {
   onSelf: (x, y) => ui.openSelfMenu(x, y),
   onItem: (it, x, y) => ui.openItemMenu(it, x, y, false),
   onRoom: () => ui.lookRoom(),
+  onHover: (h, x, y) => ui.mapHover(h, x, y),
 });
 const battle = new Battle($('#battle'), game, ui);
 let playing = false;
@@ -851,6 +872,14 @@ document.addEventListener('keydown', (e) => {
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('#modal').hidden) return;
+  if (battle.active && /^[1-6]$/.test(e.key)) {
+    const btn = [...document.querySelectorAll('#battle .bt-actions button.pf:not(.cd)')][Number(e.key) - 1];
+    if (btn) {
+      e.preventDefault();
+      btn.click();
+      return;
+    }
+  }
   if (e.key === 'Enter') {
     e.preventDefault();
     ui.setTab('logbox');
@@ -104707,6 +104736,19 @@ class MapView {
     this.lay = null;
     this.tiles = new Map();
     this.iconCache = new Map();
+    // 預載地圖常用線條圖示，避免第一次畫到設施／狀態時出現短暫空白。
+    for (const [name, color] of [
+      ['alert', '#ffffff'], ['bed', '#ffffff'], ['briefcase', '#ffffff'], ['spark', '#ffffff'],
+      ['shield', '#ffffff'], ['heart', '#ffffff'], ['pill', '#ffffff'], ['door', '#ffffff'],
+      ['pin', '#ffd36a'], ['ghost', '#d9e6ff'], ['mech', '#b8cbe9'], ['swords', '#ff7a7a'],
+      ['hourglass', '#ffd36a'], ['hammer', '#ffffff'], ['sect', '#ffffff'], ['bank', '#ffffff'],
+      ['scale', '#ffffff'], ['clipboard', '#ffffff'], ['portal', '#ffffff'], ['rocket', '#ffffff'],
+      ['flag', '#ffffff'], ['skull', '#ffffff'], ['box', '#ffffff'],
+    ]) {
+      const img = new Image();
+      img.src = iconDataUri(name, color);
+      this.iconCache.set(`${name}|${color}`, img);
+    }
     this.pos = null;
     this.anim = null;
     this.roomId = null;
@@ -104739,8 +104781,14 @@ class MapView {
     }));
   }
 
-  setZoom(z) {
-    this.zoom = Math.max(0.4, Math.min(2.2, z));
+  // 以螢幕座標 (sx, sy) 為中心縮放：該點底下的世界座標保持不動
+  setZoom(z, sx = this.W / 2, sy = this.H / 2) {
+    const nz = Math.max(0.4, Math.min(2.2, z));
+    if (nz === this.zoom) return;
+    const before = this.toWorld(sx, sy);
+    this.zoom = nz;
+    this.cam.x = before.x - (sx - this.W / 2) / nz;
+    this.cam.y = before.y - (sy - this.H / 2) / nz;
   }
 
   // 世界座標 ↔ 螢幕座標
@@ -104813,7 +104861,13 @@ class MapView {
       const room = this.world.room(id);
       const list = [];
       for (const o of room.inv) if (o instanceof Living && o !== p) list.push({ l: o, info: classifyLiving(o, p, this.world) });
-      rooms.set(id, { livings: list, items: room.inv.filter((o) => o instanceof Item) });
+      const marks = this.world.d.ui?.npcMarks?.(p, room) || {};
+      let mark = '';
+      for (const m of Object.values(marks)) {
+        if (m?.accept) { mark = '!'; break; }
+        if (m?.ask) mark = '?';
+      }
+      rooms.set(id, { livings: list, items: room.inv.filter((o) => o instanceof Item), mark });
     }
     this.snap.rooms = rooms;
     return rooms;
@@ -104879,11 +104933,18 @@ class MapView {
     const quest = this.questTarget(now);
     this.hits = [];
     ctx.setTransform(this.dpr * this.zoom, 0, 0, this.dpr * this.zoom, this.dpr * (this.W / 2 - this.cam.x * this.zoom), this.dpr * (this.H / 2 - this.cam.y * this.zoom));
+    // 視口裁切：只畫目前畫面看得到的房間（大地區與高 DPR 行動裝置可省下大量繪圖）。
+    const viewA = this.toWorld(-TILE, -TILE);
+    const viewB = this.toWorld(this.W + TILE, this.H + TILE);
+    const inView = (id) => {
+      const c = this.center(id);
+      return c.x + TILE / 2 >= viewA.x && c.x - TILE / 2 <= viewB.x && c.y + TILE / 2 >= viewA.y && c.y - TILE / 2 <= viewB.y;
+    };
     this.drawEdges(ctx, visited);
     this.drawOuts(ctx, visited, quest, now);
     this.drawPath(ctx, now);
-    for (const id of near) this.drawFog(ctx, id);
-    for (const id of visited) this.drawRoom(ctx, this.world.room(id), snap.get(id), id === room.id && !this.anim);
+    for (const id of near) if (inView(id)) this.drawFog(ctx, id);
+    for (const id of visited) if (id === room.id || inView(id)) this.drawRoom(ctx, this.world.room(id), snap.get(id), id === room.id && !this.anim);
     this.drawQuest(ctx, quest, now);
     this.drawHere(ctx, room, snap.get(room.id), now);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -105130,12 +105191,11 @@ class MapView {
     const c = this.center(room.id);
     const x = c.x - TILE / 2;
     const y = c.y - TILE / 2;
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetY = 5;
+    // 用便宜的偏移底影取代每幀 shadowBlur（大幅降低行動裝置 GPU 開銷）
+    ctx.fillStyle = 'rgba(0,0,0,0.38)';
+    roundRect(ctx, x + 3, y + 5, TILE, TILE, TILE * 0.12);
+    ctx.fill();
     ctx.drawImage(this.tileFor(room), x, y, TILE, TILE);
-    ctx.restore();
     if (here) {
       const t = performance.now() / 1000;
       ctx.strokeStyle = `rgba(255,211,106,${0.65 + 0.35 * Math.sin(t * 3)})`;
@@ -105180,8 +105240,23 @@ class MapView {
       ctx.stroke();
       this.drawIcon(ctx, labelParts(icon).icon || 'box', x + TILE - 13, y + 13, 15, '#f2e7c8');
     }
+    // 左下角：房間裡有可接（!）或可覆命（?）任務的 NPC
+    if (snap?.mark) {
+      ctx.fillStyle = 'rgba(30,22,6,0.9)';
+      ctx.strokeStyle = 'rgba(255,211,106,0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x + 13, y + TILE - 13, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffd36a';
+      ctx.font = `bold 13px ${SANS}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(snap.mark, x + 13, y + TILE - 12);
+    }
     // 房間名稱
-    if (this.zoom > 0.5 || here) {
+    if (this.zoom >= 0.72 || here) {
       const short = room.name.includes('・') && room.name.length > 8 ? room.name.split('・').pop() : room.name;
       const name = short.length > 9 ? short.slice(0, 8) + '…' : short;
       ctx.font = `${here ? 'bold ' : ''}12px ${SANS}`;
@@ -105222,7 +105297,7 @@ class MapView {
       const list = snap.livings;
       const shown = list.slice(0, 10);
       const r = shown.length <= 5 ? 13 : shown.length <= 8 ? 11 : 9.5;
-      const R = TILE * 0.33;
+      const R = TILE * 0.29;
       shown.forEach(({ l, info }, i) => {
         const a = -Math.PI / 2 - Math.PI / 4 + (i / Math.max(shown.length, 6)) * Math.PI * 2;
         const x = c.x + Math.cos(a) * R;
@@ -105233,12 +105308,10 @@ class MapView {
         const hov = this.hover?.kind === 'living' && this.hover.data === l;
         drawToken(ctx, info, x, y, hov ? r * 1.15 : r, { hp: hurt ? hp / max : undefined, glow: l.isFighting() ? '#ff3b30' : null });
         if (l.isFighting()) {
-          ctx.font = `${r * 0.8}px ${EMOJI}`;
-          ctx.fillText('⚔️', x + r * 0.85, y + r * 0.7);
+          this.drawIcon(ctx, 'swords', x + r * 0.85, y + r * 0.7, r * 1.05, '#ff8a8a');
         }
         if (l.unconscious > 0) {
-          ctx.font = `${r * 0.8}px ${EMOJI}`;
-          ctx.fillText('💫', x, y - r);
+          this.drawIcon(ctx, 'hourglass', x, y - r, r * 1.05, '#ffd36a');
         }
         this.hits.push({ kind: 'living', x, y, r: r + 3, data: l });
       });
@@ -105270,14 +105343,11 @@ class MapView {
       const bob = this.anim ? Math.sin(now / 50) * 2 : 0;
       const pr = 17;
       if (p.mech) {
-        ctx.font = `${pr * 1.1}px ${EMOJI}`;
-        ctx.textAlign = 'center';
-        ctx.fillText('🦾', this.pos.x + pr, this.pos.y - pr * 0.6);
+        this.drawIcon(ctx, 'mech', this.pos.x + pr, this.pos.y - pr * 0.6, pr * 1.1, '#b8cbe9');
       }
       drawToken(ctx, info, this.pos.x, this.pos.y + bob, pr, { glow: p.isFighting() ? '#ff3b30' : '#ffd36a' });
       if (p.ghost) {
-        ctx.font = `${pr}px ${EMOJI}`;
-        ctx.fillText('👻', this.pos.x + pr, this.pos.y - pr);
+        this.drawIcon(ctx, 'ghost', this.pos.x + pr, this.pos.y - pr, pr, '#d9e6ff');
       }
       this.hits.push({ kind: 'self', x: this.pos.x, y: this.pos.y, r: pr + 3, data: p });
     }
@@ -105420,6 +105490,7 @@ class MapView {
       else if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
         this.pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom };
+        this.follow = false;
         if (this.drag) this.drag.moved = true;
       }
     });
@@ -105428,7 +105499,8 @@ class MapView {
       if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, pt);
       if (this.pinch && this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
-        this.setZoom(this.pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, this.pinch.d)));
+        const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        this.setZoom(this.pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, this.pinch.d)), mid.x, mid.y);
         return;
       }
       if (this.drag) {
@@ -105471,7 +105543,9 @@ class MapView {
     });
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
-      this.setZoom(this.zoom * Math.exp(-e.deltaY * 0.0015));
+      const pt = local(e);
+      this.follow = false;
+      this.setZoom(this.zoom * Math.exp(-e.deltaY * 0.0015), pt.x, pt.y);
     }, { passive: false });
   }
 
@@ -106451,6 +106525,9 @@ const P = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   minus: '<path d="M5 12h14"/>',
   skull: '<path d="M12 3a8 8 0 0 0-8 8c0 2.8 1.4 4.6 3 5.6V20h10v-3.4c1.6-1 3-2.8 3-5.6a8 8 0 0 0-8-8Z"/><circle cx="9" cy="11" r="1.4" fill="currentColor" stroke="none"/><circle cx="15" cy="11" r="1.4" fill="currentColor" stroke="none"/><path d="M10 17v3M14 17v3"/>',
+  ghost: '<path d="M5 21V10a7 7 0 0 1 14 0v11l-2-2-2 2-2-2-2 2-2-2-2 2-2-2-2 2Z"/><circle cx="9.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="14.5" cy="10.5" r="1.2" fill="currentColor" stroke="none"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/>',
+  moon: '<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>',
 };
 
 function iconSvg(name, cls = '') {
@@ -106486,6 +106563,7 @@ const EMOJI_ICON = {
   '💾': 'save', '🚪': 'door', '⬇': 'download', '📂': 'box',
   '✳': 'spark', '✴': 'spark', '⛑': 'helmet', '⚰': 'coffin',
   '🛠️': 'hammer', '🛠': 'hammer', '⛩️': 'sect', '⛩': 'sect', '☠️': 'skull', '☠': 'skull',
+  '👻': 'ghost', '❗': 'alert', '☀️': 'sun', '☀': 'sun', '🌙': 'moon',
 };
 
 const EMOJI_SPLIT = /^(\S+)(?:\s+|$)([\s\S]*)$/;
@@ -106742,22 +106820,25 @@ class Battle {
     const w = this.game.world;
     const pfs = w.d.skills.performStatus(p);
     const pill = p.inv.find((o) => o.pill?.effect === 'hp');
+    const neiliPill = p.inv.find((o) => o.pill?.effect === 'neili');
     const cats = perfCategories(pfs);
     if (!cats.includes(this.perfCat)) this.perfCat = cats[0] || '';
     const shown = pfs.filter((pf) => perfCatOf(pf) === this.perfCat);
-    const key = JSON.stringify([pfs, pill?.protoId || null, p.neili >= 20, this.perfCat]);
+    const key = JSON.stringify([pfs, pill?.protoId || null, neiliPill?.protoId || null, p.neili >= 20, this.perfCat]);
     if (key === this.actKey) return;
     this.actKey = key;
     const kw = pill ? pill.protoId.split('/')[1] : '';
+    const nkw = neiliPill ? neiliPill.protoId.split('/')[1] : '';
     const tabs = cats.length > 1
       ? `<span class="bt-tabs" role="tablist" aria-label="絕招類別">${cats.map((c) => `<button type="button" role="tab" aria-selected="${c === this.perfCat}" data-pcat="${esc(c)}" class="pftab${c === this.perfCat ? ' on' : ''}">${esc(perfCatLabel(c))}<small>${pfs.filter((pf) => perfCatOf(pf) === c).length}</small></button>`).join('')}</span>`
       : '';
     this.actEl.innerHTML = [
       tabs,
-      ...shown.map((pf) => `<button type="button" class="pf ${pf.wait || !pf.ok ? 'cd' : ''}" data-cmd="perform ${esc(pf.key)}" title="內力 ${pf.cost}">${iconSvg('spark')}<span>${esc(pf.name)}${pf.wait ? ` ${pf.wait}s` : ''}</span></button>`),
+      ...shown.map((pf) => `<button type="button" class="pf${pf.wait ? ' cd' : ''}${!pf.ok ? ' low' : ''}" data-cmd="perform ${esc(pf.key)}" title="內力 ${pf.cost}">${iconSvg('spark')}<span>${esc(pf.name)}${pf.wait ? ` 冷卻 ${pf.wait}s` : ''}</span><small class="cost">${pf.cost}</small></button>`),
       `<button type="button" data-cmd="defend">${iconSvg('shield')}<span>防禦</span></button>`,
       `<button type="button" data-cmd="exert recover">${iconSvg('heart')}<span>運功療傷</span></button>`,
       pill ? `<button type="button" data-cmd="eat ${esc(kw)}">${iconSvg('pill')}<span>${esc(pill.name)}</span></button>` : '',
+      neiliPill ? `<button type="button" data-cmd="eat ${esc(nkw)}">${iconSvg('pill')}<span>${esc(neiliPill.name)}</span></button>` : '',
       `<button type="button" class="flee" data-cmd="flee">${iconSvg('door')}<span>逃跑</span></button>`,
     ].join('');
   }
@@ -107110,7 +107191,7 @@ class UI {
     $('#hud-gold').textContent = p.gold.toLocaleString();
     const SH = '子丑寅卯辰巳午未申酉戌亥';
     const wname = ['晴朗', '多雲', '微風', '細雨', '雷雨', '起霧'][w.d.nature.weather] || '';
-    $('#hud-time').textContent = `${w.d.nature.isNight() ? '🌙' : '☀️'} ${SH[t.shichen]}時・${wname}`;
+    $('#hud-time').innerHTML = `${iconSvg(w.d.nature.isNight() ? 'moon' : 'sun')} ${SH[t.shichen]}時・${esc(wname)}`;
     const hc = $('#hud-token');
     const ctx = hc.getContext('2d');
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -107154,7 +107235,7 @@ class UI {
     if (danger) badges.push(`<span class="badge ${danger === 'deadly' ? 'danger' : 'warn'}">${iconSvg('alert')} ${danger === 'deadly' ? '危險區域' : '小心'}・敵人約 ${S.dangerOf(room.id)} 級</span>`);
     if (room.outdoor) {
       const wname = ['晴朗', '多雲', '微風', '細雨', '雷雨', '起霧'][w.d.nature.weather];
-      badges.push(`<span class="badge">${w.d.nature.isNight() ? '🌙 夜' : '☀️ 日'}・${wname}</span>`);
+      badges.push(`<span class="badge">${iconSvg(w.d.nature.isNight() ? 'moon' : 'sun')} ${w.d.nature.isNight() ? '夜' : '日'}・${esc(wname)}</span>`);
     }
     const claim = w.d.nation?.claimText(room);
     if (claim) {
@@ -107307,7 +107388,7 @@ class UI {
     const dirButton = (d, to) => {
       const dg = to ? danger[d] : null;
       const title = dg === 'deadly' ? ' title="危險：那裡的敵人遠比你強，會主動追殺"' : dg === 'risky' ? ' title="小心：那裡的敵人比你強一些"' : '';
-      return `<button type="button" data-dir="${d}" class="${dg || ''}" ${to ? '' : 'disabled'}${title}>${DIR_NAMES[d]}${dg ? ' ⚠' : ''}<small>${esc(to ? name(d) : '')}</small></button>`;
+      return `<button type="button" data-dir="${d}" class="${dg || ''}" ${to ? '' : 'disabled'}${title}>${DIR_NAMES[d]}${dg ? ` ${iconSvg('alert')}` : ''}<small>${esc(to ? name(d) : '')}</small></button>`;
     };
     let html = grid.map((d) => {
       if (!d) return '<button type="button" class="here" data-cmd="look">◎<small>四處看看</small></button>';
@@ -107318,6 +107399,67 @@ class UI {
     el.innerHTML = html;
     el.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => this.send(b.dataset.dir, { echo: false })));
     el.querySelector('[data-cmd]').addEventListener('click', () => this.lookRoom());
+  }
+
+  // 地圖滑鼠懸停提示：房名、步數、危險度、人物等級與難度
+  mapHover(h, x, y) {
+    let el = $('#map-hover');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'map-hover';
+      el.className = 'map-hover';
+      el.hidden = true;
+      $('#map-wrap').appendChild(el);
+    }
+    if (!h || !this.p) {
+      el.hidden = true;
+      return;
+    }
+    const w = this.w;
+    const p = this.p;
+    let html = '';
+    if (h.kind === 'room') {
+      const r = w.room(h.data);
+      if (!r) return;
+      const steps = r.id === p.room().id ? 0 : w.d.nav.findPath(p, p.room().id, r.id)?.length;
+      const danger = w.d.service?.dangerFor(p, r.id);
+      const zone = w.zones.get(r.zone);
+      html = `<b>${esc(r.name)}</b><small>${esc(zone?.world ? zone.world.name : zone?.name || '')}${steps != null ? `・${steps} 步` : ''}${danger ? `・${danger === 'deadly' ? '危險區域' : '小心'}` : ''}</small>`;
+    } else if (h.kind === 'living') {
+      const l = h.data;
+      const info = classifyLiving(l, p, w);
+      const tags = [];
+      if (l.level) tags.push(`Lv${l.level}`);
+      if (l.rank === 'boss') tags.push('首領');
+      else if (l.rank === 'elite') tags.push('菁英');
+      if (info.diff) tags.push(DIFF_NAMES[info.diff]);
+      if (l.sim) tags.push('模擬玩家');
+      else if (l.master) tags.push('師父');
+      else if (l.shop) tags.push('商人');
+      html = `<b>${esc(l.name)}</b><small>${esc(tags.join('・'))}</small>`;
+    } else if (h.kind === 'item') {
+      const it = h.data;
+      html = `<b>${esc(it.name)}</b><small>${it.type === 'corpse' ? '屍體' : '物品'}${it.value ? `・價值 ${it.value}` : ''}</small>`;
+    } else if (h.kind === 'out') {
+      const o = h.data;
+      html = `<b>${esc(w.room(o.to)?.name || '出口')}</b><small>往 ${esc(DIR_NAMES[o.dir] || o.dir)}・${esc(w.room(o.from)?.name || '')}</small>`;
+    } else if (h.kind === 'self') {
+      html = `<b>${esc(p.name)}</b><small>${esc(REALMS[p.realm]?.name || '')}・${esc(this.sectNames(p))}</small>`;
+    }
+    if (!html) {
+      el.hidden = true;
+      return;
+    }
+    el.innerHTML = html;
+    el.hidden = false;
+    const wrap = $('#map-wrap').getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    let left = x - wrap.left + 14;
+    let top = y - wrap.top + 14;
+    if (left + box.width > wrap.width - 8) left = Math.max(8, x - wrap.left - box.width - 12);
+    if (top + box.height > wrap.height - 8) top = Math.max(8, y - wrap.top - box.height - 12);
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
   }
 
   async lookRoom() {
@@ -107415,12 +107557,20 @@ class UI {
 
   // ---------- 視窗 ----------
   showModal(title, kind) {
+    // 同一個視窗重新繪製（吃藥、練功、切換開關…）時保留捲動位置；只有新開視窗才回到頂端。
+    const keepScroll = !this.modal.hidden && this.modalKind === kind;
+    const scrollTop = keepScroll ? this.modalBody.scrollTop : 0;
     this.closePop();
     $('#modal-title').textContent = title;
     this.modalKind = kind;
     this.modal.hidden = false;
     this.modalBody.innerHTML = '';
-    this.modalBody.scrollTop = 0;
+    this.modalBody.scrollTop = scrollTop;
+    if (keepScroll && scrollTop > 0) {
+      requestAnimationFrame(() => {
+        if (!this.modal.hidden && this.modalKind === kind) this.modalBody.scrollTop = scrollTop;
+      });
+    }
     return this.modalBody;
   }
 
@@ -107619,7 +107769,7 @@ class UI {
         btns.className = 'btnrow';
         const price = document.createElement('span');
         price.className = 'price';
-        price.textContent = `${proto.value} 🪙`;
+        price.innerHTML = `${proto.value} ${iconSvg('coin')}`;
         btns.appendChild(price);
         for (const n of [1, 5]) {
           const b = document.createElement('button');
@@ -107653,7 +107803,7 @@ class UI {
         btns.className = 'btnrow';
         const price = document.createElement('span');
         price.className = 'price';
-        price.textContent = `${Math.floor(d.value * 0.4)} 🪙`;
+        price.innerHTML = `${Math.floor(d.value * 0.4)} ${iconSvg('coin')}`;
         btns.appendChild(price);
         const b = document.createElement('button');
         b.type = 'button';
@@ -107806,7 +107956,7 @@ class UI {
         const c = document.createElement('div');
         c.className = `cell qb-${d.quality}${d.reqOk ? '' : ' locked'}${selected === d.key ? ' on' : ''}`;
         c.title = `${d.name}${d.stats ? `\n${d.stats}` : ''}${d.req ? `\n需要${d.req}境界` : ''}`;
-        c.innerHTML = `${d.count > 1 ? `<span class="n">×${d.count}</span>` : ''}${d.reqOk ? '' : '<span class="lock">🔒</span>'}${d.quest ? '<span class="lock">★</span>' : ''}
+        c.innerHTML = `${d.count > 1 ? `<span class="n">×${d.count}</span>` : ''}${d.reqOk ? '' : `<span class="lock">${iconSvg('lock')}</span>`}${d.quest ? `<span class="lock">${iconSvg('star')}</span>` : ''}
           <div class="ic">${itemIconSvg(it, `q-${it.quality || 'common'}`)}</div><div class="lb q-${d.quality}">${esc(d.name)}</div>`;
         c.addEventListener('click', () => select(d.key));
         bag.appendChild(c);
@@ -108006,6 +108156,7 @@ class UI {
     body.appendChild(this.btnRow([
       ['📋 詳細資料', async () => (out.innerHTML = markup(await this.game.capture('score')))],
       ['⚡ 嘗試突破', async () => (out.innerHTML = markup(await this.game.capture('breakthrough')))],
+      ['🧬 修仙狀態', () => this.runText('凡人修仙狀態', 'fanren status')],
       ['🏆 排行榜', async () => (out.innerHTML = markup(await this.game.capture('top')))],
       ['🏰 國家', () => this.openNation()],
     ]));
@@ -108135,12 +108286,18 @@ class UI {
         const world = e.world ? `<span class="muted">${esc(e.world)}</span>` : '';
         const g = e.guide && typeof e.guide === 'object' ? e.guide : null;
         const gRow = (label, key, text) => (text ? `<div class="qguide-row qguide-${key}"><span class="qguide-k">${label}</span><span class="qguide-v">${esc(text)}</span></div>` : '');
-        const guideHtml = g ? `<div class="qguide">${gRow('位置與導航', 'location', g.location)}${gRow('建議實力與隊伍', 'level', g.level)}${gRow('執行指令', 'command', g.command)}${gRow('前置與替代解', 'prerequisite', g.prerequisite)}</div>` : '';
+        const cmdRow = g?.command ? `<div class="qguide-row qguide-command"><span class="qguide-k">執行指令</span><button type="button" class="qguide-cmd" data-cmd="${esc(g.command)}">${esc(g.command)}</button></div>` : '';
+        const guideHtml = g ? `<div class="qguide">${gRow('位置與導航', 'location', g.location)}${gRow('建議實力與隊伍', 'level', g.level)}${cmdRow}${gRow('前置與替代解', 'prerequisite', g.prerequisite)}</div>` : '';
         card.innerHTML = `<div class="qh"><span class="ic">${iconSvg(ic)}</span><span class="kind">${kind}</span><b></b>${world}${steps}</div><p></p>
           ${guideHtml}
           ${e.total ? `<div class="prog"><i style="width:${pct(e.step - 1, e.total)}"></i></div>` : ''}${e.progress ? `<div class="qp">進度 ${esc(e.progress)}</div>` : ''}`;
         $('b', card).textContent = e.title;
         $('p', card).innerHTML = markup(e.desc || '', false);
+        $('.qguide-cmd', card)?.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.closeModal();
+          this.prefill(ev.currentTarget.dataset.cmd || '');
+        });
         list.appendChild(card);
       }
       body.appendChild(list);
@@ -108511,7 +108668,7 @@ class UI {
       <li>旅店、神殿、門派客房、異界入口可以 🛏 休息（補滿並吃飽喝足，實力 20 以下免費）；麥田、酒館、碼頭等地方可以 💼 打工</li>
       <li>地圖上紅框是危險區域、橘框要小心（會主動攻擊的敵人比你強）；自動走路會繞開，非經過不可時先問你</li>
       <li>人物旁的 Lv 是等級；輸給誰之後 30 回合內不能再戰，差太多會標「不可挑戰」。「可切磋請教」的高人會配合你的實力過招並指點</li>
-      <li>不同世界可以同時拜師（共 53 個師門、10 個區域），同一區域只能拜一位；師門武功與絕招全部保留（help family）</li>
+      <li>不同世界可以同時拜師（共 97 個門派、最多同時保有 13 門師門）；師門武功與絕招全部保留（help family）</li>
       <li>模擬玩家（青綠棋子）會在各世界走動練功：點它可以查看完整狀態（inspect），或找它結盟討伐比你高 5 級以上的敵人（ally）</li>
       <li>雙手可以各拿一把劍或刀（右手、左手）；背包分頁可依兵器、防具、丹藥食物、秘笈書籍與其他篩選，同類物品可以「全部賣掉」</li>
       <li>任務分頁有「進行中」、各個世界與「已完成」：進行中會列出已接的任務與所在世界可接的劇情支線</li>
@@ -108564,6 +108721,9 @@ class Title {
     this.origin = 'commoner';
     this.sky = $('#title-sky');
     this.running = false;
+    this.skyResize = null;
+    this.onWindowResize = () => this.skyResize?.();
+    window.addEventListener('resize', this.onWindowResize);
     this.bind();
     $('#btn-new').innerHTML = `${iconSvg('sparkles')}<span>建立新角色</span>`;
     $('#btn-paste').innerHTML = `${iconSvg('clipboard')}<span>貼上存檔</span>`;
@@ -108801,8 +108961,8 @@ class Title {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       stars = Array.from({ length: Math.round((W * H) / 1800) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.5 + 0.2, t: Math.random() * 7, s: Math.random() * 0.15 + 0.02 }));
     };
+    this.skyResize = resize;
     resize();
-    window.addEventListener('resize', resize);
     const draw = (now) => {
       if (!this.running) return;
       const g = ctx.createLinearGradient(0, 0, 0, H);

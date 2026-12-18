@@ -15,6 +15,9 @@ export class Title {
     this.origin = 'commoner';
     this.sky = $('#title-sky');
     this.running = false;
+    this.skyResize = null;
+    this.onWindowResize = () => this.skyResize?.();
+    window.addEventListener('resize', this.onWindowResize);
     this.bind();
     $('#btn-new').innerHTML = `${iconSvg('sparkles')}<span>建立新角色</span>`;
     $('#btn-paste').innerHTML = `${iconSvg('clipboard')}<span>貼上存檔</span>`;
@@ -252,8 +255,8 @@ export class Title {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       stars = Array.from({ length: Math.round((W * H) / 1800) }, () => ({ x: Math.random() * W, y: Math.random() * H, r: Math.random() * 1.5 + 0.2, t: Math.random() * 7, s: Math.random() * 0.15 + 0.02 }));
     };
+    this.skyResize = resize;
     resize();
-    window.addEventListener('resize', resize);
     const draw = (now) => {
       if (!this.running) return;
       const g = ctx.createLinearGradient(0, 0, 0, H);

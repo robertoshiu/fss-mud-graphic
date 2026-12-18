@@ -20,6 +20,12 @@ document.querySelectorAll('.hotbar button').forEach((b) => {
   const slot = b.querySelector('i');
   if (slot && HOTBAR_ICONS[key]) slot.innerHTML = iconSvg(HOTBAR_ICONS[key]);
 });
+document.querySelectorAll('[data-icon]').forEach((el) => (el.innerHTML = iconSvg(el.dataset.icon)));
+const HOTBAR_KEYS = { inventory: 'I', skills: 'K', character: 'C', quest: 'J', guide: 'G', atlas: 'M', nation: 'N', help: 'H' };
+document.querySelectorAll('.hotbar button').forEach((b) => {
+  const key = b.dataset.open || b.dataset.run;
+  if (HOTBAR_KEYS[key]) b.title = `${b.textContent.trim()}（快捷鍵 ${HOTBAR_KEYS[key]}）`;
+});
 $('#btn-questnav').innerHTML = `${iconSvg('pin')}<span>任務導航</span>`;
 $('#btn-center').innerHTML = iconSvg('target');
 $('#btn-zoomin').innerHTML = iconSvg('plus');
@@ -32,6 +38,7 @@ const map = new MapView($('#map'), game, {
   onSelf: (x, y) => ui.openSelfMenu(x, y),
   onItem: (it, x, y) => ui.openItemMenu(it, x, y, false),
   onRoom: () => ui.lookRoom(),
+  onHover: (h, x, y) => ui.mapHover(h, x, y),
 });
 const battle = new Battle($('#battle'), game, ui);
 let playing = false;
@@ -179,6 +186,14 @@ document.addEventListener('keydown', (e) => {
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('#modal').hidden) return;
+  if (battle.active && /^[1-6]$/.test(e.key)) {
+    const btn = [...document.querySelectorAll('#battle .bt-actions button.pf:not(.cd)')][Number(e.key) - 1];
+    if (btn) {
+      e.preventDefault();
+      btn.click();
+      return;
+    }
+  }
   if (e.key === 'Enter') {
     e.preventDefault();
     ui.setTab('logbox');
