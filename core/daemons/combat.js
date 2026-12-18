@@ -778,9 +778,13 @@ export default {
         return;
       }
     }
-    // v99：記錄 NPC 受到的傷害占比（供越級跳級判定：需玩家傷害占比 ≥30%；友方模擬玩家計入其盟主）。
+    // v99：記錄 NPC 受到的傷害占比（供越級跳級判定：需玩家傷害占比 ≥30%；友方模擬玩家／召喚物／法提瑪計入其主人）。
     if (t instanceof Npc) {
-      const key = a?.isPlayer ? a.id : (a?.ally?.leader?.isPlayer ? a.ally.leader.id : 'other');
+      const owner = a?.isPlayer ? a
+        : (a?.ally?.leader?.isPlayer ? a.ally.leader
+          : (a?.owner?.isPlayer ? a.owner
+            : (a?.master?.isPlayer ? a.master : null)));
+      const key = owner ? owner.id : 'other';
       t.damageBy = t.damageBy || {};
       t.damageBy[key] = (Number(t.damageBy[key]) || 0) + dmg;
       t.damageTotal = (Number(t.damageTotal) || 0) + dmg;
@@ -882,7 +886,8 @@ export default {
     if (t.sim) w.d.sim?.onDeath(t, killer, room);
     if (killer?.sim && !t.sim) w.d.sim?.onKill(killer, t);
     let player = killer;
-    if (player?.isFatima) player = player.owner;
+    if (player?.isFatima || player?.owner?.isPlayer) player = player.owner;
+    else if (player?.master?.isPlayer) player = player.master;
     // 結盟中的模擬玩家打倒的，算在盟主（玩家）頭上：經驗、任務、懸賞都算
     if (player?.sim && player.ally?.leader) player = player.ally.leader;
     let announcedStrong = false;
@@ -892,21 +897,23 @@ export default {
     const alwaysAnnounce = targetLevel >= 80 && !pluralTarget;
     if (player instanceof Player) {
       if (player.lostTo?.[t.protoId]) delete player.lostTo[t.protoId];
+      // 在發放本場經驗前先快照玩家戰前等級，避免 reward 拉高 skills.cap 干擾本場越級判定。
+      const beforeLevel = w.d.leveling ? w.d.leveling.levelOf(player) : S.power(player);
       // 以弱勝強：對手 80 級起、且比玩家高 10 級以上才公告（複數型對手只有這種情況會公告）。
-      const gap = S.power(t) - S.power(player);
+      const gap = S.power(t) - beforeLevel;
       if (gap > 10 && targetLevel >= 80) {
         announcedStrong = true;
         const help = killer !== player && killer?.sim ? `在模擬玩家${killer.name}相助下，` : '';
-        w.d.channel.news?.(`${player.name}（${S.power(player)} 級）${help}擊敗了比自己高 ${gap} 級的${t.name}（${S.power(t)} 級）！`, '{HIC}');
+        w.d.channel.news?.(`${player.name}（${beforeLevel} 級）${help}擊敗了比自己高 ${gap} 級的${t.name}（${S.power(t)} 級）！`, '{HIC}');
       }
-      this.reward(player, t, corpse);
+      this.reward(player, t, corpse, 1, { playerLevel: beforeLevel });
       w.d.team?.share(player, t);
       w.d.quest?.onKill(player, t);
-      // v99：只有玩家明設 level 進度時才自動結算越級跳級；傷害占比以 receiveDamage 的累計為準（無紀錄則視為全額）。
-      if (w.d.leveling?.isActive?.(player)) {
+      // 結算越級跳級（以戰前實戰等級為準）；傷害占比以 receiveDamage 的累計為準（無紀錄則視為全額）。
+      if (w.d.leveling) {
         const total = Number(t.damageTotal) || 0;
         const share = total > 0 ? Math.max(0, Math.min(1, (Number(t.damageBy?.[player.id]) || 0) / total)) : 1;
-        w.d.leveling.onEnemyDefeated(player, t, share, { fromCombat: true });
+        w.d.leveling.onEnemyDefeated(player, t, share, { fromCombat: true, playerLevel: beforeLevel });
       }
       if (player.settings?.autoloot && player.room() === room) this.loot(player, corpse, true);
     }
@@ -1130,7 +1137,7 @@ export default {
     return c;
   },
 
-  reward(p, npc, corpse = null, share = 1) {
+  reward(p, npc, corpse = null, share = 1, opts = {}) {
     const w = this.world;
     const S = w.d.skills;
     const L = npc.level || 1;
@@ -1138,10 +1145,13 @@ export default {
     let exp = Math.round((10 + L * L * 1.5) * factor * share * (npc.rank === 'boss' ? 2 : npc.rank === 'elite' ? 1.5 : 1) * (npc.summoned ? 0.3 : 1));
     if (w.state.comet?.active) exp = Math.round(exp * 1.5);
     exp = Math.round(exp * (w.d.nation?.expBonus(p) || 1));
-    // v99：小幅越級經驗倍率（3–9 級差：1.5→2.5 倍）；只在玩家明設 level 時生效，舊玩家 exp 完全不變。
+    // 小幅越級經驗倍率（3–9 級差：1.5→2.5 倍）；優先採用戰前快照或實戰等級。
     let gapMult = 1;
-    if (w.d.leveling?.isActive?.(p)) {
-      gapMult = Number(w.d.leveling.smallGapMultiplier?.(p, npc)) || 1;
+    if (w.d.leveling) {
+      const pLvl = Number.isFinite(Number(opts?.playerLevel))
+        ? Number(opts.playerLevel)
+        : (w.d.leveling.combatLevelOf?.(p) ?? p);
+      gapMult = Number(w.d.leveling.smallGapMultiplier?.(pLvl, npc)) || 1;
       if (gapMult > 1) exp = Math.round(exp * gapMult);
     }
     const pot = Math.round(exp / 2) + 1;
@@ -1157,7 +1167,7 @@ export default {
       p.kills++;
       p.fame += Math.max(0, Math.floor(L / 10));
     }
-    p.tell(`{HIG}你${share < 1 ? '和隊友一起作戰，' : ''}獲得了 ${exp} 點經驗、${pot} 點潛能。${gapMult > 1 ? `（越級歷練 ×${gapMult}）` : ''}{NOR}\n`);
+    p.tell(`{HIG}你${share < 1 ? '和隊友一起作戰，' : ''}獲得了 ${exp} 點經驗、${pot} 點潛能。${!opts?.playerLevel && gapMult > 1 ? `（越級歷練 ×${gapMult}）` : ''}{NOR}\n`);
     w.d.fatima?.onKill(p, npc);
   },
 

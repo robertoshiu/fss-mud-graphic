@@ -325,6 +325,17 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .qguide-prerequisite .qguide-v { color: #d7dceb; }
 .qguide-cmd { flex: 1 1 auto; text-align: left; padding: 3px 8px; font: 12px/1.45 var(--mono); color: #c8f7ff; background: rgba(127, 209, 255, 0.08); border: 1px solid rgba(127, 209, 255, 0.28); border-radius: 6px; overflow-wrap: anywhere; }
 .qguide-cmd:hover { border-color: var(--gold2); color: var(--gold); }
+.sect-search { width: 100%; box-sizing: border-box; margin: 2px 0 4px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d1322; color: var(--ink); font-size: 13px; }
+.sect-search:focus { border-color: var(--gold2); outline: none; }
+.sect-masters { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.sect-master { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink); }
+.sect-m-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.sect-m-btns { display: flex; gap: 4px; flex: none; }
+.sect-m-btns button { padding: 3px 8px; font-size: 11px; }
+.sects-list { display: flex; flex-direction: column; gap: 8px; }
+.sect-card .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--dim); background: rgba(255, 255, 255, 0.03); }
+.sect-card .tag.warn { color: #ff9c9c; border-color: #7a2c2c; }
+.sect-card .muted { font-size: 12px; margin-top: 3px; }
 .tips { margin: 0; padding-left: 20px; line-height: 1.8; }
 /* 萬王之王：國旗、國家視窗 */
 .flag { display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; background: var(--fc, #8a93a6);
@@ -1186,7 +1197,7 @@ class Game {
     if (danger.length && !opts.confirmed) {
       const S = w.d.service;
       this.emit('danger', {
-        target: roomId, rooms: [...new Set(danger)], worst: Math.max(...danger.map((id) => S.dangerOf(id))), power: w.d.skills.power(p),
+        target: roomId, rooms: [...new Set(danger)], worst: Math.max(...danger.map((id) => S.dangerOf(id))), power: w.d.leveling?.levelOf?.(p) ?? w.d.skills.power(p),
       });
       return false;
     }
@@ -1280,12 +1291,14 @@ const fanren = __require("core/daemons/fanren.js").default;
 const fanrenCmds = __require("core/commands/fanren.js").default;
 const leveling = __require("core/daemons/leveling.js").default;
 const levelingCmds = __require("core/commands/leveling.js").default;
+const sect = __require("core/daemons/sect.js").default;
+const sectCmds = __require("core/commands/sect.js").default;
 
 function createWorld(opts = {}) {
   const w = new World(opts);
-  const daemons = { skills, combat, life, death, move, login, rank, channel, emote, nature, cultivate, quest, fatima, mecha, nation, social, nav, team, tower, story, items, guide, ui, service, require, sim, shikigami, track, wuxia, escort, jobtree, enchant, formation, treasure, weilu, fanren, leveling };
+  const daemons = { skills, combat, life, death, move, login, rank, channel, emote, nature, cultivate, quest, fatima, mecha, nation, social, nav, team, tower, story, items, guide, ui, service, require, sim, shikigami, track, wuxia, escort, jobtree, enchant, formation, treasure, weilu, fanren, leveling, sect };
   for (const [name, d] of Object.entries(daemons)) w.registerDaemon(name, Object.create(d));
-  for (const list of [std, usr, skillCmds, worldCmds, navCmds, wiz, shikigamiCmds, trackCmds, wuxiaCmds, kokCmds, treasureCmds, rankingCmds, weiluCmds, fanrenCmds, levelingCmds]) w.registerCommands(list);
+  for (const list of [std, usr, skillCmds, worldCmds, navCmds, wiz, shikigamiCmds, trackCmds, wuxiaCmds, kokCmds, treasureCmds, rankingCmds, weiluCmds, fanrenCmds, levelingCmds, sectCmds]) w.registerCommands(list);
   w.load(opts.content || content);
   // 遺跡寶箱／開鎖工具：在房間與模擬玩家生成後以 runtime 注入既有房間（不改 zone 原始檔）。
   w.d.treasure.install(w);
@@ -1479,6 +1492,18 @@ class World {
     for (const s of sims) {
       if (!Number.isFinite(s.level)) problems.push(`模擬玩家 ${s.name || s.protoId || '?'} 等級不是有限數字`);
       else if (s.level > FANREN_LEVEL_CAP) problems.push(`模擬玩家 ${s.name || s.protoId || '?'} 等級 ${s.level} 超過上限 ${FANREN_LEVEL_CAP}`);
+    }
+    // 全域招式重名檢查：所有武功檔合併後，不允許不同絕招共用相同名稱。
+    const performOwners = new Map();
+    for (const [skillId, def] of Object.entries(skills)) {
+      for (const [pfKey, pf] of Object.entries(def?.performs || {})) {
+        const pfName = String(pf?.name || '').trim();
+        if (!pfName) continue;
+        const ref = `${skillId}.${pfKey}`;
+        const prev = performOwners.get(pfName);
+        if (prev) problems.push(`招式名稱重複：「${pfName}」同時出現在 ${prev} 與 ${ref}`);
+        else performOwners.set(pfName, ref);
+      }
     }
     return problems;
   }
@@ -2046,7 +2071,14 @@ class Player extends Living {
     this.pwHash = data.pwHash || '';
     this.aliases = data.aliases || {};
     this.settings = { brief: false, ...(data.settings || {}) };
-    this.quests = data.quests || { main: { step: 0, progress: {} }, sect: null, bounty: null, done: [] };
+    this.quests = data.quests || { main: { step: 0, progress: {} }, sect: null, sects: {}, bounty: null, done: [] };
+    if (!this.quests.sects || typeof this.quests.sects !== 'object' || Array.isArray(this.quests.sects)) {
+      this.quests.sects = {};
+    }
+    if (this.quests.sect && typeof this.quests.sect === 'object') {
+      const fam = this.quests.sect.family || '_default';
+      if (!this.quests.sects[fam]) this.quests.sects[fam] = this.quests.sect;
+    }
     this.fatima = data.fatima || null;
     this.mhOwned = data.mhOwned || [];
     this.mhLoan = data.mhLoan || null;
@@ -2348,18 +2380,18 @@ const SECT_TOTAL_SLOTS = 10 + EXTRA_SECT_WORLDS.length;
 // mult：技能上限的境界倍率（與 basicBonus 相同數字，1 + basicBonus）。
 // 有效屬性只算玩家，NPC 維持原本以 level 為準的平衡；attrs 仍存基礎值，加成由境界即時計算。
 const REALMS = [
-  { id: 'mortal', name: '凡人', exp: 0, neili: 0, hp: 0, jing: 0, mult: 1.0, attrBonus: 0, basicBonus: 0 },
-  { id: 'lianqi', name: '練氣', exp: 1000, neili: 100, hp: 40, jing: 20, mult: 1.1, attrBonus: 0.2, basicBonus: 0.1 },
-  { id: 'zhuji', name: '築基', exp: 10000, neili: 300, hp: 120, jing: 60, mult: 1.15, attrBonus: 0.3, basicBonus: 0.15, item: 'zhuji' },
-  { id: 'jindan', name: '金丹', exp: 60000, neili: 600, hp: 300, jing: 120, mult: 1.25, attrBonus: 0.5, basicBonus: 0.25, item: 'jindan', trial: 'common/thunder-spirit' },
-  { id: 'yuanying', name: '元嬰', exp: 250000, neili: 1200, hp: 600, jing: 250, mult: 1.35, attrBonus: 0.7, basicBonus: 0.35, item: 'yuanying', trial: 'common/heart-demon' },
-  { id: 'huashen', name: '化神', exp: 1000000, neili: 2400, hp: 1200, jing: 500, mult: 1.45, attrBonus: 0.9, basicBonus: 0.45, item: 'huashen', trial: 'common/star-tribulation' },
+  { id: 'mortal', name: '凡人', exp: 0, neili: 0, hp: 0, jing: 0, mult: 1.0, attrBonus: 0, basicBonus: 0, minLevel: 1, entryLevel: 1 },
+  { id: 'lianqi', name: '練氣', exp: 1000, neili: 100, hp: 40, jing: 20, mult: 1.1, attrBonus: 0.2, basicBonus: 0.1, minLevel: 1, entryLevel: 1 },
+  { id: 'zhuji', name: '築基', exp: 10000, neili: 300, hp: 120, jing: 60, mult: 1.15, attrBonus: 0.3, basicBonus: 0.15, item: 'zhuji', minLevel: 229, entryLevel: 230 },
+  { id: 'jindan', name: '金丹', exp: 60000, neili: 600, hp: 300, jing: 120, mult: 1.25, attrBonus: 0.5, basicBonus: 0.25, item: 'jindan', trial: 'common/thunder-spirit', minLevel: 458, entryLevel: 459 },
+  { id: 'yuanying', name: '元嬰', exp: 250000, neili: 1200, hp: 600, jing: 250, mult: 1.35, attrBonus: 0.7, basicBonus: 0.35, item: 'yuanying', trial: 'common/heart-demon', minLevel: 665, entryLevel: 666 },
+  { id: 'huashen', name: '化神', exp: 1000000, neili: 2400, hp: 1200, jing: 500, mult: 1.45, attrBonus: 0.9, basicBonus: 0.45, item: 'huashen', trial: 'common/star-tribulation', minLevel: 986, entryLevel: 987 },
   // 459 級重構：化神之上再開三階（煉虛／合體／大乘），原始 exp 曲線 cbrt(exp*10+1000) 的
   // 參考頂點 L459 約為 exp 9,670,257；境界倍率仍作用在技能上限與有效屬性上。
   // 突破材料與天劫沿用既有「彗星核晶」與「星劫」，避免在這一階新增不可取得的物品或怪物。
-  { id: 'lianxu', name: '煉虛', exp: 2500000, neili: 4800, hp: 2400, jing: 1000, mult: 1.55, attrBonus: 1.1, basicBonus: 0.55, item: 'huashen', trial: 'common/star-tribulation' },
-  { id: 'heti', name: '合體', exp: 5000000, neili: 9600, hp: 4800, jing: 2000, mult: 1.65, attrBonus: 1.3, basicBonus: 0.65, item: 'huashen', trial: 'common/star-tribulation' },
-  { id: 'daxing', name: '大乘', exp: 9000000, neili: 19200, hp: 9600, jing: 4000, mult: 1.8, attrBonus: 1.6, basicBonus: 0.8, item: 'huashen', trial: 'common/star-tribulation' },
+  { id: 'lianxu', name: '煉虛', exp: 2500000, neili: 4800, hp: 2400, jing: 1000, mult: 1.55, attrBonus: 1.1, basicBonus: 0.55, item: 'huashen', trial: 'common/star-tribulation', minLevel: 1110, entryLevel: 1111 },
+  { id: 'heti', name: '合體', exp: 5000000, neili: 9600, hp: 4800, jing: 2000, mult: 1.65, attrBonus: 1.3, basicBonus: 0.65, item: 'huashen', trial: 'common/star-tribulation', minLevel: 1368, entryLevel: 1369 },
+  { id: 'daxing', name: '大乘', exp: 9000000, neili: 19200, hp: 9600, jing: 4000, mult: 1.8, attrBonus: 1.6, basicBonus: 0.8, item: 'huashen', trial: 'common/star-tribulation', minLevel: 1687, entryLevel: 1688 },
 ];
 
 const FAMILIES = {
@@ -5678,8 +5710,17 @@ function applyPerformRenames(arts, patches) {
   return arts;
 }
 
+// 統一套用所有武功群組的招式更名補丁（含所有後續合併進 SKILLS 的模組）。
+function applyAllPerformRenames(skills) {
+  for (const patches of Object.values(PERFORM_PATCHES)) {
+    applyPerformRenames(skills, patches);
+  }
+  return skills;
+}
+
 Object.defineProperty(__exports, "PERFORM_PATCHES", { enumerable: true, get: () => PERFORM_PATCHES });
 Object.defineProperty(__exports, "applyPerformRenames", { enumerable: true, get: () => applyPerformRenames });
+Object.defineProperty(__exports, "applyAllPerformRenames", { enumerable: true, get: () => applyAllPerformRenames });
 };
 __defs["core/content/sect-lore.js"] = function (__exports, __require) {
 // 門派與師父的原作向設定資料：56 個師門的一行介紹、43 個新門派的「師門」對白，
@@ -21327,11 +21368,12 @@ Object.defineProperty(__exports, "FANREN_SIM_SECTS", { enumerable: true, get: ()
 };
 __defs["core/fanren-realms.js"] = function (__exports, __require) {
 // 《凡人修仙傳・人界篇》等級階梯（v94–v97 整合定案）。
-// 本傳 L1–L458 武俠主體（煉氣～築基）100% 不動；L459 起進入修真結丹／元嬰／化神。
+// 本傳 L1–L458 武俠主體（練氣～築基）100% 不動；L459 起進入修真結丹／元嬰／化神。
 // 既有 legacy REALMS（九階玩家突破表）保留作舊存檔相容；本檔是「境界階段／初期起跳」
 // 的唯一顯示與檢核依據，供 fanren daemon、combat 大境界壓制、ascend export 共用。
 
 const FANREN_LEVEL_CAP = 1110;
+const UNIFIED_LEVEL_CAP = 4599;
 
 // 三個高階大境界：初期起跳門檻、圓滿上限、境界壓制係數（同階 diff clamp ±45）。
 const FANREN_REALMS = [
@@ -21340,26 +21382,34 @@ const FANREN_REALMS = [
   { id: 'huashen', name: '化神', min: 987, max: 1110, mult: 2.85, suppress: 1.72, item: 'fanren/huashen', stages: ['初期', '中期', '後期', '圓滿'] },
 ];
 
-// 全階梯（含武俠主體所對應的煉氣／築基；L1–L458 人物等級完全不動）。
+// 全階梯（統一顯示用修仙境界：L1–L4599；保留 FANREN_LEVEL_CAP=1110 供既有凡人驗證與測試相容）。
 const FANREN_LADDER = [
-  { id: 'lianqi', name: '煉氣', min: 1, max: 229 },
-  { id: 'zhuji', name: '築基', min: 230, max: 458 },
+  { id: 'lianqi', name: '練氣', min: 1, max: 229, stages: ['初期', '中期', '後期', '圓滿'] },
+  { id: 'zhuji', name: '築基', min: 230, max: 458, stages: ['初期', '中期', '後期', '圓滿'] },
   ...FANREN_REALMS,
+  { id: 'lianxu', name: '煉虛', min: 1111, max: 1368, stages: ['初期', '中期', '後期', '圓滿'] },
+  { id: 'heti', name: '合體', min: 1369, max: 1687, stages: ['初期', '中期', '後期', '圓滿'] },
+  { id: 'daxing', name: '大乘', min: 1688, max: UNIFIED_LEVEL_CAP, stages: ['初期', '中期', '後期', '圓滿'] },
 ];
 
 const FANREN_SUBSTAGE_THRESHOLDS = Object.freeze({
+  lianqi: [1, 60, 120, 180],
+  zhuji: [230, 290, 350, 410],
   jiedan: [459, 500, 560, 620],
   yuanying: [666, 720, 800, 900],
   huashen: [987, 1020, 1060, 1090],
+  lianxu: [1111, 1175, 1240, 1305],
+  heti: [1369, 1450, 1530, 1610],
+  daxing: [1688, 2200, 3000, 4000],
 });
 
 function fanrenRealmOf(level) {
-  const L = Math.max(1, Math.min(FANREN_LEVEL_CAP, Math.round(Number(level) || 1)));
+  const L = Math.max(1, Math.min(UNIFIED_LEVEL_CAP, Math.round(Number(level) || 1)));
   return FANREN_LADDER.find((r) => L >= r.min && L <= r.max) || FANREN_LADDER[FANREN_LADDER.length - 1];
 }
 
 function fanrenSubStage(level) {
-  const L = Math.max(1, Math.min(FANREN_LEVEL_CAP, Math.round(Number(level) || 1)));
+  const L = Math.max(1, Math.min(UNIFIED_LEVEL_CAP, Math.round(Number(level) || 1)));
   const realm = fanrenRealmOf(L);
   const th = FANREN_SUBSTAGE_THRESHOLDS[realm.id];
   if (!th) return L <= 229 ? '初期' : '中期';
@@ -21392,6 +21442,7 @@ function fanrenLevelGap(aLevel, bLevel) {
 }
 
 Object.defineProperty(__exports, "FANREN_LEVEL_CAP", { enumerable: true, get: () => FANREN_LEVEL_CAP });
+Object.defineProperty(__exports, "UNIFIED_LEVEL_CAP", { enumerable: true, get: () => UNIFIED_LEVEL_CAP });
 Object.defineProperty(__exports, "FANREN_REALMS", { enumerable: true, get: () => FANREN_REALMS });
 Object.defineProperty(__exports, "FANREN_LADDER", { enumerable: true, get: () => FANREN_LADDER });
 Object.defineProperty(__exports, "FANREN_SUBSTAGE_THRESHOLDS", { enumerable: true, get: () => FANREN_SUBSTAGE_THRESHOLDS });
@@ -22629,6 +22680,7 @@ const { FAMILIES } = __require("core/realms.js");
 const { installFanrenArts } = __require("core/content/fanren-arts.js");
 const { installAuras } = __require("core/content/aura.js");
 const { installXiuzhenBridge } = __require("core/content/xiuzhen-bridge.js");
+const { applyAllPerformRenames } = __require("core/content/perform-renames.js");
 
 // 《凡人修仙傳・人界篇》19 派內功／21 門鎮派武學（v94）：在 SECT_ZONES 與 installSects 之前注入 skills。
 installFanrenArts(skills);
@@ -22678,6 +22730,8 @@ const REBALANCE_ZONES = {
   'w-fanren-human': fanrenWorld,
 };
 installLevelRebalance(REBALANCE_ZONES, skills);
+// 所有武功檔（含 extra-sects、jinyong-arts、fengyun-arts2、gulong-arts、fanren-arts）合併完畢後統一套用更名補丁。
+applyAllPerformRenames(skills);
 // 所有可擊殺角色（含野獸、NPC、師父、模擬玩家）依等級帶平均分配新防具與既有裝備掉落。
 installLevelLoot({
   common, village, capital, mountains, wilds, ruins, ghost, starport, tower, eastwood,
@@ -67715,8 +67769,8 @@ const zoneData = {
   };
 
   Object.assign(zoneData.items, {
-    'blood-bat-fang': { name: '血蝠獠牙', ids: ['blood bat fang', 'bat fang', '血蝠獠牙', '獠牙'], unit: '枚', type: 'misc', value: 1200, weight: 1, desc: '暗夜血壇裡老血蝠的獠牙，骨質泛著暗紅血光，仍帶著一絲灼熱的血氣；哈伯特說重鑄血蝠魔杖時，少了這枚引子便壓不住杖上的血焰。' },
-    'abyss-iron-plate': { name: '地獄火護心鐵', ids: ['abyss iron plate', 'hellfire plate', '地獄火護心鐵', '護心鐵'], unit: '塊', type: 'misc', value: 1600, weight: 2, desc: '從艾索魔殿熔岩爐底夾出的赤黑鐵片，表面佈滿細密的蜂窩紋，觸手溫熱。哈伯特說，用它墊在盔內，才擋得住惡魔戰盔反噬的獄火。' },
+    'blood-bat-fang': { name: '血蝠獠牙', ids: ['blood bat fang', 'bat fang', '血蝠獠牙', '獠牙'], unit: '枚', type: 'misc', value: 0, weight: 1, flags: ['quest'], desc: '暗夜血壇裡老血蝠的獠牙，骨質泛著暗紅血光，仍帶著一絲灼熱的血氣；哈伯特說重鑄血蝠魔杖時，少了這枚引子便壓不住杖上的血焰。' },
+    'abyss-iron-plate': { name: '地獄火護心鐵', ids: ['abyss iron plate', 'hellfire plate', '地獄火護心鐵', '護心鐵'], unit: '塊', type: 'misc', value: 0, weight: 2, flags: ['quest'], desc: '從艾索魔殿熔岩爐底夾出的赤黑鐵片，表面佈滿細密的蜂窩紋，觸手溫熱。哈伯特說，用它墊在盔內，才擋得住惡魔戰盔反噬的獄火。' },
   });
 
   Object.assign(zoneData.npcs, {
@@ -84118,7 +84172,7 @@ const XIUXIAN_TOPICS = {
   deploy: "【化身與傀儡 3 槽】\ndeploy 看可部署清單；deploy <1|2|3> <單位>（或 deploy <單位> <槽位>）部署；deploy recall <1|2|3|all>（或 slots recall）收回；slots 看三槽獨立 HP。\n可部署：天煞魔屍（HP 6000）、五子同心魔（HP 5200，單一獨立實體只佔 1 槽）、大衍古傀（HP 4200）、銀罡傀儡（HP 7000）。\n嚴格唯一槽位：同一單位不可佔兩槽；重複時回【槽位衝突】。avatar mode <攻伐|替劫>（或 deploy mode <攻伐|替劫>）切換模式，預設攻伐；avatar 無參顯示 3 槽與模式。純武俠界不可部署；請往 w-xiuzhen、w-pili、w-fanren-human。神識海寄宿「大衍神君神念碎片」可使三槽傀儡攻防 +15%。",
   pet: "【靈獸與神識海】\n出戰（限 1）：pet summon <靈獸> 或 pet <靈獸>／pet active <靈獸>；可選 噬金蟲群、啼魂獸、豹麟獸；pet none 卸下。\n神識海（最多 2，純被動、不受傷害，不佔場上實體）：spirit bind <1|2> <殘靈> 設定第 1／2 位；spirit unbind <1|2|all>；spirit 查看。可選 養魂木殘靈、青竹劍靈雛形、辛如音陣道靈印、曲魂神識印記、大衍神君神念碎片、玄骨殘魂、銀月（玲瓏妖妃分魂）；各有被動加成。pet sea <名> 與 spirit bind 共用同一份神識海；出戰寵不可放入神識海，第 3 位會被拒。純武俠諸界封印。",
   aura: "【三級靈氣與跨界權限】\nmortal_wuxia 純武俠（w-xiake、w-jianghu、w-fengyun、w-eastern、w-dream、w-kok、w-lost）：關閉修仙系統，只留武學招式／內功／兵器；法寶輪盤、3 槽化身、靈根、掌天瓶暫封印。\nxiuzhen_hybrid 丹武中轉（w-xiuzhen 金庸修真錄；星團等）：武學與修仙全面互通；w-xiuzhen 內既有內功總修為 ×15% 折算「武道真元抗性」，受擊減傷最多 35%；可 ask 書中仙 about 靈根／洗脈（醉仙亭）。\npili_high_martial 苦境高武先天（w-pili）：武學、三教先天神通與修仙法寶、3 槽化身全面互通；不強塞凡人 19 派；辟邪神雷對棄天帝本體（L900）／異度魔界 +40%。\nmortal_thin 凡人人界（w-fanren-human）：完整修仙（19 派、掌天瓶、三大主線、化神飛昇）；完整《驚蟄十二變》須飛昇靈界（spirit_rich）方能啟用；真靈古羽／精血殘片留背包。\nspirit_rich 靈界淨土（獨立續作）：全開，含完整驚蟄十二變。\n指令：realm aura 顯示目前 aura 與權限；跨界時會出現【靈氣界】橫幅；純武俠被阻時會提示前往「金庸修真錄」「苦境武林」或「凡人人界」。w-xiuzhen=xiuzhen_hybrid、w-pili=pili_high_martial、w-fanren-human=mortal_thin。",
-  realm: "【境界、越級跳級與瓶頸鎖頂】\nrealm（或 境界）顯示目前等級、境界（結丹 L459／元嬰 L666／化神 L987）、當前 cap、next、breakthroughBonus、leapfrogClaimed 摘要與破境提示；realm aura 顯示目前靈氣界與權限。\n大境界 cap：煉氣～築基 458→459；結丹 665→666；元嬰 986→987；化神 1110→1111（靈界煉虛）；煉虛 1368→1369；合體 1687→1688；大乘 4599→4600。\n越級跳級：擊殺高出自身 ≥10 級之敵人，傷害占比 k≥30%，ΔL=min(floor((Lm-Lp)/2×k),60)；單挑 k=1；組隊／NPC 助戰 k=自身傷害占比；<30% 不跳。同一具名對手在每個大境界只觸發 1 次（leapfrogClaimed[境界]）。\n瓶頸鎖頂：目標等級不得跨大境界；觸及 cap 強制鎖在該境界大圓滿，overflow 轉 breakthroughBonus=min(35, +overflow×2)；達 cap 後請輸入 breakthrough，備齊丹藥（結金丹／降塵丹／化神丹）或完成試煉。\n破境：breakthrough 成功率受根骨、福緣、breakthroughBonus（≤+35%）影響；成功破入新大境界贈 +5 級靈氣灌體緩衝（例 666→671，受 cap 保護）。\n百分比推進：主線 w-fanren-xutian +20%、w-fanren-yuanci +25%、w-fanren-hulaoguai +30%；丹藥 結金丹 15%／降塵丹 20%／化神丹、補天丹 25%（受 cap 鎖頂）。\n小幅越級：擊殺高 3–9 級敵人經驗 ×1.5（3 級）～×2.5（9 級）；高出 10 級以上改觸發跳級（經驗倍率回 1，由頓悟跳級取代）。首次達 L450 或首次跳級會提示 realm；輸入 guide realm 可重看。",
+  realm: "【境界、越級跳級與瓶頸鎖頂】\nrealm（或 境界）顯示目前等級、境界（結丹 L459／元嬰 L666／化神 L987）、當前 cap、next、breakthroughBonus、leapfrogClaimed 摘要與破境提示；realm aura 顯示目前靈氣界與權限。\n大境界 cap：練氣～築基 458→459；結丹 665→666；元嬰 986→987；化神 1110→1111（靈界煉虛）；煉虛 1368→1369；合體 1687→1688；大乘 4599→4600。\n越級跳級：擊殺高出自身 ≥10 級之敵人，傷害占比 k≥30%，ΔL=min(floor((Lm-Lp)/2×k),60)；單挑 k=1；組隊／NPC 助戰 k=自身傷害占比；<30% 不跳。同一具名對手在每個大境界只觸發 1 次（leapfrogClaimed[境界]）。\n瓶頸鎖頂：目標等級不得跨大境界；觸及 cap 強制鎖在該境界大圓滿，overflow 轉 breakthroughBonus=min(35, +overflow×2)；達 cap 後請輸入 breakthrough，備齊丹藥（結金丹／降塵丹／化神丹）或完成試煉。\n破境：breakthrough 成功率受根骨、福緣、breakthroughBonus（≤+35%）影響；成功破入新大境界贈 +5 級靈氣灌體緩衝（例 666→671，受 cap 保護）。\n百分比推進：主線 w-fanren-xutian +20%、w-fanren-yuanci +25%、w-fanren-hulaoguai +30%；丹藥 結金丹 15%／降塵丹 20%／化神丹、補天丹 25%（受 cap 鎖頂）。\n小幅越級：擊殺高 3–9 級敵人經驗 ×1.5（3 級）～×2.5（9 級）；高出 10 級以上改觸發跳級（經驗倍率回 1，由頓悟跳級取代）。首次達 L450 或首次跳級會提示 realm；輸入 guide realm 可重看。",
   ascend: "【飛昇玉簡】\n資格：等級 ≥ L987（化神初期）且完成《小極宮空間裂隙》（w-fanren-jixiao）；ascend check（或 ascend status）列出等級、主線、靈根、資格與缺項；未達時 ascend export 會顯示【飛昇資格未滿】。\nascend export：成功只輸出純 JSON 玉簡（format fss-fanren-ascend-jade）；payload 白名單：level、realm、linggen、bottle、natalSword、treasures、puppets、pets、spiritItems、keptTitle（一等鹿鼎公／星宮客卿優先）、legacyPassive 下界武道真意、legacyMarks（武道金丹→抗魔 +3%、佛道舍利→抗心魔 +3%）；武俠招式／裝備／銀兩僅以 filtered 計數、不進 payload。\nascend verify <json>（或 ascend verify last）驗 HMAC-SHA256，回 OK／FAIL；ascend inspect <json> 查看內容；竄改即 FAIL。\n取得條件：完成 w-fanren-hulaoguai→w-fanren-jixiao，於小極宮空間裂隙（feisheng-rift）取得飛昇玉簡；飛昇後獨立靈界保留化神等級 L987–L1110，武俠資產轉永久被動「下界武道真意（初入靈界神識／體魄 +5%）」並保留 1 個代表稱號。\n驚蟄十二變：人界無法啟動完整變身；輸入 jingzhe（或 驚蟄十二變）會提示【靈氣不足】，真靈古羽／精血殘片安全保存，飛昇靈界（spirit_rich）後解鎖。",
 };
 
@@ -88716,9 +88770,13 @@ __exports.default = {
         return;
       }
     }
-    // v99：記錄 NPC 受到的傷害占比（供越級跳級判定：需玩家傷害占比 ≥30%；友方模擬玩家計入其盟主）。
+    // v99：記錄 NPC 受到的傷害占比（供越級跳級判定：需玩家傷害占比 ≥30%；友方模擬玩家／召喚物／法提瑪計入其主人）。
     if (t instanceof Npc) {
-      const key = a?.isPlayer ? a.id : (a?.ally?.leader?.isPlayer ? a.ally.leader.id : 'other');
+      const owner = a?.isPlayer ? a
+        : (a?.ally?.leader?.isPlayer ? a.ally.leader
+          : (a?.owner?.isPlayer ? a.owner
+            : (a?.master?.isPlayer ? a.master : null)));
+      const key = owner ? owner.id : 'other';
       t.damageBy = t.damageBy || {};
       t.damageBy[key] = (Number(t.damageBy[key]) || 0) + dmg;
       t.damageTotal = (Number(t.damageTotal) || 0) + dmg;
@@ -88820,7 +88878,8 @@ __exports.default = {
     if (t.sim) w.d.sim?.onDeath(t, killer, room);
     if (killer?.sim && !t.sim) w.d.sim?.onKill(killer, t);
     let player = killer;
-    if (player?.isFatima) player = player.owner;
+    if (player?.isFatima || player?.owner?.isPlayer) player = player.owner;
+    else if (player?.master?.isPlayer) player = player.master;
     // 結盟中的模擬玩家打倒的，算在盟主（玩家）頭上：經驗、任務、懸賞都算
     if (player?.sim && player.ally?.leader) player = player.ally.leader;
     let announcedStrong = false;
@@ -88830,21 +88889,23 @@ __exports.default = {
     const alwaysAnnounce = targetLevel >= 80 && !pluralTarget;
     if (player instanceof Player) {
       if (player.lostTo?.[t.protoId]) delete player.lostTo[t.protoId];
+      // 在發放本場經驗前先快照玩家戰前等級，避免 reward 拉高 skills.cap 干擾本場越級判定。
+      const beforeLevel = w.d.leveling ? w.d.leveling.levelOf(player) : S.power(player);
       // 以弱勝強：對手 80 級起、且比玩家高 10 級以上才公告（複數型對手只有這種情況會公告）。
-      const gap = S.power(t) - S.power(player);
+      const gap = S.power(t) - beforeLevel;
       if (gap > 10 && targetLevel >= 80) {
         announcedStrong = true;
         const help = killer !== player && killer?.sim ? `在模擬玩家${killer.name}相助下，` : '';
-        w.d.channel.news?.(`${player.name}（${S.power(player)} 級）${help}擊敗了比自己高 ${gap} 級的${t.name}（${S.power(t)} 級）！`, '{HIC}');
+        w.d.channel.news?.(`${player.name}（${beforeLevel} 級）${help}擊敗了比自己高 ${gap} 級的${t.name}（${S.power(t)} 級）！`, '{HIC}');
       }
-      this.reward(player, t, corpse);
+      this.reward(player, t, corpse, 1, { playerLevel: beforeLevel });
       w.d.team?.share(player, t);
       w.d.quest?.onKill(player, t);
-      // v99：只有玩家明設 level 進度時才自動結算越級跳級；傷害占比以 receiveDamage 的累計為準（無紀錄則視為全額）。
-      if (w.d.leveling?.isActive?.(player)) {
+      // 結算越級跳級（以戰前實戰等級為準）；傷害占比以 receiveDamage 的累計為準（無紀錄則視為全額）。
+      if (w.d.leveling) {
         const total = Number(t.damageTotal) || 0;
         const share = total > 0 ? Math.max(0, Math.min(1, (Number(t.damageBy?.[player.id]) || 0) / total)) : 1;
-        w.d.leveling.onEnemyDefeated(player, t, share, { fromCombat: true });
+        w.d.leveling.onEnemyDefeated(player, t, share, { fromCombat: true, playerLevel: beforeLevel });
       }
       if (player.settings?.autoloot && player.room() === room) this.loot(player, corpse, true);
     }
@@ -89068,7 +89129,7 @@ __exports.default = {
     return c;
   },
 
-  reward(p, npc, corpse = null, share = 1) {
+  reward(p, npc, corpse = null, share = 1, opts = {}) {
     const w = this.world;
     const S = w.d.skills;
     const L = npc.level || 1;
@@ -89076,10 +89137,13 @@ __exports.default = {
     let exp = Math.round((10 + L * L * 1.5) * factor * share * (npc.rank === 'boss' ? 2 : npc.rank === 'elite' ? 1.5 : 1) * (npc.summoned ? 0.3 : 1));
     if (w.state.comet?.active) exp = Math.round(exp * 1.5);
     exp = Math.round(exp * (w.d.nation?.expBonus(p) || 1));
-    // v99：小幅越級經驗倍率（3–9 級差：1.5→2.5 倍）；只在玩家明設 level 時生效，舊玩家 exp 完全不變。
+    // 小幅越級經驗倍率（3–9 級差：1.5→2.5 倍）；優先採用戰前快照或實戰等級。
     let gapMult = 1;
-    if (w.d.leveling?.isActive?.(p)) {
-      gapMult = Number(w.d.leveling.smallGapMultiplier?.(p, npc)) || 1;
+    if (w.d.leveling) {
+      const pLvl = Number.isFinite(Number(opts?.playerLevel))
+        ? Number(opts.playerLevel)
+        : (w.d.leveling.combatLevelOf?.(p) ?? p);
+      gapMult = Number(w.d.leveling.smallGapMultiplier?.(pLvl, npc)) || 1;
       if (gapMult > 1) exp = Math.round(exp * gapMult);
     }
     const pot = Math.round(exp / 2) + 1;
@@ -89095,7 +89159,7 @@ __exports.default = {
       p.kills++;
       p.fame += Math.max(0, Math.floor(L / 10));
     }
-    p.tell(`{HIG}你${share < 1 ? '和隊友一起作戰，' : ''}獲得了 ${exp} 點經驗、${pot} 點潛能。${gapMult > 1 ? `（越級歷練 ×${gapMult}）` : ''}{NOR}\n`);
+    p.tell(`{HIG}你${share < 1 ? '和隊友一起作戰，' : ''}獲得了 ${exp} 點經驗、${pot} 點潛能。${!opts?.playerLevel && gapMult > 1 ? `（越級歷練 ×${gapMult}）` : ''}{NOR}\n`);
     w.d.fatima?.onKill(p, npc);
   },
 
@@ -89842,7 +89906,7 @@ Object.defineProperty(__exports, "Npc", { enumerable: true, get: () => Npc });
 __defs["core/daemons/login.js"] = function (__exports, __require) {
 // LOGIN_D：新角色初始化、進入遊戲、斷線、重連、離開、存檔、狀態列資料。
 
-const { REALMS } = __require("core/realms.js");
+const { REALMS, fanrenStageOf } = __require("core/realms.js");
 
 __exports.default = {
   init(world) {
@@ -89913,6 +89977,9 @@ __exports.default = {
       w.d.channel?.system(`{HIG}【新手】新人 ${p.name}(${p.id}) 墜落在德爾塔・貝倫，大家多多照顧！{NOR}`);
       await this.save(p);
     }
+    if (w.d.leveling?.isActive?.(p) && p.level > w.d.skills.power(p)) {
+      w.d.leveling.syncSkillsToPower(p, p.level);
+    }
     this.sendVitals(p);
     this.sendRoom(p);
     this.world.d.ui?.push(p, null, true);
@@ -89982,10 +90049,11 @@ __exports.default = {
 
   sendVitals(p) {
     if (!p.session) return;
+    const level = this.world.d.leveling?.levelOf?.(p) ?? this.world.d.skills.power(p);
     p.session.data('vitals', {
       name: p.name, hp: p.hp, maxHp: p.maxHp, jing: p.jing, maxJing: p.maxJing,
       neili: p.neili, maxNeili: p.maxNeili, food: p.food, maxFood: p.maxFood, water: p.water, maxWater: p.maxWater,
-      exp: p.exp, pot: p.pot, gold: p.gold, realm: REALMS[p.realm].name, power: this.world.d.skills.power(p),
+      exp: p.exp, pot: p.pot, gold: p.gold, realm: fanrenStageOf(level), power: level,
       mech: p.mech ? { name: p.mech.name, hp: p.mech.hp, maxHp: p.mech.maxHp } : null,
       fighting: p.isFighting(),
       target: this.targetInfo(p),
@@ -90531,15 +90599,48 @@ __exports.default = {
     this.world.d.login.sendVitals(me);
   },
 
+  // 依目前等級對齊 REALMS 索引：凡人(0) 練氣(1:L1-229) 築基(2:L230-458) 結丹(3:L459-665) 元嬰(4:L666-986) ...
+  nextRealmFor(me) {
+    const w = this.world;
+    const curLevel = w.d.leveling?.levelOf?.(me) ?? w.d.skills.power(me);
+    const enforceLevelGate = w.d.leveling?.isActive?.(me) || w.d.skills.power(me) > 6;
+    if (!enforceLevelGate) {
+      const nextIdx = me.realm + 1;
+      return { idx: nextIdx, next: REALMS[nextIdx] || null, curLevel, enforceLevelGate };
+    }
+    if (me.realm === 0) return { idx: 1, next: REALMS[1], curLevel, enforceLevelGate }; // 凡人先破練氣
+    let curIdx = 1;
+    for (let i = 2; i < REALMS.length; i++) {
+      if (curLevel >= (REALMS[i].entryLevel || 1)) curIdx = i;
+    }
+    const nextIdx = curIdx + 1;
+    return { idx: nextIdx, next: REALMS[nextIdx] || null, curLevel, enforceLevelGate };
+  },
+
   breakthrough(me) {
     const w = this.world;
-    const next = REALMS[me.realm + 1];
+    const { idx: nextIdx, next, curLevel, enforceLevelGate } = this.nextRealmFor(me);
     if (!next) return me.tell('你已經到達這個世界所能容納的最高境界了。\n');
     if (me.isFighting()) return me.tell('戰鬥中無法突破！\n');
+    const ALT_PILLS = {
+      zhuji: ['zhuji-dan', '築基丹'],
+      jindan: ['jiejin-dan', '結金丹', 'zhuji-dan'],
+      yuanying: ['jiangchen-dan', '降塵丹'],
+      huashen: ['huashen-dan', 'butian-dan', '化神丹', '補天丹'],
+    };
+    const hasRealmPill = (o, key) => {
+      if (o.pill?.effect === 'realm' && o.pill.realm === key) return true;
+      const alts = ALT_PILLS[key] || [];
+      const bare = String(o.protoId || '').split('/').pop();
+      return alts.includes(bare) || alts.includes(o.name);
+    };
     const lacks = [];
+    if (next.minLevel && enforceLevelGate && curLevel < next.minLevel) {
+      lacks.push(`等級需要達 L${next.minLevel}（目前 L${curLevel}）`);
+    }
     if (me.exp < next.exp) lacks.push(`經驗需要 ${next.exp}（目前 ${me.exp}）——打怪、切磋、劇情與懸賞都有經驗，hunt 看附近適合的對手`);
     if (me.maxNeili < next.neili) lacks.push(`內力上限需要 ${next.neili}（目前 ${me.maxNeili}）——dazuo 〈氣血〉 打坐提升內力上限，最多到內功等級允許的 ${this.forceCap(me)}${this.forceCap(me) < next.neili ? '，先把內功練高' : ''}`);
-    const pill = next.item ? me.inv.find((o) => o.pill?.effect === 'realm' && o.pill.realm === next.item) : null;
+    const pill = next.item ? me.inv.find((o) => hasRealmPill(o, next.item)) : null;
     if (next.item && !pill) {
       const mat = [...w.protos.values()].find((x) => x.pill?.effect === 'realm' && x.pill.realm === next.item);
       lacks.push(`需要突破材料（${ITEM_NAMES[next.item]}）${mat ? `——${w.d.require.itemSource(mat.id) || '各地首領身上可能帶著'}（intel 材料 看全部）` : ''}`);
@@ -90568,9 +90669,11 @@ __exports.default = {
     me.trialPassed = null;
     me.act(`${me.name}盤膝而坐，周身真氣鼓盪，衣袍無風自動。\n`, `你盤膝而坐，將全身真氣聚於丹田，向${next.name}的關隘發起衝擊……\n`);
     if (w.rng.chance(chance)) {
-      me.realm++;
-      // v99：破境成功「靈氣灌體」+5 級緩衝（只在玩家有 level 進度時套用；不影響舊武俠玩家）。
-      w.d.leveling?.onRealmBreakthrough?.(me);
+      me.realm = Math.max(me.realm, nextIdx);
+      const targetEntry = next.entryLevel && next.entryLevel >= 230
+        ? Math.max(curLevel, next.entryLevel)
+        : (w.d.leveling?.isActive?.(me) ? curLevel : undefined);
+      w.d.leveling?.onRealmBreakthrough?.(me, curLevel, targetEntry);
       me.breakthroughBonus = 0;
       me.fullHeal();
       me.food = me.maxFood;
@@ -90590,7 +90693,7 @@ __exports.default = {
 
   // 天劫 NPC 被打倒時呼叫
   onTrialKilled(p, npc) {
-    const next = REALMS[p.realm + 1];
+    const { next } = this.nextRealmFor(p);
     if (!next || npc.protoId !== next.trial) return false;
     p.trialPassed = next.id;
     p.tell(`{HIY}你渡過了天劫！趁著天地靈氣還在，快輸入 breakthrough 突破到${next.name}！{NOR}\n`);
@@ -90612,6 +90715,7 @@ const { installMainExpansion } = __require("core/content/main-expansion.js");
 const match = (topic, keys) => keys.split('|').some((k) => k === topic || k.toLowerCase() === String(topic).toLowerCase());
 const ERRAND_CHANCE = 0.3;
 const CONTACT_GAP = 25;
+const LAST_SYNC = new WeakMap();
 
 __exports.default = {
   init(world) {
@@ -90630,6 +90734,59 @@ __exports.default = {
     }
   },
 
+  ensureSects(p) {
+    if (!p?.quests) return {};
+    if (!p.quests.sects || typeof p.quests.sects !== 'object' || Array.isArray(p.quests.sects)) {
+      p.quests.sects = {};
+    }
+    const sects = p.quests.sects;
+    const prev = LAST_SYNC.get(p);
+    const cur = p.quests.sect;
+    if (cur && typeof cur === 'object') {
+      const fam = cur.family || '_default';
+      if (sects[fam] !== cur) sects[fam] = cur;
+      LAST_SYNC.set(p, cur);
+    } else if (cur == null && prev && typeof prev === 'object') {
+      const prevFam = prev.family || '_default';
+      if (sects[prevFam] === prev) delete sects[prevFam];
+      this.syncPrimarySect(p);
+    } else if (!cur && Object.keys(sects).length) {
+      this.syncPrimarySect(p);
+    }
+    return sects;
+  },
+
+  syncPrimarySect(p, preferredFamily = null) {
+    if (!p?.quests) return null;
+    const sects = (p.quests.sects && typeof p.quests.sects === 'object' && !Array.isArray(p.quests.sects))
+      ? p.quests.sects
+      : (p.quests.sects = {});
+    const primary = (preferredFamily && sects[preferredFamily]) || Object.values(sects).find(Boolean) || null;
+    p.quests.sect = primary;
+    LAST_SYNC.set(p, primary);
+    return primary;
+  },
+
+  sectList(p) {
+    const sects = this.ensureSects(p);
+    return Object.values(sects).filter(Boolean);
+  },
+
+  sectGiverName(p, s) {
+    const w = this.world;
+    const giverId = s?.giver || (s?.family && p.masterForFamily?.(s.family)) || p.master;
+    return (giverId && w.protos.get(giverId)?.name) || `${FAMILIES[s?.family]?.name || '本門'}師父`;
+  },
+
+  sectSummary(p) {
+    const list = this.sectList(p);
+    if (!list.length) return '';
+    return list.map((s) => {
+      const famName = FAMILIES[s.family]?.name || '本門';
+      return `${famName}（${s.n >= s.count ? '可覆命' : `${s.n}/${s.count}`}）`;
+    }).join('、');
+  },
+
   current(p) {
     // 第三章的自訂條件（章節／境界／宗師）與即時完成：任何讀取當前主線的地方都會先檢查一次。
     // _checkingMain 防止 complete() 內再次呼叫 current() 造成遞迴。
@@ -90638,9 +90795,12 @@ __exports.default = {
   },
 
   onLogin(p, isNew) {
+    this.ensureSects(p);
     this.checkMain(p);
     const q = this.current(p);
     if (isNew && q) p.tell(`{HIY}【主線】${q.title}{NOR}：${q.desc}\n`);
+    const summary = this.sectSummary(p);
+    if (summary) p.tell(`{HIY}身負師門：{NOR}${summary}\n`);
   },
 
   log(p) {
@@ -90655,14 +90815,20 @@ __exports.default = {
       } else if (q.goal.count > 1) o += `  進度：${this.progress(p, q)}/${q.goal.count}\n`;
       o += w.d.require.text(w.d.require.goalHints(p, q.goal));
     } else o += '{HIG}【主線】星墜之子 已完成。{NOR}\n';
-    const s = p.quests.sect;
-    if (s) {
-      const famName = FAMILIES[s.family]?.name || '本門';
-      const kind = s.kind || 'kill';
-      const label = kind === 'collect' ? `收集${s.name}`
-        : kind === 'deliver' ? `送密函給${s.toName || '同門'}`
-        : `${s.verb || '擊殺'}${s.name}`;
-      o += `{HIY}【師門・${famName}】{NOR}${label} ${s.n}/${s.count}${s.n >= s.count ? `　{HIG}已完成，回去向${famName}的師父覆命（ask 師父 about 任務）{NOR}` : ''}\n${s.n < s.count ? w.d.require.text(w.d.require.sectHints(p, s)) : ''}`;
+    const sectList = this.sectList(p);
+    if (sectList.length) {
+      o += `{HIY}【師門任務（共 ${sectList.length} 件）】{NOR}\n`;
+      for (const s of sectList) {
+        const famName = FAMILIES[s.family]?.name || '本門';
+        const kind = s.kind || 'kill';
+        const label = kind === 'collect' ? `收集${s.name}`
+          : kind === 'deliver' ? `送密函給${s.toName || '同門'}`
+          : `${s.verb || '擊殺'}${s.name}`;
+        const giverName = this.sectGiverName(p, s);
+        const done = s.n >= s.count;
+        o += `  {HIY}【師門・${famName}】{NOR}${label} ${s.n}/${s.count}（覆命：${giverName}）${done ? `　{HIG}[已完成・向 ${giverName} 覆命]{NOR}` : ''}\n`;
+        if (!done) o += w.d.require.text(w.d.require.sectHints(p, s), '    ');
+      }
     }
     const b = p.quests.bounty;
     if (b) o += `{HIY}【懸賞】{NOR}${b.text}（${b.n}/${b.count}）\n${b.n < b.count ? w.d.require.text(w.d.require.bountyHints(p, b)) : ''}`;
@@ -90868,14 +91034,16 @@ __exports.default = {
       this.complete(p);
       return true;
     }
-    const s = p.quests.sect;
-    if (s?.kind === 'deliver' && s.n < s.count && npc.protoId === s.target && item.protoId === s.item) {
-      item.moveTo(null);
-      s.n = s.count;
-      const giver = this.world.protos.get(s.giver);
-      npc.say('密函我收下了，替我向尊師問好。');
-      p.tell(`{HIC}【師門任務】密函已交給${npc.name}。回去向${giver?.name || '師父'}覆命：ask ${giver?.name || '師父'} about 任務。{NOR}\n`);
-      return true;
+    for (const s of this.sectList(p)) {
+      if (s?.kind === 'deliver' && s.n < s.count && npc.protoId === s.target && item.protoId === s.item) {
+        item.moveTo(null);
+        s.n = s.count;
+        const famName = FAMILIES[s.family]?.name || '本門';
+        const giverName = this.sectGiverName(p, s);
+        npc.say('密函我收下了，替我向尊師問好。');
+        p.tell(`{HIC}【師門・${famName}】密函已交給${npc.name}。回去向${giverName}覆命：ask ${giverName} about 任務。{NOR}\n`);
+        return true;
+      }
     }
     return !!this.world.d.story?.onGive(p, npc, item);
   },
@@ -90891,10 +91059,13 @@ __exports.default = {
       pr.n = (pr.n || 0) + 1;
       if (pr.n >= (q.goal.count || 1)) this.complete(p);
     }
-    const s = p.quests.sect;
-    if (s && (!s.kind || s.kind === 'kill') && npc.protoId === s.target && s.n < s.count) {
-      s.n++;
-      p.tell(`{HIC}【師門任務】${s.name} ${s.n}/${s.count}${s.n >= s.count ? '，任務完成！回去向師父覆命吧。' : ''}{NOR}\n`);
+    for (const s of this.sectList(p)) {
+      if (s && (!s.kind || s.kind === 'kill') && npc.protoId === s.target && s.n < s.count) {
+        s.n++;
+        const famName = FAMILIES[s.family]?.name || '本門';
+        const giverName = this.sectGiverName(p, s);
+        p.tell(`{HIC}【師門・${famName}】${s.verb || '除掉'}${s.name} ${s.n}/${s.count}${s.n >= s.count ? `，任務完成！回去向${giverName}覆命吧。` : ''}{NOR}\n`);
+      }
     }
     const b = p.quests.bounty;
     if (b && npc.protoId === b.target && (!b.mh || p.mech)) {
@@ -90959,10 +91130,14 @@ __exports.default = {
   onGet(p, it) {
     const w = this.world;
     w.d.story?.onGet(p);
-    const s = p.quests.sect;
-    if (s?.kind === 'collect' && it?.protoId === s.item && s.n < s.count) {
-      s.n = Math.min(s.count, this.countItem(p, s.item));
-      if (s.n >= s.count) p.tell(`{HIC}【師門任務】${s.name}已集齊，回去向師父覆命吧。{NOR}\n`);
+    for (const s of this.sectList(p)) {
+      if (s?.kind === 'collect' && it?.protoId === s.item && s.n < s.count) {
+        s.n = Math.min(s.count, this.countItem(p, s.item));
+        const famName = FAMILIES[s.family]?.name || '本門';
+        const giverName = this.sectGiverName(p, s);
+        if (s.n >= s.count) p.tell(`{HIC}【師門・${famName}】${s.name}已集齊（${s.n}/${s.count}），回去向${giverName}覆命吧。{NOR}\n`);
+        else p.tell(`{HIC}【師門・${famName}】收集${s.name} ${s.n}/${s.count}{NOR}\n`);
+      }
     }
     if (it?.quality && it.quality !== 'common') w.d.guide?.hint(p, 'gear');
     if (w.d.items && w.d.items.carried(p) > w.d.items.maxWeight(p) * 0.85) w.d.guide?.hint(p, 'heavy');
@@ -90989,11 +91164,20 @@ __exports.default = {
 
   // 密函是 flags:['quest']，不能賣也不能丟；取消、叛師、完成時都要從背包／倉庫收回，
   // 否則會有一件永遠清不掉的任務物品卡在玩家身上。
-  dropSectErrandItems(p) {
-    const s = p.quests?.sect;
-    if (!s || s.kind !== 'deliver' || !s.item) return;
-    for (const it of [...(p.inv || [])]) if (it.protoId === s.item) it.moveTo(null);
-    if (Array.isArray(p.storage)) p.storage = p.storage.filter((d) => d?.p !== s.item);
+  dropSectErrandItems(p, targetQuest = null) {
+    const all = this.sectList(p);
+    const targets = targetQuest ? [targetQuest] : all;
+    for (const s of targets) {
+      if (!s || s.kind !== 'deliver' || !s.item) continue;
+      const othersNeed = targetQuest ? all.some((o) => o !== s && o.kind === 'deliver' && o.item === s.item) : false;
+      if (othersNeed) {
+        const one = (p.inv || []).find((it) => it.protoId === s.item);
+        if (one) one.moveTo(null);
+      } else {
+        for (const it of [...(p.inv || [])]) if (it.protoId === s.item) it.moveTo(null);
+        if (Array.isArray(p.storage)) p.storage = p.storage.filter((d) => d?.p !== s.item);
+      }
+    }
   },
 
   // deliver 收件人：SECT_CONTACTS 列出的同門，或同 family 的另一位師父（含 rank 1／rank 2）；
@@ -91043,33 +91227,38 @@ __exports.default = {
   startSectErrand(p, npc, family, e) {
     const w = this.world;
     const famName = FAMILIES[family]?.name || '本門';
+    const sects = this.ensureSects(p);
     if (e.kind === 'deliver') {
-      p.quests.sect = {
+      const quest = {
         kind: 'deliver', id: e.id, family, giver: npc.protoId,
         target: e.contact, toName: e.toName,
         item: e.item, name: e.name, unit: e.unit || '封', count: e.count || 1, n: 0,
       };
+      sects[family] = quest;
+      this.syncPrimarySect(p, family);
       w.clone(e.item).moveTo(p);
       npc.say(`${famName}有一件師門任務委託：${e.text}收件人是${e.toName}（${w.room(w.d.nav.spawnRoomOf(e.contact))?.name || '同門'}）。`);
-      p.tell(w.d.require.text(w.d.require.sectHints(p, p.quests.sect)));
+      p.tell(w.d.require.text(w.d.require.sectHints(p, quest)));
       return;
     }
     const n = Math.min(e.count, this.countItem(p, e.item));
-    p.quests.sect = {
+    const quest = {
       kind: 'collect', id: e.id, family, giver: npc.protoId,
       item: e.item, name: e.name, unit: e.unit || '份', count: e.count, n,
       ...(e.hintRoom ? { hintRoom: e.hintRoom } : {}),
       ...(e.hintNpc ? { hintNpc: e.hintNpc } : {}),
     };
+    sects[family] = quest;
+    this.syncPrimarySect(p, family);
     npc.say(`${famName}有一件師門任務委託：${e.text}${n >= e.count ? '（你身上已經備齊了，拿來給我吧。）' : ''}`);
-    p.tell(w.d.require.text(w.d.require.sectHints(p, p.quests.sect)));
+    p.tell(w.d.require.text(w.d.require.sectHints(p, quest)));
   },
 
   finishSectQuest(p, npc, s, family) {
     const w = this.world;
     const kind = s.kind || 'kill';
     if (kind === 'collect') this.takeItems(p, s.item, s.count);
-    if (kind === 'deliver') this.dropSectErrandItems(p);
+    if (kind === 'deliver') this.dropSectErrandItems(p, s);
     const isKill = kind === 'kill';
     const lvl = isKill ? (w.protos.get(s.target)?.level || 10) : Math.max(1, w.d.skills.power(p));
     const mult = isKill ? s.count : (kind === 'collect' ? s.count : 1);
@@ -91081,13 +91270,19 @@ __exports.default = {
     const now = p.sectForFamily(family);
     if (!now || !p.addSectContrib(family, contrib)) p.contrib += contrib;
     p.fame += 2;
-    p.quests.sect = null;
+    const sects = this.ensureSects(p);
+    if (sects[family] === s) delete sects[family];
+    else {
+      for (const [k, v] of Object.entries(sects)) if (v === s) delete sects[k];
+    }
+    this.syncPrimarySect(p);
     npc.say('做得好！這是你應得的。');
+    const famName = FAMILIES[family]?.name || '';
     const what = kind === 'collect' ? `繳交 ${s.count} ${s.unit || '份'}${s.name}`
       : kind === 'deliver' ? `送密函給${s.toName || '同門'}`
       : `${s.verb || '除掉'} ${s.count} ${s.unit || '隻'}${s.name}`;
-    w.d.channel.news?.(`${p.name}完成了${FAMILIES[family]?.name || ''}的師門任務：${what}。`);
-    return p.tell(`{HIG}你完成了師門任務，獲得 ${exp} 點經驗、${pot} 點潛能、${contrib} 點師門貢獻。{NOR}\n`);
+    w.d.channel.news?.(`${p.name}完成了${famName}的師門任務：${what}。`);
+    return p.tell(`{HIG}你完成了${famName ? `【${famName}】` : ''}師門任務，獲得 ${exp} 點經驗、${pot} 點潛能、${contrib} 點師門貢獻。{NOR}\n`);
   },
 
   sectQuest(p, npc) {
@@ -91095,25 +91290,26 @@ __exports.default = {
     const family = npc.master.family;
     const mem = p.sectForFamily(family);
     if (!mem) return npc.say('你不是本門弟子，本門的事不勞你費心。');
-    const s = p.quests.sect;
+    const sects = this.ensureSects(p);
+    // 同一門派限同時 1 件；不同門派可同時接取、互不卡住。
+    const s = sects[family] || null;
     if (s) {
-      if (s.family && s.family !== family) {
-        return npc.say(`你身上還有${FAMILIES[s.family]?.name || '別派'}的師門任務（${s.n}/${s.count}），先回去完成再來接本門的任務吧。`);
-      }
       const kind = s.kind || 'kill';
+      const famName = FAMILIES[family]?.name || '本門';
+      const cancelHint = Object.keys(sects).length > 1 ? `quest cancel ${famName}` : 'quest cancel';
       // collect：回報時先看背包；但「n 已達 count」時不重算，讓手動設定 n=count 的存檔／測試可完成。
       if (kind === 'collect' && s.n < s.count) s.n = Math.min(s.count, this.countItem(p, s.item));
       if (s.n >= s.count) {
-        // 送信／收集要回原師父覆命；不要把收件人或其他同門師父當成回報對象。
+        // 有指定原師父時回原師父覆命；不要把收件人或其他同門師父當成回報對象。
         if (s.giver && s.giver !== npc.protoId) {
           const giver = w.protos.get(s.giver);
           return npc.say(`這件師門任務是${giver?.name || '本門師父'}交辦的，回去向他覆命吧。`);
         }
         return this.finishSectQuest(p, npc, s, family);
       }
-      if (kind === 'collect') npc.say(`你的任務是收集 ${s.count} ${s.unit || '份'}${s.name}，現在才 ${s.n} ${s.unit || '份'}，還不快去！（放棄任務：quest cancel）`);
-      else if (kind === 'deliver') npc.say(`密函還沒送到${s.toName || '同門'}手上嗎？快去，別耽誤了！（放棄任務：quest cancel）`);
-      else npc.say(`你的任務是${s.verb || '除掉'} ${s.count} ${s.unit || '隻'}${s.name}，現在才 ${s.n} ${s.unit || '隻'}，還不快去！（放棄任務：quest cancel）`);
+      if (kind === 'collect') npc.say(`你的任務是收集 ${s.count} ${s.unit || '份'}${s.name}，現在才 ${s.n} ${s.unit || '份'}，還不快去！（放棄任務：${cancelHint}）`);
+      else if (kind === 'deliver') npc.say(`密函還沒送到${s.toName || '同門'}手上嗎？快去，別耽誤了！（放棄任務：${cancelHint}）`);
+      else npc.say(`你的任務是${s.verb || '除掉'} ${s.count} ${s.unit || '隻'}${s.name}，現在才 ${s.n} ${s.unit || '隻'}，還不快去！（放棄任務：${cancelHint}）`);
       p.tell(w.d.require.text(w.d.require.sectHints(p, s)));
       return;
     }
@@ -91131,19 +91327,61 @@ __exports.default = {
     const pick = pool.length ? w.rng.pick(pool) : (all.filter((t) => t.min <= power).sort((a, b) => b.min - a.min)[0] || all[0]);
     if (!pick) return npc.say('最近天下太平，沒什麼事要你辦。');
     const count = pick.count ?? (2 + w.rng.int(3));
-    p.quests.sect = { target: pick.target, name: pick.name, count, n: 0, family, ...(pick.unit ? { unit: pick.unit } : {}), ...(pick.verb ? { verb: pick.verb } : {}) };
+    const quest = {
+      target: pick.target, name: pick.name, count, n: 0, family, giver: npc.protoId,
+      ...(pick.unit ? { unit: pick.unit } : {}),
+      ...(pick.verb ? { verb: pick.verb } : {}),
+    };
+    sects[family] = quest;
+    this.syncPrimarySect(p, family);
     npc.say(`${FAMILIES[family].name}有一件師門任務委託：${pick.name}${pick.verb ? '近來在江湖上橫行' : '為害鄉里'}。你去${pick.verb || '除掉'} ${count} ${pick.unit || '隻'}${pick.name}，回來向我覆命。`);
-    p.tell(w.d.require.text(w.d.require.sectHints(p, p.quests.sect)));
+    p.tell(w.d.require.text(w.d.require.sectHints(p, quest)));
   },
 
-  cancelSect(p) {
-    if (!p.quests.sect) return p.tell('你目前沒有師門任務。\n');
-    const family = p.quests.sect.family;
-    this.dropSectErrandItems(p);
-    p.quests.sect = null;
+  cancelSect(p, targetArg = '') {
+    const sects = this.ensureSects(p);
+    const entries = Object.entries(sects).filter(([, v]) => v);
+    if (!entries.length) return p.tell('你目前沒有師門任務。\n');
+    const raw = String(targetArg || '').trim();
+    let chosenKey = null;
+    if (!raw) {
+      if (entries.length === 1) {
+        chosenKey = entries[0][0];
+      } else {
+        const lines = entries.map(([fam, s]) => {
+          const famName = FAMILIES[fam]?.name || fam;
+          const kind = s.kind || 'kill';
+          const label = kind === 'collect' ? `收集${s.name}`
+            : kind === 'deliver' ? `送密函給${s.toName || '同門'}`
+            : `${s.verb || '除掉'}${s.name}`;
+          return `  ・${famName}（${fam}）：${label} ${s.n}/${s.count}`;
+        }).join('\n');
+        const example = FAMILIES[entries[0][0]]?.name || entries[0][0];
+        return p.tell(`{HIY}你目前同時身負 ${entries.length} 件師門任務，請指定門派名再放棄（例：quest cancel ${example}）：{NOR}\n${lines}\n`);
+      }
+    } else {
+      const lower = raw.toLowerCase();
+      let matches = entries.filter(([fam]) => fam.toLowerCase() === lower || (FAMILIES[fam]?.name || '') === raw);
+      if (!matches.length) {
+        matches = entries.filter(([fam]) => fam.toLowerCase().includes(lower) || (FAMILIES[fam]?.name || '').includes(raw));
+      }
+      if (!matches.length) {
+        return p.tell(`你目前沒有「${raw}」的師門任務。進行中：${this.sectSummary(p)}\n`);
+      }
+      if (matches.length > 1) {
+        return p.tell(`「${raw}」符合多個師門任務（${matches.map(([fam]) => FAMILIES[fam]?.name || fam).join('、')}），請輸入完整門派名。\n`);
+      }
+      chosenKey = matches[0][0];
+    }
+    const s = sects[chosenKey];
+    const family = s.family || chosenKey;
+    const famName = FAMILIES[family]?.name || '本門';
+    this.dropSectErrandItems(p, s);
+    delete sects[chosenKey];
+    this.syncPrimarySect(p);
     const mem = family ? p.sectForFamily(family) : null;
     if (!mem || !p.addSectContrib(family, -1)) p.contrib = Math.max(0, p.contrib - 1);
-    p.tell('你放棄了師門任務，師門貢獻減少 1 點。\n');
+    p.tell(`你放棄了【${famName}】的師門任務，師門貢獻減少 1 點。\n`);
   },
 
   // 玩家目前進行中劇情線（p.quests.lines）的下一個 kill／duel／survive 目標。
@@ -91429,7 +91667,7 @@ __exports.default = {
     if (p.isFighting() && !p.mech) {
       if (p.hp < p.maxHp * 0.5 && data.energy >= 25) {
         data.energy -= 25;
-        const heal = Math.round(p.maxHp * 0.12 + (data.affinity || 0));
+        const heal = Math.round(p.maxHp * 0.12 + (data.affinity || 0) + (data.level || 1) * 3);
         p.hp = Math.min(p.maxHp, p.hp + heal);
         p.room().broadcast(`{HIM}${f.name}按住${p.name}的傷口，指尖亮起柔和的光，${p.name}的傷勢好轉了。{NOR}\n`, p);
         p.tell(`{HIM}${f.name}替你緊急處理傷勢，你恢復了 ${heal} 點氣血。{NOR}\n`);
@@ -91444,8 +91682,36 @@ __exports.default = {
     }
   },
 
-  onKill(p) {
-    if (p.fatima && this.present(p) && this.world.rng.chance(0.2)) p.fatima.affinity = Math.min(100, (p.fatima.affinity || 0) + 1);
+  // 法提瑪升級所需經驗：Lv1 → 75、Lv2 → 150、Lv3 → 275……
+  expNeed(level) {
+    const L = Math.max(1, Number(level) || 1);
+    return L * L * 25 + 50;
+  },
+
+  gainExp(p, amount) {
+    const f = p?.fatima;
+    const gain = Math.round(Number(amount));
+    if (!f || !Number.isFinite(gain) || gain <= 0) return;
+    f.level = Math.max(1, Number(f.level) || 1);
+    f.exp = (Number(f.exp) || 0) + gain;
+    const maxLv = Math.max(100, this.world.d.leveling?.levelOf?.(p) || 100);
+    let up = 0;
+    while (f.level < maxLv && f.exp >= this.expNeed(f.level)) {
+      f.exp -= this.expNeed(f.level);
+      f.level++;
+      up++;
+    }
+    if (up) {
+      if (p.fatimaNpc) p.fatimaNpc.level = 20 + f.level * 5;
+      p.tell(`{HIM}★ 你的法提瑪「${f.name}」在並肩作戰中完成調律，升至 Lv.${f.level}！{NOR}\n`);
+    }
+  },
+
+  onKill(p, npc) {
+    if (p.fatima && this.present(p)) {
+      this.gainExp(p, Math.max(5, (npc?.level || 1) * 2));
+      if (this.world.rng.chance(0.2)) p.fatima.affinity = Math.min(100, (p.fatima.affinity || 0) + 1);
+    }
   },
 
   status(p) {
@@ -91454,7 +91720,7 @@ __exports.default = {
     const t = TEMPLATES[f.template] || TEMPLATES.iris;
     p.tell(`{HIM}你的法提瑪：${f.name}{NOR}
   ${t.look}。性格${t.nature}。
-  好感度：${f.affinity}/100　等級：${f.level}　能量：${f.energy ?? 100}/100
+  好感度：${f.affinity}/100　等級：${f.level}（經驗 ${f.exp || 0}/${this.expNeed(f.level)}）　能量：${f.energy ?? 100}/100
   認證碼：${f.code}
   MH 同步率：${Math.round(Math.min(1.5, 1 + f.affinity / 200) * 100)}%（她同乘時）
   ${this.present(p) ? '她就在你身邊。' : '她現在不在你身邊。'}
@@ -91503,6 +91769,7 @@ __exports.default = {
     it.moveTo(null);
     p.fatimaNpc.say(gain >= 5 ? '這是……給我的？謝、謝謝主人。' : '謝謝。');
     p.tell(`{HIM}${f.name}的好感度提升到 ${f.affinity}。{NOR}\n`);
+    this.gainExp(p, gain * 10);
   },
 
   // ---------- 披露會 ----------
@@ -91553,7 +91820,7 @@ __exports.default = {
     }
     if (!winner) return c.room.broadcast(`${t.name}最後回到光圈中央，輕輕搖了搖頭。這一次，她誰也沒有選。\n`);
     const code = Array.from({ length: 4 }, () => w.rng.int(16 ** 4).toString(16).toUpperCase().padStart(4, '0')).join('-');
-    winner.fatima = { template: c.key, name: t.name, affinity: 10, level: 1, energy: 100, code };
+    winner.fatima = { template: c.key, name: t.name, affinity: 10, level: 1, exp: 0, energy: 100, code };
     c.room.broadcast(`{HIM}${t.name}在${winner.name}面前停下腳步，伸出手：「我選擇您。」認證碼在她的瞳孔裡一閃而逝。{NOR}\n`, winner);
     winner.tell(`{HIM}${t.name}在你面前停下腳步，伸出手：「我選擇您，我的主人。」\n認證碼 ${code} 已經寫入。從今以後，她就是你的法提瑪。{NOR}\n`);
     w.d.channel.system(`{HIM}【披露會】法提瑪「${t.name}」選擇了${winner.name}作為她的主人！{NOR}`);
@@ -92462,10 +92729,11 @@ __exports.default = {
       // 異界篇：還沒進過異界就帶去星門；要累積劇情線時，有進行中的劇情就去那裡，否則回星門挑一個
       if (g.type === 'world' || g.type === 'lines') return storyRoom || 'gate/hall';
     }
-    if (me.quests.sect) {
-      const s = me.quests.sect;
+    const sectQuests = this.world.d.quest?.sectList?.(me) || (me.quests.sect ? [me.quests.sect] : []);
+    if (sectQuests.length) {
+      const s = sectQuests.find((q) => q.n >= q.count) || sectQuests[0];
       if (s.n >= s.count) {
-        // 送信／收集（有記錄 giver）回原師父；舊存檔沒有 giver 才退回目前 family 的師父。
+        // 送信／收集／擊殺（有記錄 giver）回原師父；舊存檔沒有 giver 才退回目前 family 的師父。
         const giver = s.giver ? this.world.protos.get(s.giver) : null;
         const master = giver?.id || (s.family && me.masterForFamily?.(s.family)) || me.master;
         return master && this.spawnRoomOf(master);
@@ -92509,10 +92777,17 @@ __exports.default = {
     const lm = [...LANDMARKS].sort((a, b) => Number(this.planet(b[1]) === herePlanet) - Number(this.planet(a[1]) === herePlanet));
     const exact = lm.find(([n]) => n === word);
     if (exact) return exact[1];
+    const rooms = [...w.rooms.values()].filter((r) => r.zone !== 'ghost' && !r.floor);
+    const exactRoom = rooms.filter((r) => r.name === word)
+      .sort((a, b) => (Number(this.planet(b.id) === herePlanet) - Number(this.planet(a.id) === herePlanet))
+        || ((b.zone === here?.zone) - (a.zone === here?.zone)))[0];
+    if (exactRoom) return exactRoom.id;
+    // 支援門派名／familyId／師父名（精確匹配優先於部分地標或房名）
+    const sectRoom = w.d.sect?.resolveRoom?.(word, herePlanet);
+    if (sectRoom) return sectRoom;
     const part = lm.find(([n]) => n.includes(word) || word.includes(n));
     if (part) return part[1];
-    const rooms = [...w.rooms.values()].filter((r) => r.zone !== 'ghost' && !r.floor);
-    const byName = rooms.filter((r) => r.name === word || r.name.includes(word));
+    const byName = rooms.filter((r) => r.name.includes(word));
     byName.sort((a, b) => (Number(this.planet(b.id) === herePlanet) - Number(this.planet(a.id) === herePlanet))
       || ((b.zone === here?.zone) - (a.zone === here?.zone)));
     return byName[0]?.id || null;
@@ -93086,6 +93361,36 @@ __exports.default = {
     // v99：修真橋接的動態問答（書中仙／凡人橋接）優先；不存在時完全不影響既有 story。
     if (this.world.d.fanren?.onAsk?.(p, npc, topic)) return true;
     this.ensure(p);
+    // 劇情物補發：卡在 collect／give 且身上不足時，回頭問原發放 NPC 可重新領取，避免誤賣／遺失後死鎖。
+    for (const [id, st] of Object.entries(p.quests.lines || {})) {
+      const line = this.lines.get(id);
+      const step = line?.steps?.[st?.step];
+      if (!step || !['collect', 'give'].includes(step.goal?.type)) continue;
+      const itemId = step.goal.item;
+      const need = step.goal.count || 1;
+      const have = p.inv.filter((o) => o.protoId === itemId).length;
+      if (have >= need) continue;
+
+      // 反查這條線前面已完成的步驟裡，是否正是由這位 NPC 發放該物品
+      const giverStep = line.steps.slice(0, st.step).find(
+        (s) => s.goal?.npc === npc.protoId && (s.reward?.items || []).includes(itemId),
+      );
+      if (!giverStep) continue;
+
+      const itemName = this.world.protos.get(itemId)?.name || itemId;
+      const topicKeys = [
+        ...String(giverStep.goal.topic || '').split('|'),
+        '補發', '遺失', '重新', itemName,
+      ].map((x) => x.trim()).filter(Boolean);
+      if (!topicKeys.some((key) => String(topic || '').includes(key))) continue;
+      if (!this.world.protos.has(itemId)) continue;
+
+      for (let i = have; i < need; i++) this.world.clone(itemId).moveTo(p);
+      npc.say(`弄丟了嗎？還好我這裡還留著，這份${itemName}你收好，別再弄不見了。`);
+      p.tell(`{HIG}你從${npc.name}處重新取得了${itemName}。{NOR}\n`);
+      this.checkCollect(p, line);
+      return true;
+    }
     // 韋小寶履歷面板：只有履歷類關鍵字才進 weilu，不搶四十二章經／七美／教訓鄭克塽等既有劇情 ask。
     if (npc?.protoId === 'w-xiake/wei-xiaobao' && /履歷|履歷面板|職務|十組織|官職/.test(String(topic || ''))) {
       const panel = this.world.d.weilu?.resumeText?.(p);
@@ -93882,10 +94187,10 @@ __defs["core/daemons/ui.js"] = function (__exports, __require) {
 
 const { Item, Npc } = __require("core/entity.js");
 const { DIR_VEC } = __require("core/text.js");
-const { REALMS } = __require("core/realms.js");
+const { REALMS, SECT_TOTAL_SLOTS } = __require("core/realms.js");
 const { MAIN } = __require("core/content/quests.js");
 
-const PANELS = ['inv', 'skills', 'quest', 'shop', 'map'];
+const PANELS = ['inv', 'skills', 'quest', 'sects', 'shop', 'map'];
 
 function canLearnFrom(me, npc) {
   const m = npc.master;
@@ -94054,10 +94359,10 @@ __exports.default = {
         guide: R?.questGuide?.(p, main.goal, { kind: 'main', step: main, title: main.title }),
       });
     }
-    const s = p.quests.sect;
-    if (s) {
+    for (const s of w.d.quest?.sectList?.(p) || (p.quests.sect ? [p.quests.sect] : [])) {
       const kind = s.kind || 'kill';
       const famName = w.d.rank.familyName(s.family);
+      const giverName = w.d.quest?.sectGiverName?.(p, s) || `${famName}師父`;
       const done = s.n >= s.count;
       const zoneId = kind === 'collect'
         ? (w.room(s.hintRoom)?.zone || w.protos.get(s.item)?.zone)
@@ -94067,7 +94372,7 @@ __exports.default = {
         : `${s.verb || '擊殺'}${s.name}`;
       entries.push({
         kind: 'sect', world: this.worldOf(zoneId), title: `師門任務・${famName}`, step: null, total: null,
-        desc: done ? `已完成，回去向${famName}的師父覆命（ask 師父 about 任務）。` : [label, ...w.d.require.sectHints(p, s)].join('　▸ '),
+        desc: done ? `[已完成・向 ${giverName} 覆命]（ask ${giverName} about 任務）` : [label, ...w.d.require.sectHints(p, s)].join('　▸ '),
         progress: `${s.n}/${s.count}`,
         guide: R?.questGuide?.(p, null, { kind: 'sect', sect: s }),
       });
@@ -94151,13 +94456,64 @@ __exports.default = {
     }
     const main = MAIN[p.quests.main.step];
     if (main?.goal && ['ask', 'give'].includes(main.goal.type) && main.goal.npc && w.d.nav.spawnRoomOf(main.goal.npc) === here) add(main.goal.npc, 'ask');
-    if (p.quests.sect && p.quests.sect.n >= p.quests.sect.count) {
-      const s = p.quests.sect;
-      const giver = s.giver || p.masterForFamily?.(s.family) || p.master;
-      if (giver && w.d.nav.spawnRoomOf(giver) === here) add(giver, 'ask');
+    for (const s of w.d.quest?.sectList?.(p) || (p.quests.sect ? [p.quests.sect] : [])) {
+      if (s.n >= s.count) {
+        const giver = s.giver || p.masterForFamily?.(s.family) || p.master;
+        if (giver && w.d.nav.spawnRoomOf(giver) === here) add(giver, 'ask');
+      }
     }
     for (const e of Object.values(out)) e.mark = `${e.accept ? '!' : ''}${e.ask ? '?' : ''}`;
     return out;
+  },
+
+  // ---------- 師門 ----------
+  sects(p) {
+    const w = this.world;
+    const S = w.d.sect;
+    const here = this.worldOf(p.room()?.zone);
+    if (!S) return { worlds: [], here, joinedCount: 0, totalSlots: SECT_TOTAL_SLOTS, sects: [] };
+    const joinedMap = new Map((p.sectList?.() || []).map((x) => [x.family, x]));
+    const worlds = S.worlds().map((wg) => ({
+      name: wg.world,
+      limit: wg.limit,
+      used: (p.sectsInRegion?.(wg.world) || []).length,
+      count: wg.sects.length,
+    }));
+    const sects = S.all().map((s) => {
+      const mem = joinedMap.get(s.id);
+      return {
+        id: s.id,
+        name: s.name,
+        world: s.world,
+        alignment: s.alignment,
+        desc: s.desc,
+        roots: s.roots,
+        limit: s.limit,
+        joined: !!mem,
+        contrib: mem?.contrib || 0,
+        masterId: mem?.master || null,
+        primaryRoomId: s.primaryRoomId,
+        primaryRoomName: s.primaryRoomName,
+        transport: s.transport?.label || '',
+        lodge: s.lodge ? `${s.lodge.place}（${s.lodge.roomName}）` : null,
+        rank1: s.rank1.map((m) => ({
+          id: m.id, name: m.name, level: m.level, roomId: m.roomId, roomName: m.roomName, transport: m.transport?.label || '',
+        })),
+        rank2: s.rank2.map((m) => ({
+          id: m.id, name: m.name, level: m.level, minExp: m.minExp, minContrib: m.minContrib,
+          roomId: m.roomId, roomName: m.roomName, transport: m.transport?.label || '',
+        })),
+        force: s.force?.name || null,
+        skills: s.skills.filter((sk) => !sk.isFamilyForce).map((sk) => ({
+          id: sk.id, name: sk.name, catText: sk.catText, max: sk.max, rankRequired: sk.rankRequired,
+          performs: sk.performs.map((pf) => pf.name),
+        })),
+        manual: s.items.manual?.name || null,
+        token: s.items.token?.name || null,
+        title: s.title,
+      };
+    });
+    return { worlds, here, joinedCount: joinedMap.size, totalSlots: SECT_TOTAL_SLOTS, sects };
   },
 
   // ---------- 商店 ----------
@@ -94249,7 +94605,9 @@ __exports.default = {
           if (p) npcs.push(p);
         }
         for (const l of r.livings?.() || []) if (l instanceof Npc) npcs.push(l.proto || l);
-        const hasMaster = npcs.some((n) => n.master && !n.master.public);
+        const masterNpcs = npcs.filter((n) => n.master && !n.master.public);
+        const hasMaster = masterNpcs.length > 0;
+        const masterNames = [...new Set(masterNpcs.map((n) => `${w.d.rank?.familyName?.(n.master.family) || ''}・${n.name}`))];
         const hasShop = npcs.some((n) => n.shop);
         const hasQuest = npcs.some((n) => n.master || n.bounty || questGivers.has(n.id)
           || Object.keys(n.ask || {}).some((k) => /任務|劇情|懸賞|委託|quest|打聽/i.test(k)));
@@ -94257,7 +94615,7 @@ __exports.default = {
         return {
           id, name: r.name, x: q.x, y: q.y, z: q.z, exits: { ...r.exits },
           danger: w.d.service?.dangerOf(id) || 0, inn: !!w.d.service?.canRestHere(r),
-          safe: r.has?.('safe') ?? r.flags?.has?.('safe') ?? false, hasMaster, hasShop, hasQuest, quest: hasQuest, questTarget: false,
+          safe: r.has?.('safe') ?? r.flags?.has?.('safe') ?? false, hasMaster, masterNames, hasShop, hasQuest, quest: hasQuest, questTarget: false,
         };
       }),
     };
@@ -94291,6 +94649,7 @@ __exports.default = {
     if (panel === 'inv') return this.inv(p);
     if (panel === 'skills') return this.skills(p);
     if (panel === 'quest') return this.quest(p);
+    if (panel === 'sects') return this.sects(p);
     if (panel === 'shop') return this.shop(p);
     if (panel === 'map') return this.map(p);
     return null;
@@ -94952,6 +95311,19 @@ __exports.default = {
       if ((npc.shop?.sells || []).some((r) => ref(r) === itemId)) out.push(`${room.name}的${npc.name}有賣`);
     }
     for (const room of w.rooms.values()) if ((room.spawns || []).some((s) => s.kind === 'item' && s.id === itemId)) out.push(`「${room.name}」地上撿得到`);
+    // 沒有掉落者、商店或地上來源時，反查劇情發放者，避免把玩家導向不存在的取得管道。
+    if (!out.length && w.d.story?.lines) {
+      for (const line of w.d.story.lines.values()) {
+        const giverStep = line.steps.find((s) => (s.reward?.items || []).includes(itemId) && s.goal?.npc);
+        if (!giverStep) continue;
+        const npc = w.protos.get(giverStep.goal.npc);
+        if (!npc) continue;
+        const room = w.d.nav?.spawnRoomOf?.(giverStep.goal.npc);
+        const rname = room ? w.room(room)?.name : '';
+        out.push(`由${npc.name}${rname ? `（${rname}）` : ''}交付；若遺失可輸入 ask ${npc.name} about 補發 重新領取`);
+        break;
+      }
+    }
     return out.length ? `${it?.name || itemId}：${out.slice(0, 3).join('；')}。` : '';
   },
 
@@ -95207,7 +95579,8 @@ __exports.default = {
       case 'collect': {
         const need = goal.count || 1;
         const have = p.inv.filter((o) => o.protoId === goal.item).length;
-        return `collect ${name(goal.item)} ×${need}（目前 ${have}/${need}；打倒掉落者或向商店取得）`;
+        const src = this.itemSource(goal.item) || '打倒掉落者或向商店取得';
+        return `collect ${name(goal.item)} ×${need}（目前 ${have}/${need}；${src}）`;
       }
       case 'enter': return `travel ${w.room(goal.room)?.name || goal.room}（enter ${goal.room}）`;
       case 'join': return 'bai 〈各地師父〉（help family 查名單）';
@@ -95265,7 +95638,10 @@ __exports.default = {
     if (goal?.type === 'collect') {
       const need = goal.count || 1;
       const have = p.inv.filter((o) => o.protoId === goal.item).length;
-      if (have < need) parts.push(`背包目前 ${have}/${need}；可打倒掉落者、開箱或向商店取得`);
+      if (have < need) {
+        const src = this.itemSource(goal.item) || '可打倒掉落者、開箱或向商店取得';
+        parts.push(`背包目前 ${have}/${need}；${src}`);
+      }
     }
     if (goal?.type === 'realm') parts.push(`境界條件：${goal.minRealm ?? 7} 階以上（合體）${goal.story ? `，或完成劇情〈${w.d.story?.lines.get(goal.story)?.title || goal.story}〉` : ''}`);
     if (goal?.type === 'trial') parts.push(`試煉塔 ${goal.tower ?? 30} 層${goal.stories?.length ? `，或完成任一條宗師檢定劇情：${goal.stories.map((id) => `〈${w.d.story?.lines.get(id)?.title || id}〉`).join('、')}` : ''}`);
@@ -95337,7 +95713,9 @@ __exports.default = {
       const step = w.d.story.current(line, st);
       if (step) add(this.goalRoomId(p, step.goal, { line, step }));
     }
-    if (p.quests.sect) add(this.sectRoomId(p, p.quests.sect));
+    for (const s of w.d.quest?.sectList?.(p) || (p.quests.sect ? [p.quests.sect] : [])) {
+      add(this.sectRoomId(p, s));
+    }
     if (p.quests.bounty) add(nav.spawnRoomOf(p.quests.bounty.target));
     if (p.escort || p.track) add(nav.questRoom(p));
     return out;
@@ -99706,6 +100084,7 @@ __defs["core/commands/usr.js"] = function (__exports, __require) {
 
 const { Player } = __require("core/entity.js");
 const { REALMS, ORIGINS } = __require("core/realms.js");
+const { fanrenStageOf } = __require("core/fanren-realms.js");
 const { bar, pad, fmtNum } = __require("core/text.js");
 const { WIZ_NAMES } = __require("core/daemons/rank.js");
 const { EXTRA_FAMILY_DESC } = __require("core/content/extra-sects.js");
@@ -99718,6 +100097,9 @@ __exports.default = [
     fn(me, arg, w) {
       const R = w.d.rank;
       const t = REALMS[me.realm];
+      const curLevel = w.d.leveling?.levelOf?.(me) ?? w.d.skills.power(me);
+      const unifiedRealm = fanrenStageOf(curLevel);
+      const realmCap = w.d.leveling?.getCurrentRealmCap?.(curLevel) ?? 458;
       const L = (s) => `  ${s}\n`;
       const sects = me.sectList?.() || (me.family ? [{ family: me.family, master: me.master, contrib: me.contrib, region: '星團' }] : []);
       const sectText = sects.length ? sects.map((s) => `${R.familyName(s.family)}（${s.region}）`).join('、') : R.familyName(null);
@@ -99725,8 +100107,10 @@ __exports.default = [
       const contribText = sects.length <= 1 ? (sects[0]?.contrib || 0) : sects.map((s) => `${R.familyName(s.family)} ${s.contrib}`).join('、');
       let o = `${R.title(me)} ${me.short()}\n`;
       o += ' ─────────────────────────────────────────\n';
-      o += L(`性別：${me.gender === 'female' ? '女' : '男'}　出身：${ORIGINS[me.origin]?.name || '？'}　境界：{HIY}${t.name}{NOR}　門派：${sectText}${sects.length > 1 ? `（共 ${sects.length} 門）` : ''}`);
+      o += L(`性別：${me.gender === 'female' ? '女' : '男'}　出身：${ORIGINS[me.origin]?.name || '？'}　境界：{HIY}${unifiedRealm}{NOR}（破境第 ${me.realm} 階）　門派：${sectText}${sects.length > 1 ? `（共 ${sects.length} 門）` : ''}`);
       o += L(`師父：${masterText}　師門貢獻：${contribText}　叛師：${me.betrayals} 次`);
+      const sectSummary = w.d.quest?.sectSummary?.(me);
+      if (sectSummary) o += L(`身負師門：${sectSummary}`);
       const jobLine = w.d.jobtree?.scoreLine?.(me);
       if (jobLine) o += L(jobLine);
       const regionHere = w.d.ui?.worldOf?.(me.room()?.zone) || R.regionOfZone(me.room()?.zone);
@@ -99736,7 +100120,7 @@ __exports.default = [
       o += L(GIFTS.map(([k, n]) => `${n}：{HIW}${me.attr(k)}{NOR}`).join('　'));
       o += L(`境界加成：${t.attrBonus ? `所有屬性 +${Math.round(t.attrBonus * 100)}%、基本功夫 +${Math.round(t.basicBonus * 100)}%（含氣血、精神、內力、食物、飲水）` : '無（凡人）'}`);
       o += L(`氣血：${pad(`${me.hp}/${me.maxHp}`, 11)}精神：${pad(`${me.jing}/${me.maxJing}`, 11)}內力：${me.neili}/${me.maxNeili}（加力 ${me.enforce}）`);
-      o += L(`等級：{HIY}${w.d.skills.power(me)}{NOR}（依武功與內力綜合計算，區域與劇情的建議等級都以這個為準）`);
+      o += L(`等級：{HIY}${curLevel}{NOR}（當前境界上限 L${realmCap}；輸入 realm 查看破境進度）`);
       o += L(`經驗：${pad(fmtNum(me.exp), 11)}潛能：${pad(`${me.pot}/${w.d.combat.potCap(me)}`, 11)}技能上限：${w.d.skills.cap(me)} 級`);
       o += L(`星團幣：${pad(String(me.gold), 9)}存款：${pad(String(me.bank), 9)}名聲：${me.fame}`);
       const pc = (a, b) => `${Math.round((a / Math.max(1, b)) * 100)}%`;
@@ -99755,7 +100139,8 @@ __exports.default = [
     name: 'hp', aliases: ['氣血'], free: true, help: '快速查看氣血、精神、內力、飲食。',
     fn(me, arg, w) {
       const c = (cur, max) => (cur < max * 0.3 ? '{HIR}' : cur < max * 0.7 ? '{HIY}' : '{HIG}');
-      let o = `{HIY}等級 ${w.d.skills.power(me)}{NOR}　${c(me.hp, me.maxHp)}氣血 ${bar(me.hp, me.maxHp)} ${me.hp}/${me.maxHp}{NOR}　`;
+      const curLevel = w.d.leveling?.levelOf?.(me) ?? w.d.skills.power(me);
+      let o = `{HIY}等級 ${curLevel}{NOR}　${c(me.hp, me.maxHp)}氣血 ${bar(me.hp, me.maxHp)} ${me.hp}/${me.maxHp}{NOR}　`;
       o += `${c(me.jing, me.maxJing)}精神 ${me.jing}/${me.maxJing}{NOR}　`;
       o += `{HIC}內力 ${me.neili}/${me.maxNeili}{NOR}\n`;
       o += `食物 ${bar(me.food, me.maxFood, 6)}　飲水 ${bar(me.water, me.maxWater, 6)}　經驗 ${fmtNum(me.exp)}　潛能 ${me.pot}`;
@@ -99843,35 +100228,42 @@ __exports.default = [
     name: 'help', aliases: ['說明', '?'], free: true, usage: 'help [主題|指令]', help: '說明。',
     fn(me, arg, w) {
       const topics = w.content.help || {};
-      if (!arg) return me.tell(topics.index || '沒有說明。\n');
-      if (arg === 'family') {
-        // 門派／師父名單以世界實際內容動態列出：rank1 入門師父 → rank2 掌門（需師門貢獻 20、經驗 5000）。
-        const byFamily = new Map();
-        for (const p of w.protos.values()) {
-          if (!p.master || p.master.public) continue;
-          const f = p.master.family;
-          const e = byFamily.get(f) || { r1: [], r2: [] };
-          (p.master.rank === 2 ? e.r2 : e.r1).push(p.name);
-          byFamily.set(f, e);
+      const raw = String(arg || '').trim();
+      if (!raw) return me.tell(topics.index || '沒有說明。\n');
+      if (raw === 'family' || raw.startsWith('family ')) {
+        const sub = raw.slice('family'.length).trim();
+        if (sub && !/^(?:all|全部|完整)$/i.test(sub)) {
+          const sectCmd = w.cmds.get('sect');
+          if (sectCmd) return sectCmd.fn(me, sub, w);
         }
-        let extra = '\n{HIY}◎ 各地師門最新名單（入門 → 二階掌門）◎{NOR}\n';
-        // 78 門派擴充的 22 個新門派（7 個轉正＋15 個新門派）另有完整簡介；靜態 help 已收錄原有 56 派。
-        for (const [id, desc] of Object.entries(EXTRA_FAMILY_DESC)) {
-          extra += `{HIY}${w.d.rank.familyName(id)}{NOR}\n${desc}\n`;
+        if (/^(?:all|全部|完整)$/i.test(sub)) {
+          const byFamily = new Map();
+          for (const p of w.protos.values()) {
+            if (!p.master || p.master.public) continue;
+            const f = p.master.family;
+            const e = byFamily.get(f) || { r1: [], r2: [] };
+            (p.master.rank === 2 ? e.r2 : e.r1).push(p.name);
+            byFamily.set(f, e);
+          }
+          let extra = '\n{HIY}◎ 各地師門最新名單（入門 → 二階掌門）◎{NOR}\n';
+          for (const [id, desc] of Object.entries(EXTRA_FAMILY_DESC)) {
+            extra += `{HIY}${w.d.rank.familyName(id)}{NOR}\n${desc}\n`;
+          }
+          extra += '\n{HIY}◎ 各地師門最新名單（入門 → 二階掌門）◎{NOR}\n';
+          for (const [id, e] of byFamily) {
+            extra += `  ${pad(w.d.rank.familyName(id), 14)}${e.r1.join('、')} → ${e.r2.join('、') || '（尚無）'}\n`;
+          }
+          extra += '二階掌門要師門貢獻 20 點、經驗 5000，向本派 rank1 入門師父拜師後再 bai 掌門；contribute 看貢獻用途與兌換（本派秘笈 12、信物 8、彗星碎晶 6、專屬稱號 30）。\n';
+          extra += '\n{HIY}◎ 區域稱號威懾 ◎{NOR}\n';
+          extra += '每個師門稱號（以及在該區取得的劇情稱號、contribute 換到的「薪火傳人」）都會威懾該區複數型主動怪：\n';
+          extra += '  1 個稱號 → 比玩家高 10 級以內不主動出手；2 個 → 20 級以內；3 個 → 30 級以內，依此類推。\n';
+          extra += '只影響會重生的複數型主動怪；Boss／人物等非複數型對手不受影響。score 會顯示你目前所在區域的稱號數與威懾級距。\n';
+          return me.tell((topics.family || '') + extra);
         }
-        extra += '\n{HIY}◎ 各地師門最新名單（入門 → 二階掌門）◎{NOR}\n';
-        for (const [id, e] of byFamily) {
-          extra += `  ${pad(w.d.rank.familyName(id), 14)}${e.r1.join('、')} → ${e.r2.join('、') || '（尚無）'}\n`;
-        }
-        extra += '二階掌門要師門貢獻 20 點、經驗 5000，向本派 rank1 入門師父拜師後再 bai 掌門；contribute 看貢獻用途與兌換（本派秘笈 12、信物 8、彗星碎晶 6、專屬稱號 30）。\n';
-        extra += '\n{HIY}◎ 區域稱號威懾 ◎{NOR}\n';
-        extra += '每個師門稱號（以及在該區取得的劇情稱號、contribute 換到的「薪火傳人」）都會威懾該區複數型主動怪：\n';
-        extra += '  1 個稱號 → 比玩家高 10 級以內不主動出手；2 個 → 20 級以內；3 個 → 30 級以內，依此類推。\n';
-        extra += '只影響會重生的複數型主動怪；Boss／人物等非複數型對手不受影響。score 會顯示你目前所在區域的稱號數與威懾級距。\n';
-        return me.tell((topics.family || '') + extra);
+        if (w.d.sect) return me.tell(w.d.sect.rulesSummary(me));
       }
-      if (topics[arg]) return me.tell(topics[arg]);
-      const c = w.cmds.get(arg);
+      if (topics[raw]) return me.tell(topics[raw]);
+      const c = w.cmds.get(raw);
       if (c && (c.level || 0) <= me.wiz) {
         return me.tell(`{HIY}${c.name}{NOR}${c.aliases?.length ? `（也可以用：${c.aliases.join('、')}）` : ''}\n用法：${c.usage || c.name}\n${c.help || ''}\n`);
       }
@@ -100562,7 +100954,17 @@ __exports.default = [
       const oldFamilies = new Set(targets.map((s) => s.family));
       const oldNames = targets.map((s) => FAMILIES[s.family]?.name || s.family);
       for (const t of targets) me.removeSect(t.family);
-      if (!me.sectList().length || (me.quests.sect && oldFamilies.has(me.quests.sect.family))) {
+      const sectMap = w.d.quest?.ensureSects?.(me);
+      if (sectMap) {
+        const clearAll = !me.sectList().length;
+        for (const [fam, sq] of Object.entries(sectMap)) {
+          if (clearAll || oldFamilies.has(sq?.family || fam)) {
+            w.d.quest.dropSectErrandItems(me, sq);
+            delete sectMap[fam];
+          }
+        }
+        w.d.quest.syncPrimarySect(me);
+      } else if (!me.sectList().length || (me.quests.sect && oldFamilies.has(me.quests.sect.family))) {
         w.d.quest?.dropSectErrandItems(me);
         me.quests.sect = null;
       }
@@ -100716,9 +101118,10 @@ function shopkeeper(me) {
 
 __exports.default = [
   {
-    name: 'quest', aliases: ['任務'], free: true, usage: 'quest [cancel]', help: '查看任務日誌；quest cancel 放棄師門任務。',
+    name: 'quest', aliases: ['任務'], free: true, usage: 'quest [cancel [門派名]]', help: '查看任務日誌；quest cancel [門派名] 放棄師門任務。',
     fn(me, arg, w) {
-      if (arg === 'cancel') return w.d.quest.cancelSect(me);
+      const m = /^(?:cancel|放棄)(?:\s+(.+))?$/i.exec(String(arg || '').trim());
+      if (m) return w.d.quest.cancelSect(me, m[1] || '');
       w.d.quest.log(me);
     },
   },
@@ -100936,7 +101339,7 @@ __exports.default = [
     // 網頁客戶端要求重送面板資料；不產生文字輸出
     name: 'ui', free: true, hidden: true, help: '（網頁客戶端內部使用）',
     fn(me, arg, w) {
-      const panel = ['inv', 'skills', 'quest', 'shop', 'map'].includes(arg) ? arg : null;
+      const panel = ['inv', 'skills', 'quest', 'sects', 'shop', 'map'].includes(arg) ? arg : null;
       w.d.ui.push(me, panel, true);
     },
   },
@@ -102358,15 +102761,9 @@ const fanrenDaemon = {
   // ---------- 等級／境界 ----------
   levelOf(p) {
     if (!p) return 0;
-    const S = this.world?.d?.skills;
-    let sp = 0;
-    try { sp = Number(S?.power?.(p)) || 0; } catch { sp = 0; }
-    return Math.max(
-      Number(p.level) || 0,
-      Number(p.fanren?.level) || 0,
-      sp,
-      Math.floor(Math.cbrt(Math.max(0, Number(p.exp) || 0) * 10 + 1000)),
-    );
+    if (this.world?.d?.leveling?.levelOf) return this.world.d.leveling.levelOf(p);
+    const sp = typeof p.weapon === 'function' ? Number(this.world?.d?.skills?.power?.(p)) : NaN;
+    return Number(p.level) || Number(p.fanren?.level) || (Number.isFinite(sp) && sp > 0 ? sp : 1);
   },
 
   realmOfLevel(level) {
@@ -103523,8 +103920,10 @@ __defs["core/daemons/leveling.js"] = function (__exports, __require) {
 // 等級進度 daemon（v99）：越級平均數跳級＋大境界瓶頸鎖頂＋百分比推進＋破境緩衝＋小幅越級經驗倍率。
 // 只有玩家明確設了 p.level（測試／修真進度）時才啟用；預設玩家 p.level 為 null，舊武俠行為完全不變。
 
+const { REALMS } = __require("core/realms.js");
+
 const REALM_CAPS = Object.freeze([
-  { key: 'lianqi_zhuji', name: '煉氣～築基', min: 1, cap: 458, next: 459, nextRealm: '結丹初期' },
+  { key: 'lianqi_zhuji', name: '練氣～築基', min: 1, cap: 458, next: 459, nextRealm: '結丹初期' },
   { key: 'jiedan', name: '結丹', min: 459, cap: 665, next: 666, nextRealm: '元嬰初期' },
   { key: 'yuanying', name: '元嬰', min: 666, cap: 986, next: 987, nextRealm: '化神初期' },
   { key: 'huashen', name: '化神', min: 987, cap: 1110, next: 1111, nextRealm: '煉虛初期' },
@@ -103605,7 +104004,6 @@ __exports.default = {
   getRealmInfo,
   getRealmKey,
   getCurrentRealmCap,
-  smallGapMultiplier,
 
   init(world) {
     this.world = world;
@@ -103625,14 +104023,133 @@ __exports.default = {
     return typeof p?.level === 'number' && Number.isFinite(p.level);
   },
 
+  // 單一等級口徑：有武功實戰戰力時以 skills.power 與 p.level（及明確設定的 p.fanren.level）較高者為準；未啟用時回退至 skills.power／skills.cap。
   levelOf(p) {
     if (!p) return 1;
-    if (this.isActive(p)) return Math.max(1, Math.round(p.level));
     const S = this.world?.d?.skills;
-    const power = S?.power?.(p);
-    if (Number.isFinite(Number(power))) return Math.max(1, Math.round(Number(power)));
+    const power = S?.power && typeof p.weapon === 'function' ? Number(S.power(p)) : NaN;
+    const fanrenLv = Number(p.fanren?.level);
+    const hasPower = Number.isFinite(power) && power > 0 ? Math.round(power) : 0;
+    const hasFanren = Number.isFinite(fanrenLv) && fanrenLv > 0 ? Math.round(fanrenLv) : 0;
+    if (this.isActive(p)) {
+      return Math.max(1, Math.round(p.level), hasPower, hasFanren);
+    }
+    if (hasFanren > 0 || hasPower > 0) return Math.max(1, hasPower, hasFanren);
+    const cap = S?.cap?.(p);
+    if (Number.isFinite(Number(cap)) && Number(cap) > 0) return Math.max(1, Math.floor(Number(cap)));
     const expLevel = Math.floor(Math.cbrt((Number(p.exp) || 0) * 10 + 1000));
     return Number.isFinite(expLevel) && expLevel > 0 ? expLevel : 1;
+  },
+
+  // 實戰越級口徑與 levelOf 完全對齊，確保 score、全服公告、realm 與越級跳級採同一基準。
+  combatLevelOf(p) {
+    return this.levelOf(p);
+  },
+
+  // 依玩家當前悟性與境界倍率，反算技能上限達到 targetLevel 所需的經驗值下限。
+  expForCap(p, targetLevel) {
+    const L = Math.max(1, Math.round(Number(targetLevel) || 1));
+    const int = (typeof p?.attr === 'function' ? p.attr('int') : p?.attrs?.int) || 20;
+    const wx = 1 + (int - 20) * 0.01;
+    const mult = (REALMS[p?.realm || 0] || REALMS[0]).mult || 1;
+    const base = L / Math.max(0.01, wx * mult);
+    let exp = Math.max(0, Math.ceil((base * base * base - 1000) / 10));
+    const S = this.world?.d?.skills;
+    if (S?.cap) {
+      const probe = { exp, realm: p?.realm || 0, attrs: p?.attrs, attr: typeof p?.attr === 'function' ? p.attr.bind(p) : undefined };
+      let guard = 0;
+      while (S.cap(probe) < L && guard++ < 5) { exp += 1; probe.exp = exp; }
+    }
+    return exp;
+  },
+
+  // 跳級／推進後同步補齊 p.exp，讓舊武俠技能上限與顯示等級與 p.level 一致。
+  syncExpToLevel(p, targetLevel) {
+    if (!p || !Number.isFinite(Number(targetLevel))) return 0;
+    const need = this.expForCap(p, targetLevel);
+    const before = Number(p.exp) || 0;
+    if (need > before) {
+      p.exp = need;
+      return need - before;
+    }
+    return 0;
+  },
+
+  // 跳級／推進後同步拉升武功：
+  // 1) 清單內「所有已學基本功」先從最低等開始分攤 jump 點配額（上限 goal），不無限白嫖；
+  // 2) 核心四類（內功／輕功／招架／主攻）依「最低基本功(<goal) → 最低已激發主力特殊功(<goal) → 放開至 cap」補到 S.power(p) >= goal。
+  syncSkillsToPower(p, targetLevel, jumpHint = null) {
+    const S = this.world?.d?.skills;
+    if (!p?.isPlayer || typeof p.weapon !== 'function' || !S?.power || !S?.cap || !S?.list) return [];
+    const cap = Number(S.cap(p)) || 1;
+    const beforePower = S.power(p);
+    const goal = Math.min(Math.round(Number(targetLevel) || 1), cap);
+    if (beforePower >= goal) return [];
+
+    p.skills = p.skills || {};
+    p.enabled = p.enabled || {};
+    const cats = [...new Set(['force', 'dodge', 'parry', S.attackCat(p)])];
+    const raised = new Set();
+
+    const pickLowest = (list, limit) => {
+      let pick = null;
+      let minLv = Infinity;
+      for (const entry of list) {
+        const cur = p.skills[entry.skill] || 0;
+        if (cur >= limit) continue;
+        if (cur < minLv) {
+          minLv = cur;
+          pick = entry;
+        }
+      }
+      return pick;
+    };
+
+    // 階段 0：清單內所有已學基本功（含拳腳／刀法／讀書識字／機甲駕駛等），先從最低等分攤有限配額
+    const allBasicSet = new Set(cats);
+    for (const sk of Object.keys(p.skills)) {
+      if ((p.skills[sk] || 0) > 0 && S.def?.(sk)?.type === 'basic') allBasicSet.add(sk);
+    }
+    const allBasicPool = [...allBasicSet].map((sk) => ({ skill: sk, isSpecial: false }));
+    const basicQuota = Math.max(1, Math.round(Number(jumpHint) || (goal - beforePower)));
+    for (let i = 0; i < basicQuota && S.power(p) < goal; i++) {
+      const pick = pickLowest(allBasicPool, goal);
+      if (!pick) break;
+      p.skills[pick.skill] = (p.skills[pick.skill] || 0) + 1;
+      raised.add(pick.skill);
+    }
+
+    // 核心四類：只包含真正決定 skills.power 的基本功＋每類已激發的主力特殊功（最多 4 門）
+    const coreBasicPool = cats.map((cat) => ({ skill: cat, isSpecial: false }));
+    const coreSpecialPool = [];
+    const seenSpecial = new Set();
+    for (const cat of cats) {
+      const specials = S.list(p, cat);
+      if (!specials.length) continue;
+      const top = specials.reduce((a, b) => ((p.skills[b] || 0) >= (p.skills[a] || 0) ? b : a));
+      if (!seenSpecial.has(top)) {
+        seenSpecial.add(top);
+        coreSpecialPool.push({ skill: top, isSpecial: true });
+      }
+    }
+
+    // 階段 1–3：基本功(<goal) → 已激發主力特殊功(<goal) → 放開至 cap
+    let guard = 0;
+    const maxSteps = Math.max(2000, (coreBasicPool.length + coreSpecialPool.length) * (cap + 1));
+    while (S.power(p) < goal && guard++ < maxSteps) {
+      const pick = pickLowest(coreBasicPool, goal)
+        || pickLowest(coreSpecialPool, goal)
+        || pickLowest(coreBasicPool, cap)
+        || pickLowest(coreSpecialPool, cap);
+      if (!pick) break;
+
+      p.skills[pick.skill] = (p.skills[pick.skill] || 0) + 1;
+      raised.add(pick.skill);
+      if (pick.isSpecial) {
+        for (const c of S.enabledAs?.(p, pick.skill) || []) S.syncPrimary?.(p, c);
+      }
+    }
+    return [...raised];
   },
 
   setLevel(p, n) {
@@ -103645,10 +104162,9 @@ __exports.default = {
 
   _gapLevel(x) {
     if (typeof x === 'number') return x;
+    if (x?.isPlayer) return this.combatLevelOf(x);
     if (this.isActive(x)) return x.level;
-    const own = Number(x?.level);
-    if (Number.isFinite(own)) return own;
-    if (x?.isPlayer) return this.levelOf(x);
+    if (x?.level != null && Number.isFinite(Number(x.level))) return Number(x.level);
     const proto = Number(x?.proto?.level);
     return Number.isFinite(proto) ? proto : 0;
   },
@@ -103677,7 +104193,10 @@ __exports.default = {
     }
     this.ensure(p);
     try { this.world?.d?.guide?.checkHints?.(p); } catch { /* 提示為選配 */ }
-    const playerLevel = this.levelOf(p);
+    const playerLevel = Number.isFinite(Number(opts.playerLevel))
+      ? Math.max(1, Math.round(Number(opts.playerLevel)))
+      : this.combatLevelOf(p);
+    const curLevel = this.isActive(p) ? Math.max(1, Math.round(p.level)) : playerLevel;
     const enemyLevel = Math.max(0, Math.round(Number(enemy?.level ?? enemy?.proto?.level ?? opts.enemyLevel ?? 0)));
     const diff = enemyLevel - playerLevel;
     const rawShare = opts.share !== undefined ? opts.share : damageShare;
@@ -103698,41 +104217,74 @@ __exports.default = {
       if (regularExp > 0) p.exp = (Number(p.exp) || 0) + regularExp;
     }
 
-    const realmKey = getRealmKey(playerLevel);
+    const realmKey = getRealmKey(curLevel);
     const claimed = Array.isArray(p.leapfrogClaimed[realmKey]) ? p.leapfrogClaimed[realmKey] : (p.leapfrogClaimed[realmKey] = []);
     const resultBase = {
-      leaped: false, rawJump: 0, target: playerLevel, capped: false, overflow: 0,
+      leaped: false, rawJump: 0, target: curLevel, capped: false, overflow: 0,
       realmKey, regularExp, multiplier, share, diff, playerLevel, enemyLevel, enemyId,
     };
 
-    // v100 防呆：越級但傷害占比不足 30% → 明確告知原因（僅結算常規經驗）。
-    if (diff >= MIN_LEAPFROG_DIFF && share < MIN_DAMAGE_SHARE) {
+    // 情況 B：1–9 級小幅越級，給予明確提示（3–9 級附加經驗倍率；1–2 級告知未達跳級門檻）
+    if (diff >= 1 && diff < MIN_LEAPFROG_DIFF) {
+      const multText = multiplier > 1
+        ? `，觸發小幅越級歷練加成（經驗 ×${Number(multiplier.toFixed(2))}）`
+        : '（10 級內小幅越級，不觸發平均數跳級）';
+      this._tell(p, `{HIC}【越級成功】你以 ${playerLevel} 級擊敗高出 ${diff} 級的 ${enemy?.name || '強敵'}（${enemyLevel} 級）${multText}！{NOR}`);
+      return { ...resultBase, overleveled: true };
+    }
+
+    // Step 2：未達越級門檻 → 不跳級。
+    if (diff < MIN_LEAPFROG_DIFF) return resultBase;
+
+    // 情況 A-1：越級但傷害占比不足 30% → 明確告知原因（僅結算常規經驗）。
+    if (share < MIN_DAMAGE_SHARE) {
       const pct = Math.round(share * 100);
       this._tell(p, `【未觸發越級頓悟】你對 ${enemy?.name || '強敵'} 的傷害佔比為 ${pct}%（須達 30% 以上方可觸發等級差距平均數跳級），本次僅結算常規戰鬥經驗。`);
       try { this.world?.d?.guide?.checkHints?.(p); } catch { /* 提示為選配 */ }
       return { ...resultBase, reason: 'low_share', pct };
     }
 
-    // Step 2：未達越級門檻／傷害占比不足／同境界已認領 → 不跳級。
-    if (diff < MIN_LEAPFROG_DIFF || share < MIN_DAMAGE_SHARE || claimed.includes(enemyId)) return resultBase;
+    if (claimed.includes(enemyId)) {
+      this._tell(p, `【已領取越級頓悟】你在當前境界已從 ${enemy?.name || '此強敵'} 身上領取過越級跳級，本次僅結算常規戰鬥經驗。`);
+      return { ...resultBase, reason: 'already_claimed' };
+    }
+
     const rawJump = Math.min(Math.floor((diff / 2) * share), MAX_LEAPFROG);
     if (rawJump <= 0) return { ...resultBase, rawJump };
 
-    const cap = getCurrentRealmCap(playerLevel);
+    const cap = getCurrentRealmCap(curLevel);
     const targetRaw = playerLevel + rawJump;
     claimed.push(enemyId);
     if (targetRaw >= cap) {
       const overflow = targetRaw - cap;
       p.level = cap;
+      this.syncExpToLevel(p, cap);
+      this.syncSkillsToPower(p, cap);
       this._addBreakthroughBonus(p, overflow);
-      this._tell(p, `【大境界瓶頸鎖頂】你已達當前境界大圓滿（L${cap}），溢出的越級頓悟已轉存為破境底蘊（+${p.breakthroughBonus}%）。請輸入 realm 查看破境條件，備齊丹藥或完成試煉後輸入 breakthrough 突破！`);
+      this.world?.d?.login?.sendVitals?.(p);
+      this._tell(p, `{HIY}【越級成功】【大境界瓶頸鎖頂】你以 ${playerLevel} 級擊敗高出 ${diff} 級的 ${enemy?.name || '強敵'}（${enemyLevel} 級），已達當前境界大圓滿（L${cap}），溢出頓悟轉存為破境底蘊（+${p.breakthroughBonus}%）。請輸入 realm 查看破境條件，備齊丹藥或完成試煉後輸入 breakthrough 突破！{NOR}`);
       try { this.world?.d?.guide?.checkHints?.(p); } catch { /* 提示為選配 */ }
       return { ...resultBase, leaped: true, rawJump, target: cap, capped: true, overflow };
     }
+    if (targetRaw <= curLevel) {
+      this.syncExpToLevel(p, curLevel);
+      this.syncSkillsToPower(p, curLevel);
+      const capAfter = this.world?.d?.skills?.cap?.(p) ?? curLevel;
+      this.world?.d?.login?.sendVitals?.(p);
+      this._tell(p, `{HIY}【越級成功】你以 ${playerLevel} 級擊敗高出 ${diff} 級的 ${enemy?.name || '強敵'}（${enemyLevel} 級），目前進度已達 L${curLevel}（高於本次頓悟目標 L${targetRaw}，技能上限 ${capAfter} 級）！{NOR}`);
+      return { ...resultBase, leaped: false, rawJump, target: curLevel, capped: false, overflow: 0, reason: 'already_higher' };
+    }
     p.level = targetRaw;
-    this._tell(p, `你越級斬殺 ${enemy?.name || '強敵'}，臨陣頓悟連升 ${rawJump} 級！`);
+    const addedExp = this.syncExpToLevel(p, targetRaw);
+    this.syncSkillsToPower(p, targetRaw);
+    const actualPower = typeof p.weapon === 'function' ? Number(this.world?.d?.skills?.power?.(p)) : NaN;
+    const finalLevel = Math.min(cap, Math.max(targetRaw, Number.isFinite(actualPower) && actualPower > 0 ? Math.round(actualPower) : targetRaw));
+    p.level = finalLevel;
+    const capAfter = this.world?.d?.skills?.cap?.(p) ?? finalLevel;
+    this.world?.d?.login?.sendVitals?.(p);
+    this._tell(p, `{HIY}【越級成功・臨陣頓悟】你以 ${playerLevel} 級擊敗高出 ${diff} 級的 ${enemy?.name || '強敵'}（${enemyLevel} 級），連升 ${finalLevel - playerLevel} 級（L${playerLevel} → L${finalLevel}，技能上限同步至 ${capAfter} 級${addedExp > 0 ? `，補齊經驗 +${addedExp}` : ''}）！{NOR}`);
     try { this.world?.d?.guide?.hint?.(p, 'xiuxian_realm'); } catch { /* 提示為選配 */ }
-    return { ...resultBase, leaped: true, rawJump, target: targetRaw, capped: false, overflow: 0 };
+    return { ...resultBase, leaped: true, rawJump: finalLevel - playerLevel, target: finalLevel, capped: false, overflow: 0 };
   },
 
   // 百分比推進：當前境界 min..cap 的 span×percent，至少 +1 級；不可跨境界，溢出轉破境契機。
@@ -103750,11 +104302,17 @@ __exports.default = {
     if (raw >= info.cap) {
       const overflow = raw - info.cap;
       p.level = info.cap;
+      this.syncExpToLevel(p, info.cap);
+      this.syncSkillsToPower(p, info.cap);
       this._addBreakthroughBonus(p, overflow);
+      this.world?.d?.login?.sendVitals?.(p);
       this._tell(p, `【大境界瓶頸鎖頂】你已達「${info.name}」大圓滿（L${info.cap}），溢出的越級頓悟已轉存為破境底蘊（+${p.breakthroughBonus}%）。請輸入 realm 查看破境條件，備齊丹藥或完成試煉後輸入 breakthrough 突破！`);
       return { from, to: info.cap, gain, capped: true, overflow, realmKey: info.key, percent: pct, ...(opts.source ? { source: opts.source } : {}) };
     }
     p.level = raw;
+    this.syncExpToLevel(p, raw);
+    this.syncSkillsToPower(p, raw);
+    this.world?.d?.login?.sendVitals?.(p);
     this._tell(p, `你於「${info.name}」更進一步（L${from} → L${raw}，+${gain} 級）。`);
     return { from, to: raw, gain, capped: false, overflow: 0, realmKey: info.key, percent: pct, ...(opts.source ? { source: opts.source } : {}) };
   },
@@ -103796,14 +104354,21 @@ __exports.default = {
     if (!p) return { skipped: true };
     this.ensure(p);
     if (!this.isActive(p) && !Number.isFinite(Number(toLevel))) return { skipped: true, reason: 'inactive' };
-    const before = this.isActive(p) ? this.levelOf(p) : this.levelOf(p);
+    const before = this.levelOf(p);
+    const from = Number.isFinite(Number(fromLevel)) ? Math.round(Number(fromLevel)) : before;
     const newLevel = Number.isFinite(Number(toLevel)) ? Math.round(Number(toLevel)) : before;
     const cap = getCurrentRealmCap(newLevel);
     const target = Math.min(cap, newLevel + BREAKTHROUGH_BUFFER);
     p.level = target;
-    const from = Number.isFinite(Number(fromLevel)) ? Number(fromLevel) : before;
+    if (target >= 230) {
+      this.syncExpToLevel(p, target);
+      this.syncSkillsToPower(p, target);
+    }
+    this.world?.d?.login?.sendVitals?.(p);
     const buffer = target - newLevel;
-    if (buffer > 0) this._tell(p, `破境成功，靈氣灌體！境界穩固（L${from} → L${target}，+${buffer} 級緩衝）。`);
+    if (buffer > 0 || target > from) {
+      this._tell(p, `破境成功，靈氣灌體！境界穩固（L${from} → L${target}${buffer > 0 ? `，+${buffer} 級緩衝` : ''}）。`);
+    }
     return { from, to: target, buffer, newLevel, cap };
   },
 
@@ -103861,6 +104426,8 @@ Object.defineProperty(__exports, "smallGapMultiplier", { enumerable: true, get: 
 };
 __defs["core/commands/leveling.js"] = function (__exports, __require) {
 // 境界進度指令（v99）：查看越級跳級／破境契機／大境界上限；leveling set N 供測試與除錯設定 p.level。
+const { fanrenStageOf } = __require("core/fanren-realms.js");
+
 __exports.default = [
   {
     name: 'realm', aliases: ['境界'], free: true,
@@ -103898,7 +104465,7 @@ __exports.default = [
       const level = L.levelOf(me);
       const info = L.getRealmInfo(level);
       const fr = F?.realmOfLevel?.(level) || null;
-      const stage = F?.stageOf?.(me) || '';
+      const stage = fanrenStageOf(level);
       const bonus = Number.isFinite(Number(me.breakthroughBonus)) ? Number(me.breakthroughBonus) : 0;
       const claimed = me.leapfrogClaimed && typeof me.leapfrogClaimed === 'object' ? me.leapfrogClaimed : {};
       const parts = [];
@@ -103940,6 +104507,560 @@ __exports.default = [
         return me.tell(`已將境界進度等級設為 L${v}（${L.getRealmInfo(v).name}，當前上限 L${L.getCurrentRealmCap(v)}）。\n`);
       }
       return me.tell('用法：leveling 查看境界進度；leveling set N 設定測試用等級。\n');
+    },
+  },
+];
+
+
+};
+__defs["core/daemons/sect.js"] = function (__exports, __require) {
+// SECT_D：師門索引與查詢層（供 sect 指令、help family、nav 尋路、UI 師門面板共用）。
+// 所有資料由 FAMILIES、w.protos、w.rooms、w.content.skills、LODGES 動態組裝並快取。
+
+const { FAMILIES, EXTRA_SECT_WORLDS, SECT_TOTAL_SLOTS, sectLimit } = __require("core/realms.js");
+const { EXTRA_FAMILY_DESC } = __require("core/content/extra-sects.js");
+const { SECT_ITEMS } = __require("core/content/sect-items.js");
+const LODGES = __require("core/content/lodges.js").default;
+
+const SECT_CONTRIB_COSTS = Object.freeze({ rank2: 20, manual: 12, token: 8, comet: 6, title: 30 });
+
+const CAT_LABEL = {
+  force: '內功', unarmed: '拳腳', sword: '劍法', blade: '刀法', staff: '棍／槍',
+  dodge: '輕功', parry: '招架', spells: '法術', throwing: '暗器', dagger: '短兵',
+};
+
+__exports.default = {
+  init(world) {
+    this.world = world;
+    this._cache = null;
+    this._cacheKey = '';
+  },
+
+  _skillPerforms(skillDef) {
+    const out = [];
+    for (const [key, pf] of Object.entries(skillDef?.performs || {})) {
+      if (!pf?.name) continue;
+      out.push({
+        key,
+        name: pf.name,
+        kind: pf.kind || 'dmg',
+        cost: Number(pf.cost) || 0,
+        minLevel: Number(pf.minLevel) || 1,
+      });
+    }
+    return out;
+  },
+
+  transportInfo(roomId) {
+    const nav = this.world?.d?.nav;
+    if (!roomId || !nav) return { kind: 'local', label: '未知', cmd: null, planetName: '星團' };
+    const p = nav.planet(roomId);
+    const planetName = nav.planetName(p) || '星團';
+    if (p === 'delta') {
+      return { kind: 'delta', label: '星團本土（可直接 travel）', cmd: null, planetName };
+    }
+    if (p.startsWith('world:')) {
+      const zoneId = p.slice(6);
+      const wInfo = (nav.worlds?.() || []).find((x) => x.zone === zoneId);
+      const key = wInfo?.key || zoneId.replace(/^w-/, '');
+      return {
+        kind: 'portal',
+        label: `異界「${planetName}」（星門 portal ${key}）`,
+        cmd: `portal ${key}`,
+        key,
+        planetName,
+      };
+    }
+    return {
+      kind: 'fly',
+      label: `外星系「${planetName}」（星港 fly ${p}）`,
+      cmd: `fly ${p}`,
+      key: p,
+      planetName,
+    };
+  },
+
+  _buildIndex() {
+    const w = this.world;
+    const key = `${w.protos.size}:${w.rooms.size}:${Object.keys(w.content?.skills || {}).length}`;
+    if (this._cache && this._cacheKey === key) return this._cache;
+
+    const skills = w.content?.skills || {};
+    const nav = w.d.nav;
+    const worldOrder = ['星團', ...((nav?.worlds?.() || []).map((x) => x.name))];
+    const orderIdx = (worldName) => {
+      const idx = worldOrder.indexOf(worldName);
+      return idx >= 0 ? idx : worldOrder.length;
+    };
+
+    // 先依 family 整理所有門派師父 proto
+    const mastersByFamily = new Map();
+    for (const proto of w.protos.values()) {
+      if (proto.kind !== 'npc' || !proto.master || proto.master.public) continue;
+      const fid = proto.master.family;
+      if (!fid) continue;
+      if (!mastersByFamily.has(fid)) mastersByFamily.set(fid, []);
+      mastersByFamily.get(fid).push(proto);
+    }
+
+    // 整理每個門派對應的道具／秘笈／信物
+    const itemsByFamily = new Map();
+    const pushItem = (fid, proto) => {
+      if (!fid || !proto) return;
+      if (!itemsByFamily.has(fid)) itemsByFamily.set(fid, new Map());
+      itemsByFamily.get(fid).set(proto.id, proto);
+    };
+    const famEntries = Object.entries(FAMILIES);
+    for (const proto of w.protos.values()) {
+      if (proto.kind !== 'item') continue;
+      const pid = String(proto.id);
+      if (proto.book?.skill) {
+        const sk = skills[proto.book.skill];
+        if (sk?.family && FAMILIES[sk.family]) pushItem(sk.family, proto);
+        else if (sk?.school && FAMILIES[sk.school]) pushItem(sk.school, proto);
+      }
+      for (const [fid, fam] of famEntries) {
+        const zoneId = (fam.home || '').split('/')[0];
+        if (!zoneId) continue;
+        const shortFid = fid.replace(/^fr-/, '');
+        if (pid.startsWith(`${zoneId}/${fid}-`) || (shortFid !== fid && pid.startsWith(`${zoneId}/${shortFid}-`))) {
+          pushItem(fid, proto);
+        }
+      }
+    }
+
+    const list = [];
+    const byId = new Map();
+    for (const [id, fam] of famEntries) {
+      const worldName = fam.world || '星團';
+      const rawMasters = mastersByFamily.get(id) || [];
+      const masters = rawMasters.map((mp) => {
+        const roomId = nav?.spawnRoomOf?.(mp.id) || fam.home || null;
+        const roomName = roomId ? (w.room(roomId)?.name || roomId) : '未知';
+        const rank = mp.master.rank === 2 ? 2 : 1;
+        const teaches = Object.entries(mp.master.teaches || {}).map(([sid, max]) => {
+          const def = skills[sid];
+          if (!def) return null;
+          return {
+            id: sid,
+            name: def.name || sid,
+            type: def.type || 'special',
+            cats: def.cats || [],
+            catText: (def.cats || []).map((c) => CAT_LABEL[c] || c).join('／'),
+            max: Number(max) || 0,
+            performs: this._skillPerforms(def),
+          };
+        }).filter(Boolean);
+        return {
+          id: mp.id,
+          name: mp.name,
+          engName: mp.engName || mp.ids?.[0] || mp.name,
+          ids: mp.ids || [mp.name],
+          rank,
+          level: mp.level || 1,
+          minExp: mp.master.minExp || 0,
+          minContrib: mp.master.minContrib ?? (rank === 2 ? SECT_CONTRIB_COSTS.rank2 : 0),
+          roomId,
+          roomName,
+          transport: this.transportInfo(roomId),
+          teaches,
+          drops: (mp.drops || []).map((d) => w.resolveId(mp.zone, d.item)).filter((ref) => ref && w.protos.has(ref)),
+        };
+      }).sort((a, b) => (a.rank - b.rank) || (a.level - b.level));
+
+      const rank1 = masters.filter((m) => m.rank !== 2);
+      const rank2 = masters.filter((m) => m.rank === 2);
+
+      // 彙整本派武功（含內功、師父傳授與歸屬 family 的特殊武學）
+      const skillMap = new Map();
+      const upsertSkill = (sid, patch = {}) => {
+        const def = skills[sid];
+        if (!def) return;
+        const cur = skillMap.get(sid) || {
+          id: sid,
+          name: def.name || sid,
+          type: def.type || 'special',
+          cats: def.cats || [],
+          catText: (def.cats || []).map((c) => CAT_LABEL[c] || c).join('／'),
+          desc: def.desc || '',
+          max: 0,
+          rankRequired: 1,
+          learnedFrom: [],
+          performs: this._skillPerforms(def),
+          isFamilyForce: sid === fam.force,
+        };
+        if ((patch.max || 0) > cur.max) cur.max = patch.max;
+        if (patch.rankRequired && (!cur.learnedFrom.length || patch.rankRequired < cur.rankRequired)) {
+          cur.rankRequired = patch.rankRequired;
+        }
+        if (patch.masterName && !cur.learnedFrom.includes(patch.masterName)) cur.learnedFrom.push(patch.masterName);
+        skillMap.set(sid, cur);
+      };
+      if (fam.force) upsertSkill(fam.force, { isFamilyForce: true });
+      for (const m of masters) {
+        for (const t of m.teaches) {
+          const def = skills[t.id];
+          if (def?.type === 'basic') continue;
+          if (def?.family && def.family !== id) continue;
+          upsertSkill(t.id, { max: t.max, rankRequired: m.rank, masterName: m.name });
+        }
+      }
+      for (const [sid, def] of Object.entries(skills)) {
+        if (def?.family === id) upsertSkill(sid);
+      }
+
+      // 整理休息處
+      let lodge = null;
+      for (const rid of [fam.home, ...masters.map((m) => m.roomId)]) {
+        if (rid && LODGES[rid]) {
+          lodge = { roomId: rid, roomName: w.room(rid)?.name || rid, ...LODGES[rid] };
+          break;
+        }
+      }
+
+      // 整理門派物品
+      const collected = itemsByFamily.get(id) || new Map();
+      for (const m of masters) {
+        for (const dropId of m.drops) {
+          const dp = w.protos.get(dropId);
+          if (dp) collected.set(dropId, dp);
+        }
+      }
+      const itemsAll = [...collected.values()].map((it) => ({
+        id: it.id,
+        name: it.name,
+        type: it.type || 'misc',
+        value: it.value || 0,
+        bookSkill: it.book?.skill || null,
+      }));
+      const manual = itemsAll.find((x) => x.type === 'book' && x.bookSkill === fam.force)
+        || itemsAll.find((x) => x.type === 'book')
+        || null;
+      const token = itemsAll.find((x) => x.type === 'misc' && /token|徽|令|印|牌|佛珠|布袋|玉符|玉佩/.test(`${x.name} ${x.id}`))
+        || itemsAll.find((x) => x.type === 'misc')
+        || null;
+      const gear = itemsAll.filter((x) => x.type === 'weapon' || x.type === 'armor');
+
+      const forceDef = fam.force ? skills[fam.force] : null;
+      const primaryRoomId = rank1[0]?.roomId || rank2[0]?.roomId || fam.home || null;
+      const entry = {
+        id,
+        name: fam.name,
+        world: worldName,
+        alignment: fam.alignment || null,
+        desc: fam.desc || EXTRA_FAMILY_DESC[id] || fam.feature || '',
+        feature: fam.feature || null,
+        roots: Array.isArray(fam.roots) ? fam.roots : null,
+        ranks: fam.ranks || [],
+        force: fam.force ? { id: fam.force, name: forceDef?.name || fam.force, desc: forceDef?.desc || '' } : null,
+        home: fam.home || null,
+        homeName: fam.home ? (w.room(fam.home)?.name || fam.home) : null,
+        primaryRoomId,
+        primaryRoomName: primaryRoomId ? (w.room(primaryRoomId)?.name || primaryRoomId) : '未知',
+        transport: this.transportInfo(primaryRoomId),
+        lodge,
+        masters,
+        rank1,
+        rank2,
+        skills: [...skillMap.values()].sort((a, b) => Number(b.isFamilyForce) - Number(a.isFamilyForce) || a.rankRequired - b.rankRequired),
+        items: { manual, token, gear, all: itemsAll },
+        title: `${fam.name}薪火傳人`,
+        limit: sectLimit(worldName),
+      };
+      list.push(entry);
+      byId.set(id, entry);
+    }
+
+    list.sort((a, b) => orderIdx(a.world) - orderIdx(b.world));
+    const worldsMap = new Map();
+    for (const s of list) {
+      if (!worldsMap.has(s.world)) {
+        worldsMap.set(s.world, { world: s.world, limit: sectLimit(s.world), sects: [] });
+      }
+      worldsMap.get(s.world).sects.push(s);
+    }
+
+    this._cache = { list, byId, worlds: [...worldsMap.values()] };
+    this._cacheKey = key;
+    return this._cache;
+  },
+
+  all() {
+    return this._buildIndex().list;
+  },
+
+  get(familyId) {
+    return this._buildIndex().byId.get(familyId) || null;
+  },
+
+  worlds() {
+    return this._buildIndex().worlds;
+  },
+
+  // 依關鍵字查世界（支援世界中文名、w-xxx zone key、部分關鍵字）
+  findWorld(query) {
+    const q = String(query || '').trim();
+    if (!q) return null;
+    const lower = q.toLowerCase();
+    const worlds = this.worlds();
+    const exact = worlds.find((wg) => wg.world === q || wg.world.toLowerCase() === lower);
+    if (exact) return exact;
+    const navWorld = (this.world?.d?.nav?.worlds?.() || []).find((nw) => nw.key?.toLowerCase() === lower || nw.zone?.toLowerCase() === lower);
+    if (navWorld) return worlds.find((wg) => wg.world === navWorld.name) || null;
+    const part = worlds.filter((wg) => wg.world.includes(q) || wg.world.toLowerCase().includes(lower));
+    return part.length === 1 ? part[0] : null;
+  },
+
+  // 依門派 id / 門派名 / 師父名（精確→部分）查詢師門；回傳 { sect, matches, matchedMaster }
+  find(query) {
+    const q = String(query || '').trim();
+    if (!q) return { sect: null, matches: [], matchedMaster: null };
+    const lower = q.toLowerCase();
+    const list = this.all();
+
+    // 1. 精確匹配 familyId 或門派名稱
+    const exactSect = list.find((s) => s.id.toLowerCase() === lower || s.name === q);
+    if (exactSect) return { sect: exactSect, matches: [exactSect], matchedMaster: null };
+
+    // 2. 精確匹配師父名稱／id
+    for (const s of list) {
+      const m = s.masters.find((mm) => mm.name === q || mm.id.toLowerCase() === lower || mm.engName.toLowerCase() === lower || mm.ids.some((i) => i.toLowerCase() === lower));
+      if (m) return { sect: s, matches: [s], matchedMaster: m };
+    }
+
+    // 3. 部分匹配門派名或 id
+    const partSects = list.filter((s) => s.name.includes(q) || s.id.toLowerCase().includes(lower));
+    if (partSects.length === 1) return { sect: partSects[0], matches: partSects, matchedMaster: null };
+    if (partSects.length > 1) return { sect: null, matches: partSects, matchedMaster: null };
+
+    // 4. 部分匹配師父名
+    const byMaster = [];
+    for (const s of list) {
+      const m = s.masters.find((mm) => mm.name.includes(q) || mm.engName.toLowerCase().includes(lower) || mm.ids.some((i) => i.toLowerCase().includes(lower)));
+      if (m) byMaster.push({ sect: s, master: m });
+    }
+    if (byMaster.length === 1) return { sect: byMaster[0].sect, matches: [byMaster[0].sect], matchedMaster: byMaster[0].master };
+    if (byMaster.length > 1) return { sect: null, matches: byMaster.map((x) => x.sect), matchedMaster: null };
+
+    return { sect: null, matches: [], matchedMaster: null };
+  },
+
+  // 供 nav.resolve 使用：把門派名／familyId／師父名解析成房間 ID
+  resolveRoom(word, herePlanet = null) {
+    const q = String(word || '').trim();
+    if (!q) return null;
+    const lower = q.toLowerCase();
+    const list = this.all();
+    const nav = this.world?.d?.nav;
+    const sortByHere = (items, roomOf) => [...items].sort((a, b) => {
+      const ra = roomOf(a);
+      const rb = roomOf(b);
+      const pa = ra && nav ? nav.planet(ra) === herePlanet : false;
+      const pb = rb && nav ? nav.planet(rb) === herePlanet : false;
+      return Number(pb) - Number(pa);
+    });
+
+    // 精確門派
+    const exactSect = list.find((s) => s.id.toLowerCase() === lower || s.name === q);
+    if (exactSect?.primaryRoomId) return exactSect.primaryRoomId;
+
+    // 精確師父（可能同世界或跨世界有師父）
+    const exactMasters = [];
+    for (const s of list) {
+      for (const m of s.masters) {
+        if (m.name === q || m.id.toLowerCase() === lower || m.engName.toLowerCase() === lower) {
+          exactMasters.push(m);
+        }
+      }
+    }
+    if (exactMasters.length) {
+      const picked = sortByHere(exactMasters, (m) => m.roomId)[0];
+      if (picked?.roomId) return picked.roomId;
+    }
+
+    // 部分門派
+    const partSects = sortByHere(
+      list.filter((s) => s.name.includes(q) || s.id.toLowerCase().includes(lower)),
+      (s) => s.primaryRoomId,
+    );
+    if (partSects[0]?.primaryRoomId) return partSects[0].primaryRoomId;
+
+    // 部分師父
+    const partMasters = [];
+    for (const s of list) {
+      for (const m of s.masters) {
+        if (m.name.includes(q) || m.engName.toLowerCase().includes(lower)) partMasters.push(m);
+      }
+    }
+    if (partMasters.length) {
+      const picked = sortByHere(partMasters, (m) => m.roomId)[0];
+      if (picked?.roomId) return picked.roomId;
+    }
+    return null;
+  },
+
+  // 簡要規則摘要（給 help family 無參數模式使用，避免洗版）
+  rulesSummary(me) {
+    const joined = me?.sectList?.() || [];
+    return `{HIY}◎ 師門拜師與進階規則摘要 ◎{NOR}
+  ・拜師入門：找各派入門師父（rank 1）輸入 {HIW}bai 〈師父〉{NOR}，即可拜入（不限經驗；可 ask 師父 about 拜師）。
+  ・名額上限：星團與多數異界每區可拜 1 門；{HIY}${EXTRA_SECT_WORLDS.join('、')}{NOR} 門派較大，各可多拜 1 門（每區最多 2 門）；全服最多同時保有 {HIY}${SECT_TOTAL_SLOTS} 門{NOR}師門（你目前已拜 ${joined.length}/${SECT_TOTAL_SLOTS} 門）。
+  ・二階掌門：本門師門貢獻達 {HIY}${SECT_CONTRIB_COSTS.rank2} 點{NOR}、經驗達標（通常 5000+）後再 {HIW}bai 〈掌門〉{NOR}，成為親傳弟子並解鎖高階武學。
+  ・師門貢獻：接師門任務（ask 師父 about 任務，可多派同時進行）累積；在師父面前 {HIW}contribute exchange{NOR} 可換秘笈（${SECT_CONTRIB_COSTS.manual}）、信物（${SECT_CONTRIB_COSTS.token}）、彗星碎晶（${SECT_CONTRIB_COSTS.comet}）、專屬稱號（${SECT_CONTRIB_COSTS.title}）。
+  ・區域威懾：每多 1 個該區稱號，該區複數型主動怪高出你 10 級以內不主動出手（score 可查當前威懾級距）。
+  ・叛師規則：{HIW}betray 〈門派或世界〉 yes{NOR}；原門派已學武功與絕招全部保留，日後亦可重新拜入。
+
+{HIC}▶ 快速查詢各派師父、房間、武功與一鍵尋路：{NOR}
+  ・{LINK=sect|cmd}sect{/LINK}                    依世界總覽師門與各區剩餘名額
+  ・{HIW}sect 〈世界名〉{NOR}           只列該世界所有師門與師父位置（如：sect 苦境武林）
+  ・{HIW}sect 〈門派或師父名〉{NOR}     單一師門詳情卡（簡介、師父、房間、武功絕招、裝備、travel 連結）
+  ・{HIW}travel 〈門派或師父名〉{NOR}   直接自動導航前往該門派師父所在地
+  ・{LINK=sect all|cmd}sect all{/LINK}（或 {HIW}help family all{/LINK}）顯示全 78 派完整文字名單\n`;
+  },
+
+  // 給 sect <世界> / sect / sect <門派> 格式化文字輸出
+  formatOverview(me) {
+    const worlds = this.worlds();
+    const joinedSet = new Set((me?.sectList?.() || []).map((s) => s.family));
+    let o = `{HIY}◎ 星團與九大異界師門總覽（共 ${this.all().length} 派，已拜 ${joinedSet.size}/${SECT_TOTAL_SLOTS} 門）◎{NOR}\n`;
+    for (const wg of worlds) {
+      const usedInWorld = (me?.sectsInRegion?.(wg.world) || []).length;
+      const quotaTag = wg.limit > 1 ? `可拜 ${wg.limit} 門` : '可拜 1 門';
+      const usedTag = usedInWorld > 0 ? `｜已拜 ${usedInWorld}/${wg.limit}` : '';
+      o += `\n{HIY}▸ ${wg.world}（${wg.sects.length} 派｜${quotaTag}${usedTag}）{NOR}  {LINK=sect ${wg.world}|cmd}篩選本界{/LINK}\n`;
+      for (const s of wg.sects) {
+        const mark = joinedSet.has(s.id) ? '{HIG}[已拜]{NOR} ' : '       ';
+        const r1 = s.rank1.map((m) => m.name).join('、') || '（無）';
+        const r2 = s.rank2.map((m) => m.name).join('、') || '（無）';
+        const align = s.alignment ? `[${s.alignment}]` : '';
+        o += `  ${mark}{LINK=sect ${s.id}|cmd}${s.name}{/LINK}${align}（${s.id}）  入門：${r1} → 掌門：${r2}  〔${s.primaryRoomName}〕\n`;
+      }
+    }
+    o += '\n{CYN}用法：sect 〈世界名〉｜sect 〈門派／師父名〉｜travel 〈門派／師父名〉｜help family 看規則。{NOR}\n';
+    return o;
+  },
+
+  formatWorld(me, wg) {
+    const joinedSet = new Set((me?.sectList?.() || []).map((s) => s.family));
+    const used = (me?.sectsInRegion?.(wg.world) || []).length;
+    let o = `{HIY}◎ ${wg.world}・師門一覽（共 ${wg.sects.length} 派｜已拜 ${used}/${wg.limit} 門）◎{NOR}\n`;
+    for (const s of wg.sects) {
+      const mark = joinedSet.has(s.id) ? '{HIG}[已拜]{NOR} ' : '';
+      const r1 = s.rank1.map((m) => `${m.name}(Lv${m.level})`).join('、') || '無';
+      const r2 = s.rank2.map((m) => `${m.name}(Lv${m.level})`).join('、') || '無';
+      o += `\n  ${mark}{HIY}{LINK=sect ${s.id}|cmd}${s.name}{/LINK}{NOR}（${s.id}）${s.alignment ? `【${s.alignment}】` : ''}\n`;
+      if (s.desc) o += `    簡介：${s.desc}\n`;
+      if (s.roots) o += `    靈根：${s.roots.join('、')}\n`;
+      o += `    入門師父：${r1}　二階掌門：${r2}\n`;
+      o += `    位置：${s.primaryRoomName}（${s.primaryRoomId || '—'}｜${s.transport.label}）`;
+      if (s.primaryRoomId) o += `  {LINK=travel ${s.primaryRoomId}|dir}前往{/LINK} {LINK=path ${s.primaryRoomId}|dir}看路線{/LINK}`;
+      o += '\n';
+      if (s.force) o += `    內功：${s.force.name}\n`;
+    }
+    return o;
+  },
+
+  formatDetail(me, s, matchedMaster = null) {
+    const mem = me?.sectForFamily?.(s.id);
+    const usedInWorld = (me?.sectsInRegion?.(s.world) || []).length;
+    let o = `{HIY}◎ ${s.name}（${s.id}）◎{NOR}\n`;
+    o += `  所屬世界：${s.world}${s.alignment ? `｜陣營：${s.alignment}` : ''}｜本區名額：已拜 ${usedInWorld}/${s.limit} 門\n`;
+    o += `  拜入狀態：${mem ? `{HIG}已拜入（師父：${this.world.protos.get(mem.master)?.name || mem.master}｜貢獻 ${mem.contrib}）{NOR}` : '尚未拜入'}\n`;
+    if (s.desc) o += `  門派簡介：${s.desc}\n`;
+    if (s.feature && s.feature !== s.desc) o += `  門派特色：${s.feature}\n`;
+    if (s.roots) o += `  靈根需求：${s.roots.join('、')}\n`;
+    if (s.ranks.length) o += `  階級稱號：${s.ranks.join(' → ')}\n`;
+    if (s.lodge) {
+      o += `  門派休息處：${s.lodge.place}（${s.lodge.roomName}｜${s.lodge.roomId}）\n`;
+    }
+    if (matchedMaster) {
+      o += `  {CYN}（由師父「${matchedMaster.name}」對應至本派）{NOR}\n`;
+    }
+
+    o += '\n{HIY}〔師父定位與交通〕{NOR}\n';
+    if (!s.masters.length) {
+      o += '  （尚無師父資料）\n';
+    } else {
+      for (const m of s.masters) {
+        const tier = m.rank === 2 ? '二階掌門' : '入門師父';
+        const req = m.rank === 2 ? `（需貢獻 ${m.minContrib}、經驗 ${m.minExp}）` : '（不限經驗可直接 bai）';
+        const navLinks = m.roomId ? `  {LINK=travel ${m.roomId}|dir}前往{/LINK} {LINK=path ${m.roomId}|dir}看路線{/LINK}` : '';
+        o += `  ・【${tier}】{HIW}${m.name}{NOR}（Lv${m.level}）${req}\n`;
+        o += `    所在房間：${m.roomName}（${m.roomId || '—'}）｜${m.transport.label}${navLinks}\n`;
+      }
+    }
+
+    o += '\n{HIY}〔傳授武功與絕招〕{NOR}\n';
+    if (s.force) {
+      o += `  ・【本門內功】{HIC}${s.force.name}{NOR}（${s.force.id}）${s.force.desc ? `：${s.force.desc}` : ''}\n`;
+    }
+    for (const sk of s.skills) {
+      if (sk.isFamilyForce) continue;
+      const tier = sk.rankRequired === 2 ? '[二階] ' : '';
+      const fromText = sk.learnedFrom.length ? `｜師承：${sk.learnedFrom.join('、')}` : '';
+      const maxText = sk.max ? `（上限 ${sk.max} 級）` : '';
+      o += `  ・${tier}{HIG}${sk.name}{NOR}（${sk.id}${sk.catText ? `｜${sk.catText}` : ''}）${maxText}${fromText}\n`;
+      if (sk.performs.length) {
+        o += `    絕招：${sk.performs.map((pf) => `${pf.name}（Lv${pf.minLevel}，內力 ${pf.cost}）`).join('、')}\n`;
+      }
+    }
+
+    o += '\n{HIY}〔門派道具與貢獻兌換〕{NOR}\n';
+    const ex = [];
+    if (s.items.manual) ex.push(`秘笈：${s.items.manual.name}（${SECT_CONTRIB_COSTS.manual} 點）`);
+    if (s.items.token) ex.push(`信物：${s.items.token.name}（${SECT_CONTRIB_COSTS.token} 點）`);
+    ex.push(`彗星碎晶（${SECT_CONTRIB_COSTS.comet} 點）`);
+    ex.push(`專屬稱號「${s.title}」（${SECT_CONTRIB_COSTS.title} 點）`);
+    o += `  ・貢獻兌換（contribute exchange）：${ex.join('、')}\n`;
+    if (s.items.gear.length) {
+      o += `  ・相關裝備：${s.items.gear.slice(0, 8).map((g) => g.name).join('、')}\n`;
+    }
+    return o;
+  },
+};
+
+Object.defineProperty(__exports, "SECT_CONTRIB_COSTS", { enumerable: true, get: () => SECT_CONTRIB_COSTS });
+};
+__defs["core/commands/sect.js"] = function (__exports, __require) {
+// 師門查詢指令：sect / 門派 / 師門
+
+__exports.default = [
+  {
+    name: 'sect', aliases: ['門派', '師門'], free: true,
+    usage: 'sect [世界名|門派名|師父名|all]',
+    help: '查看各地師門總覽、指定世界的門派清單，或單一師門的完整詳情（師父、房間、傳授武功、絕招、道具與 travel 連結）。',
+    fn(me, arg, w) {
+      const S = w.d.sect;
+      if (!S) return me.tell('師門索引尚未載入。\n');
+      const raw = String(arg || '').trim();
+      if (!raw) return me.tell(S.formatOverview(me));
+
+      if (/^(?:all|全部|list|清單)$/i.test(raw)) {
+        const worlds = S.worlds();
+        const out = worlds.map((wg) => S.formatWorld(me, wg)).join('\n');
+        return me.tell(out);
+      }
+
+      // 1. 先試著依門派／師父精確匹配（避免世界關鍵字如「武當」「天山」先撞錯）
+      const byName = S.find(raw);
+      if (byName.sect && (byName.sect.id.toLowerCase() === raw.toLowerCase()
+        || byName.sect.name === raw
+        || byName.matchedMaster?.name === raw)) {
+        return me.tell(S.formatDetail(me, byName.sect, byName.matchedMaster));
+      }
+
+      // 2. 查世界名或 w-xxx 代號
+      const wg = S.findWorld(raw);
+      if (wg) return me.tell(S.formatWorld(me, wg));
+
+      // 3. 部分匹配門派或師父
+      if (byName.sect) return me.tell(S.formatDetail(me, byName.sect, byName.matchedMaster));
+      if (byName.matches.length > 1) {
+        const links = byName.matches.map((s) => `{LINK=sect ${s.id}|cmd}${s.name}（${s.world}）{/LINK}`).join('、');
+        return me.tell(`「${raw}」符合多個師門，請點擊或指定：\n  ${links}\n`);
+      }
+
+      return me.tell(`找不到「${raw}」對應的世界、門派或師父。輸入 {LINK=sect|cmd}sect{/LINK} 查看總覽。\n`);
     },
   },
 ];
@@ -106900,6 +108021,8 @@ __defs["gfx/ui.js"] = function (__exports, __require) {
 
 const { Item, Living, Npc, Player } = __require("core/entity.js");
 const { REALMS, FAMILIES, ORIGINS } = __require("core/realms.js");
+const { getRealmInfo } = __require("core/daemons/leveling.js");
+const { fanrenStageOf } = __require("core/fanren-realms.js");
 const { DIR_NAMES, strip } = __require("core/text.js");
 const { findIn } = __require("core/parser.js");
 const { MAIN } = __require("core/content/quests.js");
@@ -106994,6 +108117,9 @@ class UI {
     this.hIndex = 0;
     this.questTab = 'active';
     this.questHere = null;
+    this.sectTab = null;
+    this.sectHere = null;
+    this.sectFilter = '';
     this.invTab = 'all';
     this.skillPerfCat = '';
     // 在 Claude 的 artifact 檢視器裡，下載檔案要透過平台的 downloads 能力；其他環境維持一般的下載連結。
@@ -107038,6 +108164,15 @@ class UI {
     const list = p.sectList?.() || [];
     if (!list.length) return this.w.d.rank.familyName(p.family);
     return list.map((s) => this.w.d.rank.familyName(s.family)).join(sep);
+  }
+
+  // 單一等級（v100+）：玩家顯示用 leveling.levelOf，舊玩家仍相容 skills.power。
+  levelOf(p = this.p) {
+    return this.w.d.leveling?.levelOf?.(p) ?? this.w.d.skills.power(p);
+  }
+
+  realmName(p = this.p) {
+    return fanrenStageOf(this.levelOf(p));
   }
 
   // 物品一律用 @uid 指向：同名但品質、強化不同的裝備才不會指錯
@@ -107164,13 +108299,13 @@ class UI {
     if (!p) return;
     const w = this.w;
     const t = w.d.nature.now();
-    const power = w.d.skills.power(p);
+    const power = this.levelOf(p);
     const sig = [p.name, p.realm, p.family, this.sectNames(p), p.title, p.hp, p.maxHp, p.jing, p.maxJing, p.neili, p.maxNeili, p.food, p.water, p.exp, p.pot, p.gold,
       p.mech?.hp, t.shichen, w.d.nature.weather, p.ghost, power].join('|');
     if (sig === this.hudSig) return;
     this.hudSig = sig;
     $('#hud-name').textContent = p.name;
-    $('#hud-sub').textContent = `${REALMS[p.realm].name}・${this.sectNames(p)}${w.d.rank.rankName(p)}${p.ghost ? '・魂魄' : ''}`;
+    $('#hud-sub').textContent = `${fanrenStageOf(power)}・${this.sectNames(p)}${w.d.rank.rankName(p)}${p.ghost ? '・魂魄' : ''}`;
     const set = (k, cur, max, label) => {
       const el = document.querySelector(`.bar[data-k="${k}"]`);
       el.querySelector('i').style.width = pct(cur, max);
@@ -107214,7 +108349,7 @@ class UI {
       return b ? b.kind + (b.rounds || '') : '';
     };
     const sig = [room.id, p.mech ? 1 : 0, p.isFighting(), ...room.inv.map((o) => (o instanceof Living ? `${o.uid}:${o.isFighting()}:${o.unconscious > 0}:${o.hp > 0}:${blk(o)}` : o.uid)),
-      p.inv.length, this.w.d.nature.weather, this.w.d.nature.isNight(), this.w.d.skills.power(p), p.gold].join('|');
+      p.inv.length, this.w.d.nature.weather, this.w.d.nature.isNight(), this.levelOf(p), p.gold].join('|');
     if (sig === this.roomSig && !force) return;
     this.roomSig = sig;
     const w = this.w;
@@ -107444,7 +108579,7 @@ class UI {
       const o = h.data;
       html = `<b>${esc(w.room(o.to)?.name || '出口')}</b><small>往 ${esc(DIR_NAMES[o.dir] || o.dir)}・${esc(w.room(o.from)?.name || '')}</small>`;
     } else if (h.kind === 'self') {
-      html = `<b>${esc(p.name)}</b><small>${esc(REALMS[p.realm]?.name || '')}・${esc(this.sectNames(p))}</small>`;
+      html = `<b>${esc(p.name)}</b><small>${esc(fanrenStageOf(this.levelOf(p)))}・${esc(this.sectNames(p))}</small>`;
     }
     if (!html) {
       el.hidden = true;
@@ -107542,7 +108677,7 @@ class UI {
 
   openSelfMenu(x, y) {
     const p = this.p;
-    this.openPop(x, y, p.name, REALMS[p.realm].name, [
+    this.openPop(x, y, p.name, fanrenStageOf(this.levelOf(p)), [
       ['👤 角色', () => this.open('character')], ['🎒 背包', () => this.open('inventory')], ['📖 武功', () => this.open('skills')],
       ['🧘 修煉', () => this.open('cultivate')], ['👁 四處看看', () => this.lookRoom()],
     ]);
@@ -107622,6 +108757,7 @@ class UI {
     if (!this.p) return;
     const map = {
       inventory: () => this.openInventory(opts), skills: () => this.openSkills(), character: () => this.openCharacter(), quest: () => this.openQuest(),
+      sects: () => this.openSects(),
       cultivate: () => this.openCultivate(), atlas: () => this.openAtlas(), nation: () => this.openNation(), settings: () => this.openSettings(), help: () => this.openHelp(),
       guide: () => this.openGuide(),
     };
@@ -108122,12 +109258,15 @@ class UI {
   openCharacter() {
     const p = this.p;
     const w = this.w;
+    const lvl = this.levelOf(p);
+    const unified = fanrenStageOf(lvl);
+    const realmInfo = getRealmInfo(lvl);
     const body = this.showModal('角色', 'character');
     const head = document.createElement('div');
     head.className = 'portrait';
     head.appendChild(tokenCanvas(classifyLiving(p, p, w), 72));
     head.insertAdjacentHTML('beforeend', `<div><div class="nm">${esc(p.name)} <span class="muted">(${esc(p.id)})</span></div><div>${markup(w.d.rank.title(p), false)}</div>
-      <div class="muted">${p.gender === 'female' ? '女' : '男'}・${esc(ORIGINS[p.origin]?.name || '')}・${REALMS[p.realm].name}境界</div></div>`);
+      <div class="muted">${p.gender === 'female' ? '女' : '男'}・${esc(ORIGINS[p.origin]?.name || '')}・${esc(unified)}・破境第 ${p.realm} 階</div></div>`);
     body.appendChild(head);
     const next = REALMS[p.realm + 1];
     const realmNow = REALMS[p.realm] || REALMS[0];
@@ -108141,12 +109280,13 @@ class UI {
     body.insertAdjacentHTML('beforeend', `<div class="grid2"><div><h3 class="sec">先天天賦</h3><div class="attrs">${attrs.map(([n, k]) =>
       `<div class="attr" title="基礎 ${p.attrs[k]}"><span>${n}</span><div class="prog"><i style="width:${pct(p.attr ? p.attr(k) : p.attrs[k], 40)}"></i></div><b>${p.attr ? p.attr(k) : p.attrs[k]}</b></div>`).join('')}</div>
       <p class="muted">${attrPct ? `境界加成：所有屬性 +${attrPct}%（五維、氣血、精神、內力、食物、飲水）・基本功夫 +${basicPct}%・技能上限 ×${realmNow.mult}` : '凡人：尚無境界加成；突破境界後所有屬性、氣血、精神、內力、食物、飲水與基本功夫都會提高。'}</p>
-      <h3 class="sec">修真境界</h3><div>${REALMS[p.realm].name}${next ? ` → ${next.name}（經驗 ${next.exp.toLocaleString()}）` : '（已達頂峰）'}</div>
-      ${next ? `<div class="prog" style="margin-top:6px"><i style="width:${pct(p.exp, next.exp)}"></i></div>` : ''}</div>
+      <h3 class="sec">破境階梯</h3><div>${REALMS[p.realm].name}${next ? ` → ${next.name}（經驗 ${next.exp.toLocaleString()}）` : '（已達頂峰）'}</div>
+      ${next ? `<div class="prog" style="margin-top:6px"><i style="width:${pct(p.exp, next.exp)}"></i></div>` : ''}
+      <p class="muted">單一等級 L${lvl}｜${esc(unified)}｜當前境界上限 L${realmInfo.cap}${realmInfo.nextRealm ? ` → L${realmInfo.next} ${esc(realmInfo.nextRealm)}` : ''}</p></div>
       <div><h3 class="sec">資料</h3><dl class="kv">
       <dt>經驗</dt><dd>${p.exp.toLocaleString()}</dd><dt>潛能</dt><dd>${p.pot.toLocaleString()}</dd>
       <dt>星團幣</dt><dd>${p.gold.toLocaleString()}（存款 ${p.bank.toLocaleString()}）</dd><dt>師門</dt><dd>${sectHtml}</dd>
-      <dt>實力</dt><dd>約 ${w.d.skills.power(p)}</dd><dt>名望</dt><dd>${p.fame}</dd><dt>擊殺／死亡</dt><dd>${p.kills}／${p.deaths}</dd>
+      <dt>等級</dt><dd>${lvl}（當前境界上限 L${realmInfo.cap}）</dd><dt>名望</dt><dd>${p.fame}</dd><dt>擊殺／死亡</dt><dd>${p.kills}／${p.deaths}</dd>
       <dt>試煉塔</dt><dd>第 ${p.tower || 0} 層</dd>${p.wanted > 0 ? '<dt>通緝</dt><dd class="c-HIR">通緝中</dd>' : ''}
       <dt>國家</dt><dd>${p.nation && w.state.nations[p.nation] ? `${this.nationName(p.nation)}・${esc(w.state.nations[p.nation].members[p.id] || '國民')}` : '無國籍'}</dd>
       <dt>配偶</dt><dd>${p.spouse ? esc(p.spouse.name) : '—'}</dd><dt>結拜</dt><dd>${p.sworn?.length ? p.sworn.map((x) => esc(x.name)).join('、') : '—'}</dd></dl></div></div>`);
@@ -108157,6 +109297,7 @@ class UI {
       ['📋 詳細資料', async () => (out.innerHTML = markup(await this.game.capture('score')))],
       ['⚡ 嘗試突破', async () => (out.innerHTML = markup(await this.game.capture('breakthrough')))],
       ['🧬 修仙狀態', () => this.runText('凡人修仙狀態', 'fanren status')],
+      ['🏯 師門', () => this.openSects()],
       ['🏆 排行榜', async () => (out.innerHTML = markup(await this.game.capture('top')))],
       ['🏰 國家', () => this.openNation()],
     ]));
@@ -108201,7 +109342,7 @@ class UI {
     $('.guide-actions', body).appendChild(this.btnRow([
       ['🎯 練功', () => this.runText('練功', 'hunt')],
       ['🔎 情報', () => this.runText('情報', 'intel')],
-      ['🏯 師門', () => this.runText('師門一覽', 'help family')],
+      ['🏯 師門', () => this.openSects()],
       ['📖 系統', () => this.runText('系統功能', 'features')],
       ['🧭 攻略總覽', () => this.runText('攻略總覽', 'help guide')],
     ]));
@@ -108366,6 +109507,100 @@ class UI {
       ]));
     };
     render();
+  }
+
+  // ---------- 師門索引（v101）：世界分類、搜尋、師父位置與傳授武功 ----------
+  openSects() {
+    const w = this.w;
+    const p = this.p;
+    const d = w.d.ui.sects?.(p) || { worlds: [], here: '', joinedCount: 0, totalSlots: 0, sects: [] };
+    const sects = d.sects || [];
+    const worlds = d.worlds || [];
+    if (this.sectHere !== d.here) {
+      this.sectHere = d.here;
+      this.sectTab = d.here ? `w:${d.here}` : 'joined';
+    }
+    const joined = sects.filter((s) => s.joined);
+    const tabs = [
+      ['joined', '已拜入', joined.length],
+      ['all', '全部', sects.length],
+      ...worlds.map((x) => [`w:${x.name}`, x.name, x.count]),
+    ];
+    if (!tabs.some(([k]) => k === this.sectTab)) this.sectTab = joined.length ? 'joined' : (worlds[0] ? `w:${worlds[0].name}` : 'all');
+    const q = (this.sectFilter || '').trim().toLowerCase();
+    const base = this.sectTab === 'joined' ? joined : this.sectTab === 'all' ? sects : sects.filter((s) => s.world === this.sectTab.slice(2));
+    const shown = q
+      ? sects.filter((s) => s.name.toLowerCase().includes(q)
+        || s.id.toLowerCase().includes(q)
+        || s.world.toLowerCase().includes(q)
+        || [...(s.rank1 || []), ...(s.rank2 || [])].some((m) => m.name.toLowerCase().includes(q))
+        || (s.skills || []).some((sk) => sk.name.toLowerCase().includes(q) || (sk.performs || []).some((pf) => pf.toLowerCase().includes(q))))
+      : base;
+    const body = this.showModal('師門', 'sects');
+    const activeWorld = this.sectTab.startsWith('w:') ? worlds.find((x) => x.name === this.sectTab.slice(2)) : null;
+    const summary = activeWorld
+      ? `${activeWorld.name}名額：已拜 ${activeWorld.used}/${activeWorld.limit} 門（全服 ${d.joinedCount}/${d.totalSlots} 門）`
+      : `全服師門進度：已拜 ${d.joinedCount}/${d.totalSlots} 門（苦境武林、俠客古道、風雲城可拜 2 門）`;
+    body.innerHTML = `<p class="muted">${esc(summary)}</p>
+      <input id="sect-search" class="sect-search" type="search" value="${esc(this.sectFilter || '')}" placeholder="搜尋門派、師父、武功或絕招名…" aria-label="搜尋師門">
+      <div class="subtabs" id="sect-tabs" role="tablist" aria-label="師門世界分類"></div>
+      <div class="sects-list"></div>`;
+    const search = $('#sect-search', body);
+    search.addEventListener('input', () => {
+      this.sectFilter = search.value;
+      this.openSects();
+      const el = $('#sect-search');
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+    const tabBar = $('#sect-tabs', body);
+    for (const [k, label, n] of tabs) {
+      const btn = chip(`${label} ${n}`, () => {
+        this.sectFilter = '';
+        this.sectTab = k;
+        this.openSects();
+      }, k === this.sectTab && !q ? 'on' : '');
+      btn.setAttribute('role', 'tab');
+      btn.setAttribute('aria-selected', String(k === this.sectTab && !q));
+      tabBar.appendChild(btn);
+    }
+    const list = $('.sects-list', body);
+    if (!shown.length) {
+      list.innerHTML = `<p class="muted">${q ? `找不到符合「${esc(this.sectFilter)}」的師門。` : this.sectTab === 'joined' ? '目前還沒有拜入任何師門，請點上方各世界分頁查看師父位置。' : '這個分類目前沒有師門。'}</p>`;
+      return;
+    }
+    for (const s of shown) {
+      const card = document.createElement('div');
+      card.className = 'qcard sect-card';
+      const masters = [...(s.rank1 || []).map((m) => ({ ...m, tier: '入門' })), ...(s.rank2 || []).map((m) => ({ ...m, tier: '掌門' }))];
+      const masterHtml = masters.map((m) => `<div class="sect-master"><span class="sect-m-info"><span class="tag">${m.tier}</span><b>${esc(m.name)}</b> Lv${m.level}・${esc(m.roomName || '未知')}</span>${m.roomId ? `<span class="sect-m-btns"><button type="button" data-travel="${esc(m.roomId)}">前往</button><button type="button" data-path="${esc(m.roomId)}">路線</button></span>` : ''}</div>`).join('');
+      const skillLines = (s.skills || []).slice(0, 4).map((sk) => `${esc(sk.name)}${(sk.performs || []).length ? `（${esc(sk.performs.join('、'))}）` : ''}`);
+      const moreSkills = (s.skills || []).length > 4 ? ` 等 ${s.skills.length} 門` : '';
+      const guideRows = [
+        s.force ? `<div class="qguide-row"><span class="qguide-k">內功</span><span class="qguide-v">${esc(s.force)}</span></div>` : '',
+        skillLines.length ? `<div class="qguide-row"><span class="qguide-k">傳授武學</span><span class="qguide-v">${skillLines.join('；')}${moreSkills}</span></div>` : '',
+        (s.manual || s.token || s.title) ? `<div class="qguide-row"><span class="qguide-k">貢獻兌換</span><span class="qguide-v">${[s.manual && `秘笈 ${esc(s.manual)}(12)`, s.token && `信物 ${esc(s.token)}(8)`, s.title && `稱號「${esc(s.title)}」(30)`].filter(Boolean).join('｜')}</span></div>` : '',
+      ].filter(Boolean).join('');
+      card.innerHTML = `<div class="qh">${s.joined ? `<span class="tag">已拜・貢獻 ${s.contrib}</span>` : ''}${s.alignment ? `<span class="tag ${s.alignment === '反派' ? 'warn' : ''}">${esc(s.alignment)}</span>` : ''}<b>${esc(s.name)}</b><span class="muted" style="margin-left:auto">${esc(s.world)}</span></div>
+        ${s.desc ? `<p>${esc(s.desc)}</p>` : ''}
+        ${s.roots?.length ? `<div class="muted">靈根要求：${esc(s.roots.join('、'))}</div>` : ''}
+        ${s.transport ? `<div class="muted">交通：${esc(s.transport)}</div>` : ''}
+        <div class="sect-masters">${masterHtml}</div>
+        ${guideRows ? `<div class="qguide">${guideRows}</div>` : ''}
+        <div class="btnrow"><button type="button" class="sect-detail">查看文字詳情</button></div>`;
+      card.querySelectorAll('[data-travel]').forEach((b) => b.addEventListener('click', () => this.goTo(b.dataset.travel)));
+      card.querySelectorAll('[data-path]').forEach((b) => b.addEventListener('click', () => {
+        this.closeModal();
+        this.send(`path ${b.dataset.path}`);
+      }));
+      $('.sect-detail', card).addEventListener('click', () => {
+        this.closeModal();
+        this.runText(`師門詳情・${s.name}`, `sect ${s.id}`);
+      });
+      list.appendChild(card);
+    }
   }
 
   // 走到某個房間：找得到路就自己走，找不到就交給核心的 travel（會搭船、走星門）
@@ -108681,7 +109916,7 @@ class UI {
       <h3 class="sec">遊戲說明</h3><div class="chips"></div><div class="textout" style="margin-top:10px"></div>`;
     const out = $('.textout', body);
     const chips = $('.chips', body);
-    for (const [t, c] of [['新手導覽', 'help newbie'], ['所有說明', 'help'], ['攻略總覽', 'help guide'], ['系統功能', 'features'], ['修真境界', 'help realm'], ['師門', 'help family'], ['模擬玩家', 'help sim'], ['絕招', 'help perform'], ['指令清單', 'commands'], ['區域等級', 'areas'], ['切磋練功', 'help spar'], ['補給與危險', 'help supply'], ['時間', 'time']]) {
+    for (const [t, c] of [['新手導覽', 'help newbie'], ['所有說明', 'help'], ['攻略總覽', 'help guide'], ['系統功能', 'features'], ['修真境界', 'help realm'], ['師門', 'help family'], ['師門索引', 'sect'], ['模擬玩家', 'help sim'], ['絕招', 'help perform'], ['指令清單', 'commands'], ['區域等級', 'areas'], ['切磋練功', 'help spar'], ['補給與危險', 'help supply'], ['時間', 'time']]) {
       chips.appendChild(chip(t, async () => (out.innerHTML = markup(await this.game.capture(c)))));
     }
     out.innerHTML = markup(await this.game.capture('help newbie'));

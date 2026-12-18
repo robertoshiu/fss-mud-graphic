@@ -310,6 +310,17 @@ input:focus, select:focus { outline: none; border-color: var(--gold2); box-shado
 .qguide-prerequisite .qguide-v { color: #d7dceb; }
 .qguide-cmd { flex: 1 1 auto; text-align: left; padding: 3px 8px; font: 12px/1.45 var(--mono); color: #c8f7ff; background: rgba(127, 209, 255, 0.08); border: 1px solid rgba(127, 209, 255, 0.28); border-radius: 6px; overflow-wrap: anywhere; }
 .qguide-cmd:hover { border-color: var(--gold2); color: var(--gold); }
+.sect-search { width: 100%; box-sizing: border-box; margin: 2px 0 4px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: #0d1322; color: var(--ink); font-size: 13px; }
+.sect-search:focus { border-color: var(--gold2); outline: none; }
+.sect-masters { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.sect-master { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--ink); }
+.sect-m-info { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.sect-m-btns { display: flex; gap: 4px; flex: none; }
+.sect-m-btns button { padding: 3px 8px; font-size: 11px; }
+.sects-list { display: flex; flex-direction: column; gap: 8px; }
+.sect-card .tag { display: inline-block; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 999px; color: var(--dim); background: rgba(255, 255, 255, 0.03); }
+.sect-card .tag.warn { color: #ff9c9c; border-color: #7a2c2c; }
+.sect-card .muted { font-size: 12px; margin-top: 3px; }
 .tips { margin: 0; padding-left: 20px; line-height: 1.8; }
 /* 萬王之王：國旗、國家視窗 */
 .flag { display: inline-block; width: 14px; height: 10px; margin-right: 5px; vertical-align: -1px; background: var(--fc, #8a93a6);

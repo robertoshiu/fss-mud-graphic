@@ -245,7 +245,7 @@ export class Game {
     if (danger.length && !opts.confirmed) {
       const S = w.d.service;
       this.emit('danger', {
-        target: roomId, rooms: [...new Set(danger)], worst: Math.max(...danger.map((id) => S.dangerOf(id))), power: w.d.skills.power(p),
+        target: roomId, rooms: [...new Set(danger)], worst: Math.max(...danger.map((id) => S.dangerOf(id))), power: w.d.leveling?.levelOf?.(p) ?? w.d.skills.power(p),
       });
       return false;
     }

@@ -108,10 +108,11 @@ export default {
       // 異界篇：還沒進過異界就帶去星門；要累積劇情線時，有進行中的劇情就去那裡，否則回星門挑一個
       if (g.type === 'world' || g.type === 'lines') return storyRoom || 'gate/hall';
     }
-    if (me.quests.sect) {
-      const s = me.quests.sect;
+    const sectQuests = this.world.d.quest?.sectList?.(me) || (me.quests.sect ? [me.quests.sect] : []);
+    if (sectQuests.length) {
+      const s = sectQuests.find((q) => q.n >= q.count) || sectQuests[0];
       if (s.n >= s.count) {
-        // 送信／收集（有記錄 giver）回原師父；舊存檔沒有 giver 才退回目前 family 的師父。
+        // 送信／收集／擊殺（有記錄 giver）回原師父；舊存檔沒有 giver 才退回目前 family 的師父。
         const giver = s.giver ? this.world.protos.get(s.giver) : null;
         const master = giver?.id || (s.family && me.masterForFamily?.(s.family)) || me.master;
         return master && this.spawnRoomOf(master);
@@ -155,10 +156,17 @@ export default {
     const lm = [...LANDMARKS].sort((a, b) => Number(this.planet(b[1]) === herePlanet) - Number(this.planet(a[1]) === herePlanet));
     const exact = lm.find(([n]) => n === word);
     if (exact) return exact[1];
+    const rooms = [...w.rooms.values()].filter((r) => r.zone !== 'ghost' && !r.floor);
+    const exactRoom = rooms.filter((r) => r.name === word)
+      .sort((a, b) => (Number(this.planet(b.id) === herePlanet) - Number(this.planet(a.id) === herePlanet))
+        || ((b.zone === here?.zone) - (a.zone === here?.zone)))[0];
+    if (exactRoom) return exactRoom.id;
+    // 支援門派名／familyId／師父名（精確匹配優先於部分地標或房名）
+    const sectRoom = w.d.sect?.resolveRoom?.(word, herePlanet);
+    if (sectRoom) return sectRoom;
     const part = lm.find(([n]) => n.includes(word) || word.includes(n));
     if (part) return part[1];
-    const rooms = [...w.rooms.values()].filter((r) => r.zone !== 'ghost' && !r.floor);
-    const byName = rooms.filter((r) => r.name === word || r.name.includes(word));
+    const byName = rooms.filter((r) => r.name.includes(word));
     byName.sort((a, b) => (Number(this.planet(b.id) === herePlanet) - Number(this.planet(a.id) === herePlanet))
       || ((b.zone === here?.zone) - (a.zone === here?.zone)));
     return byName[0]?.id || null;

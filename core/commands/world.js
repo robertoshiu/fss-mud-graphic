@@ -14,9 +14,10 @@ function shopkeeper(me) {
 
 export default [
   {
-    name: 'quest', aliases: ['任務'], free: true, usage: 'quest [cancel]', help: '查看任務日誌；quest cancel 放棄師門任務。',
+    name: 'quest', aliases: ['任務'], free: true, usage: 'quest [cancel [門派名]]', help: '查看任務日誌；quest cancel [門派名] 放棄師門任務。',
     fn(me, arg, w) {
-      if (arg === 'cancel') return w.d.quest.cancelSect(me);
+      const m = /^(?:cancel|放棄)(?:\s+(.+))?$/i.exec(String(arg || '').trim());
+      if (m) return w.d.quest.cancelSect(me, m[1] || '');
       w.d.quest.log(me);
     },
   },
@@ -234,7 +235,7 @@ export default [
     // 網頁客戶端要求重送面板資料；不產生文字輸出
     name: 'ui', free: true, hidden: true, help: '（網頁客戶端內部使用）',
     fn(me, arg, w) {
-      const panel = ['inv', 'skills', 'quest', 'shop', 'map'].includes(arg) ? arg : null;
+      const panel = ['inv', 'skills', 'quest', 'sects', 'shop', 'map'].includes(arg) ? arg : null;
       w.d.ui.push(me, panel, true);
     },
   },
