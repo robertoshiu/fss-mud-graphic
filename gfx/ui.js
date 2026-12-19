@@ -2,7 +2,7 @@
 // 畫面直接讀核心的物件狀態；要改變狀態一律送出遊戲指令，跟文字版玩家輸入的完全一樣。
 
 import { Item, Living, Npc, Player } from '../core/entity.js';
-import { REALMS, FAMILIES, ORIGINS } from '../core/realms.js';
+import { REALMS, FAMILIES, ORIGINS, EXTRA_SECT_WORLDS, SECT_TOTAL_SLOTS } from '../core/realms.js';
 import { getRealmInfo } from '../core/daemons/leveling.js';
 import { fanrenStageOf } from '../core/fanren-realms.js';
 import { DIR_NAMES, strip } from '../core/text.js';
@@ -1522,7 +1522,7 @@ export class UI {
     const activeWorld = this.sectTab.startsWith('w:') ? worlds.find((x) => x.name === this.sectTab.slice(2)) : null;
     const summary = activeWorld
       ? `${activeWorld.name}名額：已拜 ${activeWorld.used}/${activeWorld.limit} 門（全服 ${d.joinedCount}/${d.totalSlots} 門）`
-      : `全服師門進度：已拜 ${d.joinedCount}/${d.totalSlots} 門（苦境武林、俠客古道、風雲城可拜 2 門）`;
+      : `全服師門進度：已拜 ${d.joinedCount}/${d.totalSlots} 門（${EXTRA_SECT_WORLDS.join('、')}可拜 2 門）`;
     body.innerHTML = `<p class="muted">${esc(summary)}</p>
       <input id="sect-search" class="sect-search" type="search" value="${esc(this.sectFilter || '')}" placeholder="搜尋門派、師父、武功或絕招名…" aria-label="搜尋師門">
       <div class="subtabs" id="sect-tabs" role="tablist" aria-label="師門世界分類"></div>
@@ -1885,7 +1885,7 @@ export class UI {
       <li>旅店、神殿、門派客房、異界入口可以 🛏 休息（補滿並吃飽喝足，實力 20 以下免費）；麥田、酒館、碼頭等地方可以 💼 打工</li>
       <li>地圖上紅框是危險區域、橘框要小心（會主動攻擊的敵人比你強）；自動走路會繞開，非經過不可時先問你</li>
       <li>人物旁的 Lv 是等級；輸給誰之後 30 回合內不能再戰，差太多會標「不可挑戰」。「可切磋請教」的高人會配合你的實力過招並指點</li>
-      <li>不同世界可以同時拜師（共 97 個門派、最多同時保有 13 門師門）；師門武功與絕招全部保留（help family）</li>
+      <li>不同世界可以同時拜師（共 ${Object.keys(FAMILIES).length} 個門派、最多同時保有 ${SECT_TOTAL_SLOTS} 門師門，${EXTRA_SECT_WORLDS.join('、')}可拜 2 門）；師門武功與絕招全部保留（help family）</li>
       <li>模擬玩家（青綠棋子）會在各世界走動練功：點它可以查看完整狀態（inspect），或找它結盟討伐比你高 5 級以上的敵人（ally）</li>
       <li>雙手可以各拿一把劍或刀（右手、左手）；背包分頁可依兵器、防具、丹藥食物、秘笈書籍與其他篩選，同類物品可以「全部賣掉」</li>
       <li>任務分頁有「進行中」、各個世界與「已完成」：進行中會列出已接的任務與所在世界可接的劇情支線</li>

@@ -22,6 +22,14 @@ function probe() {
   }
 }
 
+// localStorage 已滿時給出友善訊息（與文字版同一套提示），而不是直接冒出瀏覽器原始錯誤。
+function storageQuotaError(e) {
+  const quota = e?.name === 'QuotaExceededError' || e?.code === 22 || e?.code === 1014;
+  return new Error(quota
+    ? '瀏覽器儲存空間不足（localStorage 已滿），這次進度沒有寫入；請先按「匯出」備份，並刪除不需要的舊存檔。'
+    : `無法寫入 localStorage：${e?.message || e}`);
+}
+
 export class BrowserStorage extends MemoryStorage {
   constructor() {
     super({ passwordless: true });
@@ -36,8 +44,12 @@ export class BrowserStorage extends MemoryStorage {
 
   async savePlayer(id, data) {
     if (!this.persistent) return super.savePlayer(id, data);
-    localStorage.setItem(`${PREFIX}p:${id}`, JSON.stringify(data));
-    localStorage.setItem(`${PREFIX}last`, id);
+    try {
+      localStorage.setItem(`${PREFIX}p:${id}`, JSON.stringify(data));
+      localStorage.setItem(`${PREFIX}last`, id);
+    } catch (e) {
+      throw storageQuotaError(e);
+    }
     this.writeTextMirror(id, data);
   }
 
@@ -58,7 +70,11 @@ export class BrowserStorage extends MemoryStorage {
 
   async saveState(obj) {
     if (!this.persistent) return super.saveState(obj);
-    localStorage.setItem(`${PREFIX}state`, JSON.stringify(obj));
+    try {
+      localStorage.setItem(`${PREFIX}state`, JSON.stringify(obj));
+    } catch (e) {
+      throw storageQuotaError(e);
+    }
   }
 
   lastId() {
