@@ -1,13 +1,13 @@
 // 瀏覽器存檔：localStorage。圖形版用自己的前綴，另外可以匯入文字版（fss-mud:）的角色。
 
 import { MemoryStorage } from '../core/storage-memory.js';
+import { ED, PREFIX, TEXT_PREFIX } from './edition.js';
 import {
   SAVE_PREFIX, buildSavePackage, serializeSavePackage, parseSavePackage,
   mergeSaveEntries, isManagedSaveKey, isPlayerSaveKey,
 } from './save-transfer.js';
 
-export const PREFIX = 'fss-gfx:';
-export const TEXT_PREFIX = 'fss-mud:';
+export { PREFIX, TEXT_PREFIX };
 // 圖形版進度另存一份文字版格式：文字版帳戶代號後面加大寫 V。
 export const MIRROR_SUFFIX = 'V';
 
@@ -138,7 +138,7 @@ export class BrowserStorage extends MemoryStorage {
     } catch {
       throw new Error('文字版存檔格式損壞，請回到文字版重新存檔。');
     }
-    if (!d || typeof d !== 'object' || !d.name) throw new Error('這不是星團群俠錄的文字版角色存檔。');
+    if (!d || typeof d !== 'object' || !d.name) throw new Error(`這不是《${ED.title}》的文字版角色存檔。`);
     // 以帳戶代號為準：文字版舊存檔的 id 欄位若和鍵名不同，登入時才不會對不上。
     d.id = id;
     localStorage.setItem(`${PREFIX}p:${id}`, JSON.stringify(d));
@@ -152,7 +152,7 @@ export class BrowserStorage extends MemoryStorage {
 
   importPlayer(json) {
     const d = JSON.parse(json);
-    if (!d || typeof d !== 'object' || !/^[a-z]{3,12}$/.test(d.id || '') || !d.name) throw new Error('這不是星團群俠錄的角色存檔。');
+    if (!d || typeof d !== 'object' || !/^[a-z]{3,12}$/.test(d.id || '') || !d.name) throw new Error(`這不是《${ED.title}》的角色存檔。`);
     if (this.persistent) localStorage.setItem(`${PREFIX}p:${d.id}`, JSON.stringify(d));
     else this.players.set(d.id, JSON.stringify(d));
     this.writeTextMirror(d.id, d);

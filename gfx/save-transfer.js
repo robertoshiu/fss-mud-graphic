@@ -12,7 +12,9 @@
 export const SAVE_APP = 'fss-mud';
 export const SAVE_KIND = 'single-player-save';
 export const SAVE_VERSION = 1;
-export const SAVE_PREFIX = 'fss-mud:';
+import { TEXT_PREFIX as SAVE_PREFIX } from './edition.js';
+
+export { SAVE_PREFIX };
 
 // localStorage 中屬於「存檔」的鍵：角色、世界狀態、上次登入角色。
 // fss-mud:ui:*（字級／面板等偏好）與 fss-mud:probe 不匯出，也不在匯入時被清掉。

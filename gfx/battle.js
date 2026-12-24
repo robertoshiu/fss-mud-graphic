@@ -3,9 +3,13 @@
 import { classifyLiving, drawToken } from './tokens.js';
 import { strip } from '../core/text.js';
 import { iconSvg } from './icons.js';
+import { T } from './edition.js';
+import { prefs } from './dom.js';
 import { perfCatLabel, perfCatOf, perfCategories } from './performs.js';
 
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = (s) => String(T(s)).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+const SZ = 128; // 棋子的畫布大小
 
 export class Battle {
   constructor(root, game, ui) {
@@ -20,7 +24,7 @@ export class Battle {
     this.actKey = '';
     this.perfCat = '';
     root.innerHTML = `
-      <div class="bt-title">— 交 鋒 —</div>
+      <div class="bt-scene" aria-hidden="true"></div><div class="bt-title">— 交 鋒 —</div>
       <div class="bt-stage"><div class="bt-side" data-side="ally"></div><div class="bt-vs">VS</div><div class="bt-side" data-side="foe"></div></div>
       <div class="bt-log"></div>
       <div class="bt-actions"></div>`;
@@ -47,6 +51,35 @@ export class Battle {
       const f = this.fighters.get(t.uid);
       if (f) this.float(f, result === 'dodge' ? '閃避' : '招架', 'miss');
     });
+    // 每一擊：出手的人往前衝一下，暴擊的數字放大（事件來自核心的 duel，見 game.js）
+    game.on('strike', ({ kind, a, t, crit }) => {
+      if (!this.active) return;
+      const from = a && this.fighters.get(a.uid);
+      const to = t && this.fighters.get(t.uid);
+      if (from && from !== to && kind !== 'down') this.lunge(from);
+      if (to && crit) to.crit = true;
+    });
+  }
+
+  lunge(f) {
+    if (!f.el.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const d = f.el.parentElement === this.allyEl ? 1 : -1;
+    f.el.querySelector('canvas').animate([{ transform: 'none' }, { transform: `translate(${d * 30}px,-10px) rotate(${d * 8}deg)`, offset: 0.4 }, { transform: 'none' }], { duration: 260, easing: 'ease-out' });
+  }
+
+  // 蓄力環：走完就是出手。伺服器心跳的時間由核心算好
+  ring(f, l) {
+    const D = this.game.world.d.duel;
+    const at = l.charging && D ? D.strikeAt(l) : undefined;
+    const key = at === undefined ? '' : `${l.chargedAt}:${at}`;
+    if (key === f.ringKey) return;
+    f.ringKey = key;
+    f.el.querySelector('.fring')?.remove();
+    if (!key) return;
+    const now = this.game.world.pulses;
+    const total = at === null ? 2000 : (at - (l.chargedAt ?? now)) * 250;
+    const left = at === null ? 1000 : (at - now) * 250;
+    f.el.insertAdjacentHTML('beforeend', `<svg class="fring${at === null ? ' held' : ''}" viewBox="0 0 120 120" style="--ring:${total}ms;--ring-skip:${left - total}ms"><circle class="b" cx="60" cy="60" r="54" pathLength="100"/><circle class="f" cx="60" cy="60" r="54" pathLength="100"/></svg>`);
   }
 
   // 戰鬥中的文字（最後幾行）
@@ -104,6 +137,8 @@ export class Battle {
     const target = p.targets.find((x) => x.env && x.unconscious <= 0) || p.targets[0];
     for (const f of this.fighters.values()) f.el.classList.toggle('target', f.l === target);
     this.actions(p);
+    // 對方在蓄力而你還沒架起防禦：把「防禦」點亮
+    this.actEl.querySelector('[data-cmd="defend"]')?.classList.toggle('urge', foes.some((x) => x.charging) && !(p.guard > 0));
   }
 
   sync(l, parent, viewer) {
@@ -116,7 +151,7 @@ export class Battle {
       parent.appendChild(el);
       const cv = el.querySelector('canvas');
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      cv.width = cv.height = Math.round(84 * dpr);
+      cv.width = cv.height = Math.round(SZ * dpr);
       const ctx = cv.getContext('2d');
       ctx.scale(dpr, dpr);
       f = { l, el, ctx, hp: null, key: '' };
@@ -128,23 +163,19 @@ export class Battle {
     const key = `${info.ring}|${info.boss}|${charging}|${l.unconscious > 0}|${l.level}|${!!l.spar}`;
     if (key !== f.key) {
       f.key = key;
-      f.ctx.clearRect(0, 0, 84, 84);
-      drawToken(f.ctx, info, 42, 40, 30, { glow: charging ? '#ff3b30' : null });
-      if (l.unconscious > 0) {
-        f.ctx.font = '22px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
-        f.ctx.textAlign = 'center';
-        f.ctx.fillText('💫', 42, 12);
-      }
+      f.ctx.clearRect(0, 0, SZ, SZ);
+      drawToken(f.ctx, info, SZ / 2, SZ * 0.47, SZ * 0.36, { glow: charging ? '#ff3b30' : null });
       const tag = l.rank === 'boss' ? '《首領》' : l.rank === 'elite' ? '《菁英》' : '';
       // NPC 標出等級；切磋中的高人會收斂到和你相當的等級
       const lv = !l.isPlayer && !l.isFatima && l.level ? ` <small class="lv">Lv${l.level}</small>` : '';
-      const spar = l.spar ? ' <small class="c-HIG">切磋</small>' : '';
+      const spar = `${l.spar ? ' <small class="c-HIG">切磋</small>' : ''}${l.unconscious > 0 ? ' <small class="c-HIR">昏迷</small>' : ''}`;
       f.el.querySelector('.fnm').innerHTML = `${esc(tag)}${esc(l.name)}${lv}${spar}`;
       f.el.querySelector('.fnm').style.color = l === viewer ? '#ffd36a' : info.diff ? info.ring : '';
       f.el.classList.toggle('charging', !!charging);
       f.el.querySelector('.charge')?.remove();
       if (charging) f.el.insertAdjacentHTML('afterbegin', `<div class="charge">⚠ 蓄力：${esc(charging)}</div>`);
     }
+    this.ring(f, l);
     const m = l.mech;
     const hp = m ? m.hp : l.hp;
     const max = m ? m.maxHp : l.maxHp;
@@ -158,7 +189,8 @@ export class Battle {
     if (f.hp !== null && hp !== f.hp) {
       const d = hp - f.hp;
       if (d < 0) {
-        this.float(f, `${d}`, -d >= max * 0.15 ? 'big' : 'dmg');
+        this.float(f, `${d}`, f.crit ? 'crit' : -d >= max * 0.15 ? 'big' : 'dmg');
+        f.crit = false;
         f.el.classList.remove('hit');
         void f.el.offsetWidth;
         f.el.classList.add('hit');
@@ -209,6 +241,9 @@ export class Battle {
     this.logEl.innerHTML = '';
     this.actKey = '';
     this.root.hidden = false;
+    const room = this.game.player?.room();
+    const box = this.root.querySelector('.bt-scene');
+    box.innerHTML = room && prefs.get('scene', 'auto') !== 'off' ? `<div class="sc">${this.ui.sceneHtml(room, { wide: box.clientWidth > box.clientHeight * 2.7, lite: true })}</div>` : '';
   }
 
   hide() {

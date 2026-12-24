@@ -7,8 +7,26 @@ import { UI, prefs } from './ui.js';
 import { Title } from './title.js';
 import { strip, DIR_ALIASES } from '../core/text.js';
 import { iconSvg } from './icons.js';
+import { Solid } from './solid.js';
+import { COMPASS, Moments, cssVar } from './moments.js';
+import { ART, COIN, ED, WUXIA } from './edition.js';
 
 const $ = (s) => document.querySelector(s);
+
+// 武俠版：換上名稱、色票與用語（樣式在 style.css 的 .wuxia）
+if (WUXIA) {
+  document.documentElement.classList.add('wuxia');
+  document.title = `${ED.title}・圖形版`;
+  $('.title-name').textContent = ED.title;
+  $('#title-sub').textContent = `${ED.subtitle}　｜　圖形版`;
+  $('#title-lede').innerHTML = ED.opening.split('\n').map((x) => x.trim()).join('<br>');
+  $('#create-go').textContent = '踏進江湖';
+  $('#hud-coin').title = COIN;
+  $('.hotbar [data-open="nation"]').remove();
+  $('.hotbar [data-open="atlas"] span').textContent = '輿圖';
+}
+const mark = COMPASS.build($('#title-mark'), { art: ART, get: cssVar });
+mark.tilt(50, -24);
 
 // 快捷列與地圖工具列換成一致的線條圖示（index.html 保留原本的 emoji 作為無 JS 後備）
 const HOTBAR_ICONS = {
@@ -33,7 +51,11 @@ $('#btn-zoomout').innerHTML = iconSvg('minus');
 
 const game = new Game();
 const ui = new UI(game);
+const wheelPref = () => prefs.get('wheel', 'auto');
 const map = new MapView($('#map'), game, {
+  mode: prefs.get('mapmode', 'iso') === 'flat' ? 'flat' : 'iso',
+  mini: prefs.get('mini', true),
+  wheelPref,
   onLiving: (l, x, y) => ui.openLivingMenu(l, x, y),
   onSelf: (x, y) => ui.openSelfMenu(x, y),
   onItem: (it, x, y) => ui.openItemMenu(it, x, y, false),
@@ -41,6 +63,60 @@ const map = new MapView($('#map'), game, {
   onHover: (h, x, y) => ui.mapHover(h, x, y),
 });
 const battle = new Battle($('#battle'), game, ui);
+const moments = new Moments($('#moment'));
+game.on('moment', (d) => moments.from(d));
+
+// ---------- 地圖的三種畫法 ----------
+let solid = null; // 第一次切到 3D 才建立
+let mode = map.mode;
+function setMode(m, quiet = false) {
+  if (m === 'solid' && !solid) {
+    try {
+      solid = new Solid($('#map3d'), $('#map-tags'), map, {
+        wheelPref,
+        onNorth: (deg) => $('#map-north').style.setProperty('--north', `${deg.toFixed(1)}deg`),
+        onFail: (why) => {
+          ui.toast(why, 'warn', 7000);
+          setMode('iso');
+        },
+      });
+    } catch (e) {
+      console.warn('[圖形版] 3D 地圖無法使用', e);
+      if (!quiet) ui.toast('這台裝置不支援 3D 地圖，改用 2.5D。', 'warn');
+      m = 'iso';
+    }
+  }
+  mode = m;
+  prefs.set('mapmode', m);
+  if (m !== 'solid') map.setMode(m);
+  else map.setMode('iso');
+  solid?.show(m === 'solid');
+  $('#map').hidden = m === 'solid';
+  $('#map-north').className = `map-north ${m}`;
+  $('#map-north').style.setProperty('--north', m === 'iso' ? '60deg' : '0deg');
+  document.querySelectorAll('[data-mode]').forEach((b) => {
+    b.classList.toggle('on', b.dataset.mode === m);
+    b.setAttribute('aria-pressed', String(b.dataset.mode === m));
+  });
+}
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+  setMode(b.dataset.mode);
+  tip(true);
+}));
+// 操作提示：第一次玩、換畫法時出現幾秒
+let tipTimer = 0;
+function tip(force) {
+  const touch = window.matchMedia('(hover: none)').matches;
+  const text = mode === 'solid' ? (touch ? '單指轉動，兩指移動與縮放' : '拖曳轉動，兩指滑動移動，捏合或滾輪縮放')
+    : touch ? '拖曳移動，兩指縮放，點格子走過去' : '兩指滑動或拖曳移動，捏合或滾輪縮放，點格子走過去';
+  if (!force && prefs.get('tipped')) return;
+  prefs.set('tipped', true);
+  const el = $('#map-tip');
+  el.textContent = text;
+  el.hidden = false;
+  clearTimeout(tipTimer);
+  tipTimer = setTimeout(() => (el.hidden = true), 6000);
+}
 let playing = false;
 let looping = false;
 
@@ -48,6 +124,8 @@ const title = new Title(game, {
   onPlay() {
     $('#game').hidden = false;
     playing = true;
+    setMode(prefs.get('mapmode', 'iso'), true);
+    tip(false);
     map.reveal = !!prefs.get('reveal', false);
     map.resize();
     map.recenter();
@@ -63,6 +141,9 @@ const title = new Title(game, {
 
 ui.onPrefs = () => {
   map.reveal = !!prefs.get('reveal', false);
+  map.showMini = prefs.get('mini', true) !== false;
+  ui.sceneKey = '';
+  ui.roomSig = '';
 };
 game.rivals.enabled = prefs.get('rivals', true) !== false;
 ui.onLogout = async () => {
@@ -81,9 +162,9 @@ game.on('text', (t) => {
       ui.toast(s.replace(/真的要.*$/, '').trim(), 'warn', 7000);
       continue;
     }
-    const pay = s.match(/賺到 (\d+) 星團幣/);
+    const pay = s.match(/賺到 (\d+) (?:星團幣|銀兩|兩)/);
     if (pay) {
-      ui.toast(`💼 打工賺到 ${pay[1]} 星團幣`, 'gold');
+      ui.toast(`💼 打工賺到 ${pay[1]} ${COIN}`, 'gold');
       continue;
     }
     if (/氣血、精神、內力全滿，肚子也飽了/.test(s)) {
@@ -94,7 +175,7 @@ game.on('text', (t) => {
       ui.toast(`🤺 ${s.length > 90 ? `${s.slice(0, 88)}…` : s}`, 'gold', 8000);
       continue;
     }
-    if (/^星團的守護化解了這次死劫/.test(s)) {
+    if (/化解了這次死劫/.test(s)) {
       ui.toast(`✨ ${s}`, 'gold', 9000);
       continue;
     }
@@ -158,9 +239,14 @@ function escapeHtml(s) {
 }
 
 // ---------- 地圖工具列 ----------
-$('#btn-center').addEventListener('click', () => map.recenter());
-$('#btn-zoomin').addEventListener('click', () => map.setZoom(map.zoom * 1.2));
-$('#btn-zoomout').addEventListener('click', () => map.setZoom(map.zoom / 1.2));
+const zoomBy = (f) => (mode === 'solid' ? solid.zoom(f) : map.setZoom(map.zoom * f));
+const center = () => {
+  map.recenter();
+  solid?.recenter();
+};
+$('#btn-center').addEventListener('click', center);
+$('#btn-zoomin').addEventListener('click', () => zoomBy(1.2));
+$('#btn-zoomout').addEventListener('click', () => zoomBy(1 / 1.2));
 $('#btn-questnav').addEventListener('click', () => game.send('travel quest'));
 $('#btn-stopwalk').addEventListener('click', () => {
   game.stopWalk();
@@ -173,7 +259,7 @@ const KEYS = {
   Numpad8: 'north', Numpad2: 'south', Numpad4: 'west', Numpad6: 'east', Numpad7: 'northwest', Numpad9: 'northeast', Numpad1: 'southwest', Numpad3: 'southeast',
   PageUp: 'up', PageDown: 'down',
 };
-const OPEN = { i: 'inventory', k: 'skills', j: 'quest', g: 'guide', m: 'atlas', n: 'nation', c: 'character', h: 'help' };
+const OPEN = { i: 'inventory', k: 'skills', j: 'quest', g: 'guide', m: 'atlas', ...(WUXIA ? {} : { n: 'nation' }), c: 'character', h: 'help' };
 document.addEventListener('keydown', (e) => {
   if (!playing) return;
   if (e.key === 'Escape') {
@@ -200,6 +286,20 @@ document.addEventListener('keydown', (e) => {
     $('#cmd').focus();
     return;
   }
+  // Shift＋方向鍵移動地圖；＋、－ 縮放；0 回到自己身上
+  const pan = e.shiftKey && { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[e.key];
+  if (pan) {
+    e.preventDefault();
+    if (mode === 'solid') solid.pan(-pan[0] * 90, -pan[1] * 90);
+    else map.panBy(pan[0] * 90, pan[1] * 90);
+    return;
+  }
+  if (!e.code.startsWith('Numpad') && ['+', '=', '-', '0'].includes(e.key)) {
+    e.preventDefault();
+    if (e.key === '0') center();
+    else zoomBy(e.key === '-' ? 1 / 1.2 : 1.2);
+    return;
+  }
   const dir = KEYS[e.code] || KEYS[e.key] || (e.code.startsWith('Numpad') ? null : KEYS[e.key.toLowerCase()]);
   if (dir) {
     e.preventDefault();
@@ -221,7 +321,8 @@ document.addEventListener('keydown', (e) => {
 function loop(now) {
   if (playing && game.player) {
     try {
-      map.frame(now);
+      if (mode === 'solid') map.solidFrame(now, solid);
+      else map.frame(now);
       ui.updateHud();
       ui.updateRoom(now);
       battle.update(now);
@@ -248,4 +349,6 @@ const fs = prefs.get('fs');
 if (fs) document.documentElement.style.setProperty('--fs', `${fs}px`);
 
 game.boot().then(() => title.show());
-window.FSS_GFX = { game, map, ui };
+moments.play({ kind: 'login', title: ED.title, sub: ED.subtitle, ms: prefs.get('seen') ? 600 : 1600 });
+prefs.set('seen', true);
+window.FSS_GFX = { game, map, ui, moments, get solid() { return solid; }, get mode() { return mode; } };

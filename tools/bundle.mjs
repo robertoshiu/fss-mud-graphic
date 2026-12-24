@@ -4,6 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { editionDef } from '../core/editions.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
@@ -23,7 +24,7 @@ function parseClause(clause) {
   if (before) out.def = before.replace(/,$/, '').trim();
   if (brace) {
     for (const part of brace[1].split(',').map((s) => s.trim()).filter(Boolean)) {
-      const m = part.match(/^(\w+)(?:\s+as\s+(\w+))?$/);
+      const m = part.match(/^([\w$]+)(?:\s+as\s+([\w$]+))?$/);
       if (!m) throw new Error(`看不懂的 import：${part}`);
       out.named.push([m[1], m[2] || m[1]]);
     }
@@ -45,15 +46,21 @@ export function transform(src, file, resolve) {
     if (c.named.length) lines.push(`const { ${c.named.map(([a, b]) => (a === b ? a : `${a}: ${b}`)).join(', ')} } = ${req};`);
     return lines.join(' ');
   });
+  // 只為了執行的模組：import './x.js';
+  code = code.replace(/^import\s+'([^']+)';?[ \t]*$/gm, (_, spec) => {
+    const target = resolve(spec);
+    deps.push(target);
+    return `__require(${JSON.stringify(target)});`;
+  });
   if (/^import\s/m.test(code)) throw new Error(`${file} 有打包器看不懂的 import`);
   code = code.replace(/^export\s+default\s+/gm, '__exports.default = ');
-  code = code.replace(/^export\s+((?:async\s+)?function\*?|class|const|let)\s+(\w+)/gm, (_, kw, name) => {
+  code = code.replace(/^export\s+((?:async\s+)?function\*?|class|const|let)\s+([\w$]+)/gm, (_, kw, name) => {
     exportsList.push([name, name]);
     return `${kw} ${name}`;
   });
   code = code.replace(/^export\s*\{([^}]*)\};?[ \t]*$/gm, (_, list) => {
     for (const part of list.split(',').map((s) => s.trim()).filter(Boolean)) {
-      const m = part.match(/^(\w+)(?:\s+as\s+(\w+))?$/);
+      const m = part.match(/^([\w$]+)(?:\s+as\s+([\w$]+))?$/);
       exportsList.push([m[1], m[2] || m[1]]);
     }
     return '';
@@ -87,10 +94,22 @@ export async function bundle(entry) {
   return out;
 }
 
-export async function buildPage() {
+export async function buildPage(edition = 'full') {
+  const ed = editionDef(edition);
   const js = await bundle('gfx/main.js');
   const read = async (f) => LF(await fs.readFile(path.join(ROOT, f), 'utf8'));
-  const [html, css, icon] = await Promise.all([read('gfx/index.html'), read('gfx/style.css'), read('gfx/icon.svg')]);
+  let [html, css, icon] = await Promise.all([read('gfx/index.html'), read('gfx/style.css'), read(edition === 'full' ? 'gfx/icon.svg' : `gfx/icon-${edition}.svg`)]);
+  if (edition !== 'full') {
+    html = html.replace('<html lang="zh-Hant">', `<html lang="zh-Hant" class="${edition}">`)
+      .replace(/<title>[^<]*<\/title>/, `<title>${ed.title}・圖形版</title>`)
+      .replace(/(<meta name="claude:search" content=")[^"]*/, `$1${ed.title}圖形版：${ed.client.description}。地圖可以切換平面、等角與立體沙盤，有背包、商店、武功與任務面板。`)
+      .replace(/(apple-mobile-web-app-title" content=")[^"]*/, `$1${ed.title}`)
+      .replace(/(theme-color" content=")[^"]*/, '$1#47120b')
+      .replace('</head>', `<script>window.FSS_EDITION = '${edition}';</script>\n</head>`);
+    // 標題楷體內嵌，離線也看得到
+    const font = (await fs.readFile(path.join(ROOT, `gfx/fonts/${edition}-kai.woff2`))).toString('base64');
+    css += `\n@font-face { font-family: "Luopan Kai"; font-weight: 400 700; font-display: swap; src: url("data:font/woff2;base64,${font}") format("woff2"); }\n`;
+  }
   const safe = (s) => s.replace(/<\/script/gi, '<\\/script');
   const iconUri = `data:image/svg+xml,${encodeURIComponent(icon.trim())}`;
   const page = html
@@ -102,15 +121,17 @@ export async function buildPage() {
 }
 
 async function main() {
-  const page = await buildPage();
   const dist = path.join(ROOT, 'dist');
   const site = path.join(dist, 'site');
-  await fs.mkdir(site, { recursive: true });
-  await fs.writeFile(path.join(dist, 'fss-mud-graphic.html'), page, 'utf8');
-  // GitHub Pages 用的網站目錄
-  await fs.writeFile(path.join(site, 'index.html'), page, 'utf8');
+  // 星團版放網站根目錄，武俠版《壬申羅盤令》放 wuxia/
+  for (const [edition, file, dir] of [['full', 'fss-mud-graphic.html', site], ['wuxia', 'wuxia-graphic.html', path.join(site, 'wuxia')]]) {
+    const page = await buildPage(edition);
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(path.join(dist, file), page, 'utf8');
+    await fs.writeFile(path.join(dir, 'index.html'), page, 'utf8');
+    console.log(`已輸出 dist/${file} 與 ${rel(dir)}/（${(Buffer.byteLength(page) / 1024).toFixed(0)} KB）`);
+  }
   await fs.writeFile(path.join(site, '.nojekyll'), '', 'utf8');
-  console.log(`已輸出 dist/fss-mud-graphic.html 與 dist/site/（${(Buffer.byteLength(page) / 1024).toFixed(0)} KB）`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

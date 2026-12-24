@@ -1,4 +1,6 @@
-// 區域地圖：用 canvas 畫出目前區域的地塊、道路、人物棋子與任務指標。可拖曳、縮放，點格子就走過去。
+// 區域地圖：用 canvas 畫出目前區域的地塊、道路、人物棋子與任務指標，點格子就走過去。
+// 兩種畫法共用同一套資料與操作：flat（平面方格）、iso（等角地塊，gfx/art/isomap.js）。第三種「沙盤」在 solid.js。
+// 觸控板：兩指滑動移動、捏合縮放；滑鼠：拖曳移動、滾輪縮放；右下角的小地圖可以直接點。
 
 import { layoutZone, VEC } from './layout.js';
 import { terrainOf, roomIcon, paintTile, PALETTE, roundRect } from './terrain.js';
@@ -6,6 +8,19 @@ import { classifyLiving, drawToken } from './tokens.js';
 import { Living, Item } from '../core/entity.js';
 import { nationColor } from './nations.js';
 import { iconDataUri, itemIconName, labelParts } from './icons.js';
+import { WheelSense } from './wheel.js';
+import { T, WUXIA } from './edition.js';
+import { altitudes } from '../core/content/terrain.js';
+import './art/isomap.js';
+
+const ISO = globalThis.FSS_ISO;
+export const IK = 1.9; // 等角地塊的放大倍率（isomap 的單位 → 地圖單位）
+const ISO_W = ISO.A * IK; // 相鄰兩間房的水平距離；房名的寬度以它為上限，預設大小就不會互相蓋住
+const HALF_W = 2 * ISO.T * ISO.A * IK;
+const HALF_H = 2 * ISO.T * ISO.B * IK;
+const ALT = 0.55; // 高度打折：山路仍看得出高低，但房名不會被擠在一起
+export const DEFAULT_ZOOM = { flat: 1.1, iso: 1.05 };
+const ZOOM = [0.35, 2.6];
 
 export const TILE = 96;
 const GAP = 42;
@@ -24,7 +39,12 @@ export class MapView {
     this.ctx = canvas.getContext('2d');
     this.game = game;
     this.hooks = hooks;
-    this.zoom = window.innerWidth < 760 ? 0.9 : 1.1;
+    this.mode = hooks.mode || 'iso';
+    this.zoom = this.startZoom();
+    this.wheel = new WheelSense(hooks.wheelPref);
+    this.showMini = hooks.mini !== false;
+    this.centers = new Map();
+    this.mini = null;
     this.cam = { x: 0, y: 0 };
     this.follow = true;
     this.zoneId = null;
@@ -78,12 +98,118 @@ export class MapView {
 
   // 以螢幕座標 (sx, sy) 為中心縮放：該點底下的世界座標保持不動
   setZoom(z, sx = this.W / 2, sy = this.H / 2) {
-    const nz = Math.max(0.4, Math.min(2.2, z));
+    const nz = Math.max(ZOOM[0], Math.min(ZOOM[1], z));
     if (nz === this.zoom) return;
     const before = this.toWorld(sx, sy);
     this.zoom = nz;
     this.cam.x = before.x - (sx - this.W / 2) / nz;
     this.cam.y = before.y - (sy - this.H / 2) / nz;
+  }
+
+  // 一開始的大小：每一格的房名都放得下、讀得到
+  startZoom() {
+    const z = DEFAULT_ZOOM[this.mode] || 1;
+    return window.innerWidth < 760 ? z * 0.9 : z;
+  }
+
+  get iso() {
+    return this.mode === 'iso';
+  }
+
+  // 換畫法：位置重算，鏡頭回到自己身上
+  setMode(m) {
+    if (m === this.mode) return;
+    this.mode = m;
+    this.zoom = this.startZoom();
+    this.place();
+    this.anim = null;
+    this.hoverPath = null;
+    this.hover = null;
+    const at = this.roomId && this.center(this.roomId);
+    if (at) {
+      this.pos = { ...at };
+      this.cam = { ...at };
+    }
+    this.follow = true;
+  }
+
+  // 每間房在地圖上的中心點，以及等角用的地貌與高度
+  place() {
+    this.centers = new Map();
+    this.sceneKey = '';
+    this.boundsKey = '';
+    this.fresh = true;
+    if (!this.lay) return;
+    const w = this.world;
+    const rooms = [...this.lay.pos.keys()].map((id) => w.room(id));
+    this.looks = new Map(rooms.map((r) => [r.id, w.d.here.scene(r)]));
+    const alt = altitudes(rooms, this.looks);
+    this.alt = new Map([...alt].map(([id, a]) => [id, a * ALT]));
+    for (const [id, q] of this.lay.pos) {
+      let c;
+      if (this.mode === 'flat') c = roomCenter(q);
+      else {
+        const [x, y] = ISO.project(q.x, q.y, this.alt.get(id));
+        c = { x: x * IK, y: y * IK };
+      }
+      this.centers.set(id, c);
+    }
+  }
+
+  // 等角的地塊清單（走過的＋鄰近還沒去的）；走過的地方變多時才重算
+  scene(visited, near) {
+    const key = `${visited.size}|${near.size}|${this.roomId}|${this.anim ? 1 : 0}`;
+    if (key === this.sceneKey) return this.tilesIso;
+    this.sceneKey = key;
+    const known = (id) => visited.has(id) || near.has(id);
+    const rooms = [...visited, ...near].map((id) => {
+      const q = this.lay.pos.get(id);
+      return { id, gx: q.x, gy: q.y, alt: this.alt.get(id), k: 1, ...this.looks.get(id), fog: visited.has(id) ? '' : '#3a4452', stage: id === this.roomId };
+    });
+    const links = this.lay.edges.filter((e) => known(e.from) && known(e.to) && (visited.has(e.from) || visited.has(e.to))).map((e) => ({ a: e.from, b: e.to, dash: e.kind === 'vertical' }));
+    this.tilesIso = ISO.prepare(rooms, links);
+    return this.tilesIso;
+  }
+
+  // 認得的房間（走過的＋鄰近的）占多大；鏡頭與小地圖都以它為準
+  measure(visited, near) {
+    const key = `${this.zoneId}|${this.mode}|${visited.size}|${near.size}`;
+    if (key === this.boundsKey) return;
+    this.boundsKey = key;
+    const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    for (const ids of [visited, near]) {
+      for (const id of ids) {
+        const c = this.center(id);
+        b.x0 = Math.min(b.x0, c.x); b.x1 = Math.max(b.x1, c.x);
+        b.y0 = Math.min(b.y0, c.y); b.y1 = Math.max(b.y1, c.y);
+      }
+    }
+    if (b.x1 >= b.x0) this.bounds = b;
+  }
+
+  // 鏡頭該看哪裡：整張放得下就置中；放不下就跟著目標，但不滑到地圖外面
+  aim(x, y) {
+    const b = this.bounds;
+    if (!b) return { x, y };
+    const [px, top, bot] = this.iso ? [HALF_W + 16, 78, HALF_H + 44] : [TILE / 2 + 14, TILE / 2 + 16, TILE / 2 + 30];
+    const axis = (v, lo, hi, size) => (hi - lo <= size ? (lo + hi) / 2 : Math.max(lo + size / 2, Math.min(hi - size / 2, v)));
+    const head = 56 / this.zoom; // 上方工具列蓋住的高度
+    return { x: axis(x, b.x0 - px, b.x1 + px, this.W / this.zoom), y: axis(y, b.y0 - top - head, b.y1 + bot + 26 / this.zoom, this.H / this.zoom) };
+  }
+
+  // 自己移動地圖時可以多滑出去半個畫面，邊緣的房間也能拉到中間看
+  clampCam() {
+    const b = this.bounds;
+    if (!b) return;
+    this.cam.x = Math.max(b.x0, Math.min(b.x1, this.cam.x));
+    this.cam.y = Math.max(b.y0, Math.min(b.y1, this.cam.y));
+  }
+
+  panBy(dx, dy) {
+    this.follow = false;
+    this.cam.x += dx / this.zoom;
+    this.cam.y += dy / this.zoom;
+    this.clampCam();
   }
 
   // 世界座標 ↔ 螢幕座標
@@ -108,15 +234,21 @@ export class MapView {
       this.zoneId = room.zone;
       this.lay = layoutZone(this.world, room.zone);
       this.tiles.clear();
+      this.place();
       this.roomId = null;
       this.hoverPath = null;
     }
     if (room.id !== this.roomId) {
-      const to = roomCenter(this.lay.pos.get(room.id) || { x: 0, y: 0 });
+      const to = this.center(room.id) || { x: 0, y: 0 };
       if (this.roomId && this.pos) this.anim = { from: { ...this.pos }, to, t0: now, dur: 260 };
       else {
         this.pos = { ...to };
         this.cam = { ...to };
+      }
+      // 看別的地方時不搶鏡頭；自己走到畫面邊緣才跟上
+      if (!this.follow) {
+        const s = this.toScreen(to.x, to.y);
+        if (s.x < this.W * 0.12 || s.x > this.W * 0.88 || s.y < this.H * 0.15 || s.y > this.H * 0.85) this.follow = true;
       }
       this.roomId = room.id;
       this.snap.at = 0;
@@ -218,12 +350,15 @@ export class MapView {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawSky(ctx, now);
     if (!room || !this.lay) return;
-    if (this.follow && !this.drag) {
-      const k = Math.min(1, dt * 7);
-      this.cam.x += (this.pos.x - this.cam.x) * k;
-      this.cam.y += (this.pos.y - this.cam.y) * k;
-    }
     const { visited, near } = this.known();
+    this.measure(visited, near);
+    if (this.follow && !this.drag) {
+      const k = this.fresh ? 1 : Math.min(1, dt * 7);
+      const to = this.aim(this.pos.x, this.pos.y);
+      this.cam.x += (to.x - this.cam.x) * k;
+      this.cam.y += (to.y - this.cam.y) * k;
+      this.fresh = false;
+    }
     const snap = this.snapshot(now, visited);
     const quest = this.questTarget(now);
     this.hits = [];
@@ -235,6 +370,14 @@ export class MapView {
       const c = this.center(id);
       return c.x + TILE / 2 >= viewA.x && c.x - TILE / 2 <= viewB.x && c.y + TILE / 2 >= viewA.y && c.y - TILE / 2 <= viewB.y;
     };
+    const night = room.outdoor && this.world.d.nature.isNight();
+    if (this.iso) {
+      const s = this.dpr * this.zoom * IK;
+      ctx.save();
+      ctx.scale(IK, IK);
+      ISO.paint(ctx, this.scene(visited, near), { night, s, box: [viewA.x / IK - 20, viewA.y / IK - 30, viewB.x / IK + 20, viewB.y / IK + 40] });
+      ctx.restore();
+    }
     this.drawEdges(ctx, visited);
     this.drawOuts(ctx, visited, quest, now);
     this.drawPath(ctx, now);
@@ -244,29 +387,254 @@ export class MapView {
     this.drawHere(ctx, room, snap.get(room.id), now);
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     this.drawWeather(ctx, room, dt, now);
+    this.drawNames(ctx, [...visited].filter((id) => id === room.id || inView(id)), [...near].filter(inView), room.id, quest.room);
+    this.drawMini(ctx, visited, near, room.id, quest.room);
+  }
+
+  // 沙盤模式：這裡只更新資料，畫面交給 solid.js
+  solidFrame(now, solid) {
+    this.last = now;
+    const room = this.syncPlayer(now);
+    if (!room || !this.lay) return;
+    const { visited, near } = this.known();
+    solid.frame(room, visited, near, this.questTarget(now));
   }
 
   drawSky(ctx, now) {
     const pal = this.zoneId ? PALETTE[terrainOf(this.world.room(this.roomId) || {})] : null;
     const g = ctx.createRadialGradient(this.W * 0.5, this.H * 0.4, 10, this.W * 0.5, this.H * 0.5, Math.max(this.W, this.H) * 0.8);
-    g.addColorStop(0, pal ? shade(pal.dark, -0.55) : '#0b1020');
-    g.addColorStop(1, '#04060c');
+    g.addColorStop(0, WUXIA ? '#17393d' : pal ? shade(pal.dark, -0.55) : '#0b1020');
+    g.addColorStop(1, WUXIA ? '#081618' : '#04060c');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, this.W, this.H);
+    if (WUXIA) this.drawHills(ctx);
     const ox = -this.cam.x * 0.06;
     const oy = -this.cam.y * 0.06;
     for (const s of this.stars) {
       const x = (((s.x + ox) % this.W) + this.W) % this.W;
       const y = (((s.y + oy) % this.H) + this.H) % this.H;
-      ctx.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(now / 900 + s.tw));
-      ctx.fillStyle = '#cfe3ff';
+      ctx.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(now / 900 + s.tw)) * (WUXIA ? 0.3 : 1);
+      ctx.fillStyle = WUXIA ? '#e9dcb8' : '#cfe3ff';
       ctx.fillRect(x, y, s.r, s.r);
     }
     ctx.globalAlpha = 1;
   }
 
+  // 武俠版的底：兩層遠山，跟著鏡頭慢慢移
+  drawHills(ctx) {
+    for (const [k, h, col] of [[0.05, 0.42, 'rgba(38,78,80,0.28)'], [0.1, 0.27, 'rgba(24,54,57,0.42)']]) {
+      const off = this.cam.x * k * this.zoom;
+      const base = this.H;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(0, base);
+      for (let x = 0; x <= this.W + 24; x += 24) {
+        const t = (x + off) / 150 + k * 90;
+        ctx.lineTo(x, base - this.H * h * (0.55 + 0.25 * Math.sin(t) + 0.14 * Math.sin(t * 2.3 + 1) + 0.06 * Math.sin(t * 5.1)));
+      }
+      ctx.lineTo(this.W + 24, base);
+      ctx.fill();
+    }
+  }
+
   center(id) {
-    return roomCenter(this.lay.pos.get(id));
+    return this.centers.get(id);
+  }
+
+  // 等角的菱形外框；front＝只畫靠前的兩邊（不會切過房子）
+  diamond(ctx, c, k = 1, front = false) {
+    ctx.beginPath();
+    if (front) {
+      ctx.moveTo(c.x - HALF_W * k, c.y);
+      ctx.lineTo(c.x, c.y + HALF_H * k);
+      ctx.lineTo(c.x + HALF_W * k, c.y);
+      return;
+    }
+    ISO.diamond(c.x / IK, c.y / IK, k).forEach(([x, y], i) => (i ? ctx.lineTo(x * IK, y * IK) : ctx.moveTo(x * IK, y * IK)));
+    ctx.closePath();
+  }
+
+  badge(ctx, x, y, r, fill, stroke, icon, color, text) {
+    ctx.fillStyle = fill;
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    if (icon) return this.drawIcon(ctx, icon, x, y, r * 1.25, color);
+    ctx.fillStyle = color;
+    ctx.font = `bold ${Math.round(r * 1.3)}px ${SANS}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    return ctx.fillText(text, x, y + 0.5);
+  }
+
+  // 等角房間上的標記：地塊由 ISO.paint 先畫好，這裡畫外框、圓牌與人物小點
+  drawRoomIso(ctx, room, snap, here) {
+    const c = this.center(room.id);
+    const S = this.world.d.service;
+    const danger = S ? S.dangerFor(this.game.player, room.id) : null;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (danger) {
+      ctx.strokeStyle = danger === 'deadly' ? '#ff5a4a' : '#ffb03a';
+      ctx.lineWidth = danger === 'deadly' ? 4.5 : 3.5;
+      this.diamond(ctx, { x: c.x, y: c.y + 1 }, 1.03, true);
+      ctx.stroke();
+    }
+    if (here) {
+      ctx.strokeStyle = `rgba(255,218,130,${0.65 + 0.35 * Math.sin(performance.now() / 330)})`;
+      ctx.lineWidth = 4;
+      this.diamond(ctx, c, 1.08);
+      ctx.stroke();
+    } else if (this.hover?.kind === 'room' && this.hover.data === room.id) this.drawHoverRing(ctx, c);
+    if (room.has('claimable')) this.drawTerritory(ctx, room, c.x - TILE / 2 - 6, c.y - TILE / 2 - 14, true);
+    if (!here && snap?.livings.length) {
+      const list = snap.livings.slice(0, 6);
+      list.forEach(({ l, info }, i) => {
+        const t = (i + 1) / (list.length + 1);
+        ctx.fillStyle = l.isPlayer ? '#7fd1ff' : info.ring;
+        ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(c.x - HALF_W * 0.62 + HALF_W * 1.24 * t, c.y + HALF_H * (0.72 - Math.abs(t - 0.5) * 0.75), info.boss ? 5.5 : 4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fill();
+      });
+    }
+    this.hits.push({ kind: 'room', iso: true, x: c.x, y: c.y, data: room.id });
+  }
+
+  // 房名前面的小圖示：任務、設施、可以休息或打工（最多三個）
+  signs(room) {
+    const S = this.world.d.service;
+    const mark = this.snap.rooms.get(room.id)?.mark;
+    const icon = room.has('claimable') ? null : roomIcon(room, this.world);
+    const out = [];
+    if (mark) out.push([null, mark]);
+    if (icon) out.push([labelParts(icon).icon || 'box', '#ffd98a']);
+    if (S?.canRestHere(room)) out.push(['bed', '#a8f0bd']);
+    else if (S?.jobAt(room)) out.push(['briefcase', '#a6dcf2']);
+    return out.slice(0, 3);
+  }
+
+  // 房名：每一格都寫，字的大小固定在看得清楚的範圍，不隨縮小變小；太長就分兩行
+  drawNames(ctx, ids, fogs, hereId, questId) {
+    const base = this.startZoom();
+    const f = Math.max(12.5, Math.min(18, 13.5 * Math.sqrt(this.zoom / base)));
+    const col = (this.iso ? ISO_W : STEP) * this.zoom;
+    const per = Math.max(2, Math.floor((col - 8) / f));
+    const taken = [];
+    const rank = (id) => (id === hereId ? 0 : id === questId ? 1 : 2);
+    const order = [...ids.map((id) => [id, rank(id), false]), ...fogs.map((id) => [id, 3, true])].sort((a, b) => a[1] - b[1]);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    this.named = 0;
+    for (const [id, r, fog] of order) {
+      const c = this.center(id);
+      const at = this.toScreen(c.x, c.y + (this.iso ? HALF_H + 4 : TILE / 2 + 3));
+      const room = this.world.room(id);
+      const signs = fog || !this.iso ? [] : this.signs(room);
+      const sw = signs.length * (f + 3);
+      const lines = splitName(T(room.name), Math.max(2, Math.min(per, Math.floor((col * 1.12 - 10 - sw) / f))));
+      ctx.font = `${r === 0 ? 'bold ' : ''}${f}px ${SANS}`;
+      const w = Math.max(...lines.map((s) => ctx.measureText(s).width)) + 10 + sw;
+      const h = lines.length * f * 1.22 + 4;
+      const clash = (y) => taken.some((b) => at.x - w / 2 < b[2] && at.x + w / 2 > b[0] && y < b[3] && y + h > b[1]);
+      let y = at.y;
+      if (clash(y)) {
+        const alt = [10, -12, 18, -20].map((d) => at.y + d).find((q) => !clash(q));
+        if (alt !== undefined) y = alt;
+        else if (this.zoom < base * 0.8 && r > 1) continue; // 刻意縮小看全圖時才略過
+      }
+      taken.push([at.x - w / 2, y, at.x + w / 2, y + h]);
+      this.named++;
+      ctx.fillStyle = r === 0 ? 'rgba(224,184,110,0.96)' : fog ? 'rgba(8,12,16,0.55)' : 'rgba(7,14,16,0.82)';
+      roundRect(ctx, at.x - w / 2, y, w, h, 6);
+      ctx.fill();
+      ctx.fillStyle = r === 0 ? '#1d1408' : fog ? 'rgba(200,212,214,0.75)' : r === 1 ? '#ffd98a' : '#eef4f0';
+      lines.forEach((s, i) => ctx.fillText(s, at.x + sw / 2, y + 2 + f * 1.22 * (i + 0.5)));
+      signs.forEach(([icon, color], i) => {
+        const x = at.x - w / 2 + 4 + (f + 3) * (i + 0.5);
+        if (icon) return this.drawIcon(ctx, icon, x, y + h / 2, f + 1, r === 0 ? '#1d1408' : color);
+        ctx.fillStyle = '#d8432b';
+        ctx.beginPath();
+        ctx.arc(x, y + h / 2, f * 0.58, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `bold ${f * 0.92}px ${SANS}`;
+        return ctx.fillText(color, x, y + h / 2 + 0.5);
+      });
+    }
+  }
+
+  // 小地圖：整區放不下時出現在左下角，點或拖就把鏡頭移過去
+  drawMini(ctx, visited, near, hereId, questId) {
+    this.mini = null;
+    const b = this.bounds;
+    if (!this.showMini || !b || visited.size + near.size < 9) return;
+    const pad = this.iso ? 90 : 80;
+    const bw = b.x1 - b.x0 + pad * 2;
+    const bh = b.y1 - b.y0 + pad * 2;
+    if (bw * this.zoom <= this.W && bh * this.zoom <= this.H) return;
+    const small = this.W < 560;
+    const k = Math.min((small ? 104 : 176) / bw, (small ? 74 : 124) / bh);
+    const w = bw * k;
+    const h = bh * k;
+    const x = 10;
+    const y = this.H - h - 10;
+    const at = (c) => [x + (c.x - b.x0 + pad) * k, y + (c.y - b.y0 + pad) * k];
+    this.mini = { x, y, w, h, k, pad };
+    ctx.fillStyle = 'rgba(6,14,16,0.82)';
+    ctx.strokeStyle = 'rgba(176,138,72,0.85)';
+    ctx.lineWidth = 1;
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.save();
+    roundRect(ctx, x, y, w, h, 8);
+    ctx.clip();
+    const d = Math.max(2.4, Math.min(6, (this.iso ? HALF_W : TILE / 2) * k));
+    for (const [ids, a] of [[near, 0.35], [visited, 1]]) {
+      ctx.globalAlpha = a;
+      for (const id of ids) {
+        const [px, py] = at(this.center(id));
+        const L = this.looks.get(id);
+        ctx.fillStyle = a < 1 ? '#7f8b98' : ISO.topOf(L.terrain, L.prop);
+        ctx.fillRect(px - d / 2, py - d / 2, d, d);
+      }
+    }
+    ctx.globalAlpha = 1;
+    const v0 = at(this.toWorld(0, 0));
+    const v1 = at(this.toWorld(this.W, this.H));
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(v0[0], v0[1], v1[0] - v0[0], v1[1] - v0[1]);
+    for (const [id, col] of [[questId, '#ff7452'], [hereId, '#ffd36a']]) {
+      if (!id || !this.centers.has(id)) continue;
+      const [px, py] = at(this.center(id));
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#1a0f04';
+      ctx.beginPath();
+      ctx.arc(px, py, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  miniAt(pt) {
+    const m = this.mini;
+    return !!m && pt.x >= m.x && pt.x <= m.x + m.w && pt.y >= m.y && pt.y <= m.y + m.h;
+  }
+
+  miniGo(pt) {
+    const m = this.mini;
+    if (!m) return;
+    this.follow = false;
+    this.cam = { x: (pt.x - m.x) / m.k + this.bounds.x0 - m.pad, y: (pt.y - m.y) / m.k + this.bounds.y0 - m.pad };
+    this.clampCam();
   }
 
   drawEdges(ctx, visited) {
@@ -276,19 +644,22 @@ export class MapView {
       const b = this.center(e.to);
       const road = PALETTE[terrainOf(this.world.room(visited.has(e.from) ? e.from : e.to))].road;
       ctx.lineCap = 'round';
+      if (this.iso && e.kind !== 'vertical') continue;
       if (e.kind === 'vertical') {
         ctx.setLineDash([6, 7]);
         ctx.strokeStyle = 'rgba(230,195,106,0.65)';
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
+        if (!this.iso) {
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
         ctx.setLineDash([]);
         // 上下相疊的房間：標記放在名稱標籤下方的空隙，免得蓋住字
         const stacked = Math.abs(b.y - a.y) > Math.abs(b.x - a.x);
         const mx = (a.x + b.x) / 2;
-        const my = stacked ? Math.min(a.y, b.y) + TILE / 2 + 32 : (a.y + b.y) / 2;
+        const my = stacked && !this.iso ? Math.min(a.y, b.y) + TILE / 2 + 32 : (a.y + b.y) / 2;
         ctx.fillStyle = '#141c30';
         ctx.beginPath();
         ctx.arc(mx, my, 9.5, 0, Math.PI * 2);
@@ -334,14 +705,16 @@ export class MapView {
     for (const o of this.lay.outs) {
       if (!visited.has(o.from)) continue;
       const c = this.center(o.from);
-      const v = VEC[o.dir] || (o.dir === 'up' || o.dir === 'enter' ? [0.7, -0.7] : [-0.7, 0.7]);
+      const v0 = VEC[o.dir] || (o.dir === 'up' || o.dir === 'enter' ? [0.7, -0.7] : [-0.7, 0.7]);
+      const v = this.iso ? ISO.project(v0[0], v0[1]) : v0;
+      const reach = this.iso ? HALF_W * 0.62 + 6 : TILE * 0.5;
       const len = Math.hypot(v[0], v[1]);
       const ux = v[0] / len;
       const uy = v[1] / len;
-      const sx = c.x + ux * TILE * 0.5;
-      const sy = c.y + uy * TILE * 0.5;
-      const ex = c.x + ux * (TILE * 0.5 + 34);
-      const ey = c.y + uy * (TILE * 0.5 + 34);
+      const sx = c.x + ux * reach;
+      const sy = c.y + uy * reach;
+      const ex = c.x + ux * (reach + 34);
+      const ey = c.y + uy * (reach + 34);
       const isQuest = quest.exit && quest.exit.from === o.from && quest.exit.dir === o.dir;
       ctx.strokeStyle = isQuest ? '#ffd36a' : 'rgba(127,209,255,0.8)';
       ctx.lineWidth = 5;
@@ -360,8 +733,8 @@ export class MapView {
       ctx.closePath();
       ctx.fill();
       const zname = this.world.zones.get(o.zone)?.name || o.zone;
-      const label = (this.world.room(o.to)?.name || zname).slice(0, 8);
-      ctx.font = `11px ${SANS}`;
+      const label = `往 ${T(this.world.room(o.to)?.name || zname).split('・').pop().slice(0, 8)}`;
+      ctx.font = `12.5px ${SANS}`;
       const tw = ctx.measureText(label).width;
       const lx = ex + ux * 22;
       const ly = ey + uy * 22;
@@ -390,6 +763,12 @@ export class MapView {
 
   drawFog(ctx, id) {
     const c = this.center(id);
+    if (this.iso) {
+      this.badge(ctx, c.x, c.y, 13, 'rgba(12,20,26,0.75)', 'rgba(200,212,220,0.45)', null, 'rgba(225,233,238,0.85)', '？');
+      if (this.hover?.kind === 'room' && this.hover.data === id) this.drawHoverRing(ctx, c);
+      this.hits.push({ kind: 'room', iso: true, x: c.x, y: c.y, data: id });
+      return;
+    }
     ctx.save();
     roundRect(ctx, c.x - TILE / 2, c.y - TILE / 2, TILE, TILE, TILE * 0.12);
     ctx.fillStyle = '#141a2b';
@@ -412,18 +791,22 @@ export class MapView {
   drawHoverRing(ctx, c) {
     ctx.strokeStyle = 'rgba(127,209,255,0.9)';
     ctx.lineWidth = 2.5;
+    if (this.iso) {
+      this.diamond(ctx, c, 1.1);
+      return ctx.stroke();
+    }
     roundRect(ctx, c.x - TILE / 2 - 4, c.y - TILE / 2 - 4, TILE + 8, TILE + 8, TILE * 0.16);
     ctx.stroke();
   }
 
   // 萬王之王的據點：格子外框染上國家顏色，左上角插一面旗（自己國家的旗上有金星，無主是灰旗）
-  drawTerritory(ctx, room, x, y) {
+  drawTerritory(ctx, room, x, y, bare = false) {
     const w = this.world;
     const nid = w.state.claims?.[room.id];
     const n = nid ? w.state.nations[nid] : null;
     const color = n ? nationColor(w, nid) : '#8a93a6';
     const mine = n && nid === this.game.player?.nation;
-    if (n) {
+    if (n && !bare) {
       ctx.save();
       ctx.strokeStyle = color;
       ctx.globalAlpha = 0.85;
@@ -483,6 +866,7 @@ export class MapView {
   }
 
   drawRoom(ctx, room, snap, here) {
+    if (this.iso) return this.drawRoomIso(ctx, room, snap, here);
     const c = this.center(room.id);
     const x = c.x - TILE / 2;
     const y = c.y - TILE / 2;
@@ -550,20 +934,6 @@ export class MapView {
       ctx.textBaseline = 'middle';
       ctx.fillText(snap.mark, x + 13, y + TILE - 12);
     }
-    // 房間名稱
-    if (this.zoom >= 0.72 || here) {
-      const short = room.name.includes('・') && room.name.length > 8 ? room.name.split('・').pop() : room.name;
-      const name = short.length > 9 ? short.slice(0, 8) + '…' : short;
-      ctx.font = `${here ? 'bold ' : ''}12px ${SANS}`;
-      const tw = ctx.measureText(name).width;
-      ctx.fillStyle = here ? 'rgba(60,44,10,0.92)' : 'rgba(8,10,18,0.78)';
-      roundRect(ctx, c.x - tw / 2 - 6, y + TILE + 3, tw + 12, 18, 9);
-      ctx.fill();
-      ctx.fillStyle = here ? '#ffd36a' : '#d2d9e6';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(name, c.x, y + TILE + 12.5);
-    }
     // 其他房間裡的人物：小點
     if (!here && snap?.livings.length) {
       const list = snap.livings.slice(0, 7);
@@ -593,10 +963,11 @@ export class MapView {
       const shown = list.slice(0, 10);
       const r = shown.length <= 5 ? 13 : shown.length <= 8 ? 11 : 9.5;
       const R = TILE * 0.29;
+      const [rx, ry] = this.iso ? [HALF_W * 0.62, HALF_H * 0.62] : [R, R];
       shown.forEach(({ l, info }, i) => {
         const a = -Math.PI / 2 - Math.PI / 4 + (i / Math.max(shown.length, 6)) * Math.PI * 2;
-        const x = c.x + Math.cos(a) * R;
-        const y = c.y + Math.sin(a) * R;
+        const x = c.x + Math.cos(a) * rx;
+        const y = c.y + Math.sin(a) * ry - (this.iso ? 5 : 0);
         const max = l.mech ? l.mech.maxHp : l.maxHp;
         const hp = l.mech ? l.mech.hp : l.hp;
         const hurt = hp < max;
@@ -618,8 +989,8 @@ export class MapView {
       // 地上的物品：圓形徽章＋依品質著色的線條圖示
       const items = groupItems(snap.items).slice(0, 4);
       items.forEach((g, i) => {
-        const x = c.x - TILE * 0.36 + i * 17;
-        const y = c.y + TILE * 0.36;
+        const x = this.iso ? c.x - 26 + i * 19 : c.x - TILE * 0.36 + i * 17;
+        const y = c.y + (this.iso ? HALF_H * 0.86 : TILE * 0.36);
         const q = g[0].quality || 'common';
         const color = q === 'legend' ? '#ffd166' : q === 'rare' ? '#9cc2ff' : q === 'fine' ? '#8fe8a4' : '#e2e8f2';
         ctx.fillStyle = 'rgba(8,10,18,0.7)';
@@ -652,10 +1023,11 @@ export class MapView {
     if (!quest.room) return;
     const c = this.center(quest.room);
     const bounce = Math.abs(Math.sin(now / 300)) * 8;
-    const y = c.y - TILE / 2 - 12 - bounce;
+    const top = this.iso ? 82 : TILE / 2;
+    const y = c.y - top - 12 - bounce;
     ctx.fillStyle = 'rgba(0,0,0,0.4)';
     ctx.beginPath();
-    ctx.ellipse(c.x, c.y - TILE / 2 + 4, 10 - bounce / 3, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x, c.y - top + 4, 10 - bounce / 3, 3, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.save();
     ctx.shadowColor = 'rgba(255,211,106,0.85)';
@@ -702,7 +1074,7 @@ export class MapView {
       return;
     }
     const night = nature.isNight();
-    if (night) {
+    if (night && !this.iso) {
       ctx.fillStyle = 'rgba(6,10,40,0.38)';
       ctx.fillRect(0, 0, this.W, this.H);
     }
@@ -767,6 +1139,13 @@ export class MapView {
     const { x, y } = this.toWorld(sx, sy);
     for (let i = this.hits.length - 1; i >= 0; i--) {
       const h = this.hits[i];
+      if (h.iso) {
+        // 菱形地面，加上屋頂那一塊
+        const dx = Math.abs(x - h.x);
+        const dy = y - h.y;
+        if (dx / HALF_W + Math.abs(dy) / HALF_H <= 1 || (dx < HALF_W * 0.5 && dy < 0 && dy > -46)) return h;
+        continue;
+      }
       if (h.r !== undefined ? Math.hypot(x - h.x, y - h.y) <= h.r : x >= h.x && x <= h.x + h.w && y >= h.y && y <= h.y + h.h) return h;
     }
     return null;
@@ -781,6 +1160,10 @@ export class MapView {
     cv.addEventListener('pointerdown', (e) => {
       cv.setPointerCapture?.(e.pointerId);
       this.pointers.set(e.pointerId, local(e));
+      if (this.pointers.size === 1 && this.miniAt(local(e))) {
+        this.miniDrag = true;
+        return this.miniGo(local(e));
+      }
       if (this.pointers.size === 1) this.drag = { start: local(e), cam: { ...this.cam }, moved: false };
       else if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
@@ -792,10 +1175,13 @@ export class MapView {
     cv.addEventListener('pointermove', (e) => {
       const pt = local(e);
       if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, pt);
+      if (this.miniDrag) return this.miniGo(pt);
       if (this.pinch && this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
         this.setZoom(this.pinch.zoom * (Math.hypot(a.x - b.x, a.y - b.y) / Math.max(1, this.pinch.d)), mid.x, mid.y);
+        if (this.pinch.mid) this.panBy(this.pinch.mid.x - mid.x, this.pinch.mid.y - mid.y); // 兩指一起移動
+        this.pinch.mid = mid;
         return;
       }
       if (this.drag) {
@@ -809,6 +1195,7 @@ export class MapView {
         if (this.drag.moved) {
           this.cam.x = this.drag.cam.x - dx / this.zoom;
           this.cam.y = this.drag.cam.y - dy / this.zoom;
+          this.clampCam();
         }
         return;
       }
@@ -823,6 +1210,10 @@ export class MapView {
       const pt = local(e);
       this.pointers.delete(e.pointerId);
       if (this.pointers.size < 2) this.pinch = null;
+      if (this.miniDrag) {
+        this.miniDrag = false;
+        return;
+      }
       const d = this.drag;
       if (this.pointers.size === 0) {
         this.drag = null;
@@ -839,9 +1230,24 @@ export class MapView {
     cv.addEventListener('wheel', (e) => {
       e.preventDefault();
       const pt = local(e);
+      const w = this.wheel.read(e);
+      if (w.kind === 'pan') return this.panBy(w.dx, w.dy);
       this.follow = false;
-      this.setZoom(this.zoom * Math.exp(-e.deltaY * 0.0015), pt.x, pt.y);
+      return this.setZoom(this.zoom * w.factor, pt.x, pt.y);
     }, { passive: false });
+    // Safari 的觸控板捏合不走 wheel，另外有手勢事件
+    let g0 = 1;
+    cv.addEventListener('gesturestart', (e) => {
+      e.preventDefault();
+      g0 = this.zoom;
+    });
+    cv.addEventListener('gesturechange', (e) => {
+      e.preventDefault();
+      const pt = local(e);
+      this.follow = false;
+      this.setZoom(g0 * e.scale, pt.x, pt.y);
+    });
+    cv.addEventListener('gestureend', (e) => e.preventDefault());
   }
 
   click(pt, e) {
@@ -858,18 +1264,34 @@ export class MapView {
       if (p.room().id === o.from) return game.send(o.dir, { echo: false });
       return game.walkTo(o.from).then((ok) => ok && game.send(o.dir, { echo: false }));
     }
-    if (h.kind === 'room') {
-      const here = p.room();
-      if (h.data === here.id) return this.hooks.onRoom?.(here, e.clientX, e.clientY);
-      const dir = Object.keys(here.exits).find((d) => here.exits[d] === h.data);
-      if (dir) return game.send(dir, { echo: false });
-      return game.walkTo(h.data);
-    }
+    if (h.kind === 'room') this.goRoom(h.data, e);
+  }
+
+  // 點房間：腳下的看一看，隔壁的走過去，遠的自動尋路
+  goRoom(id, e) {
+    const game = this.game;
+    const here = game.player.room();
+    if (id === here.id) return this.hooks.onRoom?.(here, e.clientX, e.clientY);
+    const dir = Object.keys(here.exits).find((d) => here.exits[d] === id);
+    if (dir) return game.send(dir, { echo: false });
+    return game.walkTo(id);
   }
 
   recenter() {
     this.follow = true;
+    this.zoom = this.startZoom();
   }
+}
+
+// 房名分行：同一區的「揚州・古渡口」只寫後半；一行 per 個字，最多兩行
+export function splitName(name, per) {
+  const a = [...String(name || '').split('・').pop()];
+  if (a.length <= per) return [a.join('')];
+  if (a.length <= per * 2) {
+    const n = Math.ceil(a.length / 2);
+    return [a.slice(0, n).join(''), a.slice(n).join('')];
+  }
+  return [a.slice(0, per).join(''), `${a.slice(per, per * 2 - 1).join('')}…`];
 }
 
 function groupItems(list) {
