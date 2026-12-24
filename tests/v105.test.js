@@ -157,7 +157,7 @@ test('圖形版前端適配：戰鬥療傷走 exert recover、吃藥不寫死丹
   assert.match(battle, /data-cmd="exert recover"/, '運功療傷按鈕');
   assert.match(battle, /data-cmd="eat \$\{esc\(kw\)\}"/, '療傷丹藥按鈕依背包實際丹藥送出 eat');
   assert.ok(!/data-cmd="eat salve"/.test(battle), '不寫死 eat salve');
-  assert.match(ui, /EXTRA_SECT_WORLDS/, '師門面板名額由核心 realms 決定');
+  assert.match(ui, /w\.ed\.extraSectWorlds/, '師門面板名額由核心 realms 決定');
   assert.ok(!/苦境武林、俠客古道、風雲城可拜 2 門/.test(ui), '不再寫死三個加拜世界');
   assert.ok(!/最多同時保有 13 門師門/.test(ui), '說明文字同步 15 門師門');
 });

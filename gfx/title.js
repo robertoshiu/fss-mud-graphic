@@ -1,11 +1,12 @@
 // 標題畫面：星空動畫、角色清單、建立角色（天賦滑桿、出身卡片）、匯入存檔。
 
-import { REALMS, FAMILIES, ORIGINS } from '../core/realms.js';
+import { REALMS } from '../core/realms.js';
+import { ED, WUXIA, T } from './edition.js';
 import { drawToken, sealChar } from './tokens.js';
 import { iconSvg } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = (s) => String(T(s) ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 export class Title {
   constructor(game, { onPlay }) {
@@ -53,7 +54,7 @@ export class Title {
     const list = st.listPlayers();
     const box = $('#char-list');
     box.innerHTML = '';
-    if (!list.length) box.innerHTML = '<div class="char-empty">還沒有角色。建立一個，從星墜村開始你的旅程吧。</div>';
+    if (!list.length) box.innerHTML = `<div class="char-empty">還沒有角色。建立一個，從${WUXIA ? '柳溪鎮' : '星墜村'}開始你的旅程吧。</div>`;
     for (const c of list) {
       box.appendChild(this.charButton(c, '繼續 ›', () => this.play(() => this.game.login(c.id))));
     }
@@ -75,12 +76,12 @@ export class Title {
     drawToken(ctx, { kind: 'player', role: 'self', glyph: sealChar(c.name), ring: '#ffd36a' }, 24, 23, 19);
     b.appendChild(cv);
     const names = c.families && typeof c.families === 'object'
-      ? [...new Set(Object.values(c.families).map((s) => FAMILIES[s?.family]?.name).filter(Boolean))]
+      ? [...new Set(Object.values(c.families).map((s) => this.game.world.ed.families[s?.family]?.name).filter(Boolean))]
       : [];
-    const fam = names.length ? names.join('、') : FAMILIES[c.family]?.name || '無門無派';
+    const fam = names.length ? names.join('、') : this.game.world.ed.families[c.family]?.name || '無門無派';
     const loc = this.game.world.room(c.location)?.name || '';
     b.insertAdjacentHTML('beforeend', `<div><div class="nm">${esc(c.name)} <span class="muted">${esc(c.id)}</span></div>
-      <div class="meta">${esc(REALMS[c.realm]?.name || '')}・${esc(fam)}・經驗 ${Number(c.exp || 0).toLocaleString()}${loc ? `・${esc(loc)}` : ''}</div></div><div class="go">${esc(goLabel)}</div>`);
+      <div class="meta">${esc(ED.realmNames ? ED.realmNames[c.realm || 0] : REALMS[c.realm]?.name || '')}・${esc(fam)}・經驗 ${Number(c.exp || 0).toLocaleString()}${loc ? `・${esc(loc)}` : ''}</div></div><div class="go">${esc(goLabel)}</div>`);
     b.addEventListener('click', onClick);
     return b;
   }
@@ -226,7 +227,7 @@ export class Title {
   renderOrigins() {
     const box = $('#origins');
     box.innerHTML = '';
-    for (const [k, o] of Object.entries(ORIGINS)) {
+    for (const [k, o] of Object.entries(ED.origins)) {
       const b = document.createElement('button');
       b.type = 'button';
       b.className = `origin ${k === this.origin ? 'on' : ''}`;
@@ -257,6 +258,56 @@ export class Title {
     };
     this.skyResize = resize;
     resize();
+    // 武俠版：月夜遠山，薄霧慢慢飄
+    const ink = (now) => {
+      if (!this.running) return;
+      const sky = ctx.createLinearGradient(0, 0, 0, H);
+      sky.addColorStop(0, '#0a1a20');
+      sky.addColorStop(0.55, '#17393d');
+      sky.addColorStop(1, '#0a1517');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, W, H);
+      const mx = W * 0.82;
+      const my = H * 0.2;
+      const halo = ctx.createRadialGradient(mx, my, 20, mx, my, 190);
+      halo.addColorStop(0, 'rgba(244,234,200,0.34)');
+      halo.addColorStop(1, 'rgba(244,234,200,0)');
+      ctx.fillStyle = halo;
+      ctx.fillRect(mx - 190, my - 190, 380, 380);
+      ctx.fillStyle = '#f1e6c4';
+      ctx.beginPath();
+      ctx.arc(mx, my, 34, 0, Math.PI * 2);
+      ctx.fill();
+      for (const s of stars) {
+        if (s.y > H * 0.5) continue;
+        ctx.globalAlpha = 0.25 + 0.4 * Math.abs(Math.sin(now / 1500 + s.t));
+        ctx.fillStyle = '#e9dcb8';
+        ctx.fillRect(s.x, s.y, s.r, s.r);
+      }
+      ctx.globalAlpha = 1;
+      for (const [base, amp, len, col, seed] of [[0.62, 0.2, 260, '#1d4649', 1], [0.74, 0.17, 190, '#14353a', 4], [0.88, 0.15, 140, '#0b2024', 9]]) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (let x = 0; x <= W + 16; x += 16) {
+          const q = x / len + seed;
+          ctx.lineTo(x, H * (base - amp * (0.5 + 0.3 * Math.sin(q) + 0.15 * Math.sin(q * 2.7 + seed) + 0.05 * Math.sin(q * 7))));
+        }
+        ctx.lineTo(W + 16, H);
+        ctx.fill();
+        const fx = ((now / 60 + seed * 300) % (W + 900)) - 450;
+        const fog = ctx.createRadialGradient(0, 0, 10, 0, 0, 420);
+        fog.addColorStop(0, 'rgba(190,220,214,0.1)');
+        fog.addColorStop(1, 'rgba(190,220,214,0)');
+        ctx.save();
+        ctx.translate(fx, H * base);
+        ctx.scale(1, 0.16);
+        ctx.fillStyle = fog;
+        ctx.fillRect(-420, -420, 840, 840);
+        ctx.restore();
+      }
+      requestAnimationFrame(ink);
+    };
     const draw = (now) => {
       if (!this.running) return;
       const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -299,6 +350,6 @@ export class Title {
       ctx.shadowBlur = 0;
       requestAnimationFrame(draw);
     };
-    requestAnimationFrame(draw);
+    requestAnimationFrame(WUXIA ? ink : draw);
   }
 }

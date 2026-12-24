@@ -3,7 +3,7 @@
 
 import { createWorld, restoreState } from '../core/index.js';
 import { Session } from '../core/session.js';
-import { ORIGINS } from '../core/realms.js';
+import { EDITION, WUXIA } from './edition.js';
 import { BrowserStorage, PREFIX } from './storage.js';
 import { Rivals } from './nations.js';
 
@@ -14,8 +14,9 @@ export class Game {
     this.storage = opts.storage || new BrowserStorage();
     this.world = createWorld({
       storage: this.storage,
+      edition: EDITION,
       seed: opts.seed,
-      config: { cometEveryMin: 60, cometLastMin: 10, ...(opts.config || {}) },
+      config: { cometEveryMin: WUXIA ? 0 : 60, cometLastMin: 10, ...(opts.config || {}) },
       logger: opts.logger || ((...a) => console.warn('[world]', ...a)),
     });
     this.handlers = new Map();
@@ -47,13 +48,13 @@ export class Game {
 
   async boot() {
     await restoreState(this.world);
-    this.rivals.seed();
+    if (!WUXIA) this.rivals.seed();
     if (typeof window !== 'undefined') {
       this.world.start();
       // 萬王之王（單機版）：每分鐘結算一次稅收、守衛增援與國戰
       setInterval(() => {
         try {
-          if (this.playing) this.rivals.tick();
+          if (this.playing && !WUXIA) this.rivals.tick();
         } catch (e) {
           console.error(e);
         }
@@ -74,6 +75,19 @@ export class Game {
       const r = attack.call(this, a, t, opts);
       if (r && (r.result === 'dodge' || r.result === 'parry')) game.emit('miss', { a, t, result: r.result });
       return r;
+    };
+    const duel = w.d.duel;
+    const note = duel.note;
+    duel.note = function (kind, a, t, more = {}) {
+      game.emit('strike', { kind, a, t, ...more });
+      return note.call(this, kind, a, t, more);
+    };
+    // 突破、令牌合一這類值得停一下的時刻
+    const ui = w.d.ui;
+    const moment = ui.moment;
+    ui.moment = function (p, kind, data = {}) {
+      if (p && p === game.player) game.emit('moment', { kind, glyph: w.d.here.glyphOf(p, 'me'), ...data });
+      return moment.call(this, p, kind, data);
     };
     const move = w.d.move;
     const poems = move.poems;
@@ -122,6 +136,8 @@ export class Game {
       },
     };
     const session = new Session(this.world, conn);
+    // 單機版沒有洗頻的問題；批次賣出、丟棄會連續送很多指令，不套用文字版的速度限制
+    session.rateLimited = () => false;
     this.session = session;
     session.start();
     return session;
@@ -142,7 +158,7 @@ export class Game {
     if (gift.length !== 4 || gift.some((v) => !Number.isInteger(v) || v < 10 || v > 30) || gift.reduce((a, b) => a + b, 0) !== 80) {
       throw new Error('先天天賦要四個 10–30 的整數，總和 80。');
     }
-    const keys = Object.keys(ORIGINS);
+    const keys = Object.keys(this.world.ed.origins);
     if (!keys.includes(origin)) throw new Error('請選擇出身。');
     if (this.world.players.has(id) || (await this.storage.loadPlayer(id))) throw new Error(`代號「${id}」已經有人用了。`);
     const s = this.openSession();

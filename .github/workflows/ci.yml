@@ -21,8 +21,10 @@ jobs:
       - name: 打包單一 HTML
         run: node tools/bundle.mjs
       - name: 確認 dist/ 已經是最新的打包結果
-        run: git diff --exit-code -- dist/fss-mud-graphic.html || (echo "::error::dist/fss-mud-graphic.html 和原始碼不一致，請執行 node tools/bundle.mjs 後一起提交" && exit 1)
+        run: git diff --exit-code -- dist/fss-mud-graphic.html dist/wuxia-graphic.html || (echo "::error::dist/ 和原始碼不一致，請執行 node tools/bundle.mjs 後一起提交" && exit 1)
       - uses: actions/upload-artifact@v4
         with:
           name: fss-mud-graphic
-          path: dist/fss-mud-graphic.html
+          path: |
+            dist/fss-mud-graphic.html
+            dist/wuxia-graphic.html

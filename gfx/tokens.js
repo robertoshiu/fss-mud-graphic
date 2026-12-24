@@ -1,5 +1,9 @@
 // 棋子（token）：把人物、怪物、物品變成圖示。分類是純函式，drawToken 需要 2D context。
-// 人物畫成象棋棋子般的「印章」，上面是名字的第一個字；野獸、機械、妖物用 emoji 圖示。
+// 人物畫成象棋棋子般的「印章」，上面是名字的第一個字；野獸是八角形，機械、妖物換棋色。
+
+import { ART } from './edition.js';
+
+const SERIF = '"Luopan Kai","LXGW WenKai TC","BiauKai","DFKai-SB","KaiTi","Noto Serif TC","Noto Serif CJK TC","Songti TC",serif';
 
 const BEASTS = [
   [/狼/, '🐺'], [/野豬|豬/, '🐗'], [/熊/, '🐻'], [/虎/, '🐯'], [/豹/, '🐆'], [/獅/, '🦁'], [/蛟|龍/, '🐉'],
@@ -70,6 +74,8 @@ export function classifyLiving(l, viewer, world) {
   else if (has('guard')) info.role = 'guard';
   else if (l.sim) info.role = 'sim';
   else if (has('nokill')) info.role = 'vip';
+  // 野獸取名字最後一字（灰狼→狼），一眼看得出是什麼
+  if (info.kind === 'beast') info.glyph = [...name.replace(/[^\p{Script=Han}]/gu, '')].pop() || info.glyph;
   if (l.sim) info.sim = true;
   info.hostile = has('aggressive');
   const attackable = !has('nokill') && viewer && world?.d?.combat;
@@ -82,71 +88,110 @@ export function classifyLiving(l, viewer, world) {
   return info;
 }
 
-const ROLE_FILL = {
-  self: ['#5a4316', '#2a1e08'], player: ['#1c4a66', '#0d2433'], fatima: ['#6a2d5f', '#341631'],
-  merchant: ['#5b4a1c', '#2c230b'], master: ['#3f2a66', '#1e1433'], guard: ['#1f3a66', '#0f1d33'],
-  sim: ['#1f4a3a', '#0d241a'],
-  vip: ['#4a5060', '#22252d'], npc: ['#3a3f4c', '#1a1d24'],
+// 棋面、側邊、字的顏色。羅盤版是木與漆，星盤版是金屬；外圈一律是難度或身分的顏色
+const SKIN = {
+  luopan: {
+    self: ['#2c7a73', '#123f3d', '#f1faf4'], player: ['#dcebe2', '#6f9488', '#143a34'], fatima: ['#f3d6e6', '#a5678a', '#401a30'],
+    merchant: ['#f3e2b4', '#b98f4f', '#2a2013'], master: ['#efe3f7', '#8a6bab', '#2b1840'], guard: ['#cfdde6', '#5f7b8c', '#14242e'],
+    sim: ['#c9e3d2', '#5b8a70', '#12301f'], vip: ['#f7f0df', '#a89a78', '#2a2013'], npc: ['#f1e2bd', '#b98f4f', '#2a2013'],
+    foe: ['#c8321d', '#6f170b', '#fff1d8'], beast: ['#b3946a', '#5d4727', '#1d140a'], machine: ['#a9b7ca', '#4c5a70', '#101a2a'], spirit: ['#5a4a7a', '#271c3d', '#efe6ff'],
+    boss: ['#3a120b', '#160503', '#f0cf84'],
+  },
+  star: {
+    self: ['#1f5f96', '#0c2947', '#eaf6ff'], player: ['#dde7f2', '#73869f', '#152641'], fatima: ['#e9bfe0', '#8a4f80', '#35122f'],
+    merchant: ['#ecdfb4', '#93794a', '#2b2410'], master: ['#d9cdf0', '#6f5a9a', '#1f1338'], guard: ['#b9cce0', '#4f6a88', '#0f1f33'],
+    sim: ['#b5dcc4', '#4b7a60', '#0f2a1b'], vip: ['#e8edf5', '#8490a4', '#1a2230'], npc: ['#ccd5e2', '#66758d', '#141f30'],
+    foe: ['#ab2f4b', '#54101f', '#ffe9ee'], beast: ['#5d9187', '#254a43', '#071a16'], machine: ['#9fb0c6', '#43536b', '#0c1626'], spirit: ['#4f4380', '#1f173d', '#ece6ff'],
+    boss: ['#1b1136', '#070413', '#f0d58c'],
+  },
 };
-const KIND_FILL = { beast: ['#4a3a24', '#211a10'], machine: ['#24384a', '#101a22'], spirit: ['#34204a', '#170e22'] };
+const skinOf = (info) => (info.boss ? 'boss' : ['beast', 'machine', 'spirit'].includes(info.kind) ? info.kind : info.role === 'npc' && info.hostile ? 'foe' : info.role);
 
-// 在 (x, y) 畫一顆半徑 r 的棋子
+// 在 (x, y) 畫一顆半徑 r 的棋子：有厚度的棋身，一個字代表一個人；野獸是八角形
 export function drawToken(ctx, info, x, y, r, opts = {}) {
-  const [c1, c2] = KIND_FILL[info.kind] || ROLE_FILL[info.role] || ROLE_FILL.npc;
+  const set = SKIN[ART] || SKIN.luopan;
+  const [top, side, ink] = set[skinOf(info)] || set.npc;
+  const beast = info.kind === 'beast';
+  const h = r * 0.3; // 厚度
+  const shape = (cy, k) => {
+    ctx.beginPath();
+    if (!beast) return ctx.arc(x, cy, k, 0, Math.PI * 2);
+    for (let i = 0; i < 8; i++) {
+      const a = (i + 0.5) * Math.PI / 4;
+      ctx[i ? 'lineTo' : 'moveTo'](x + k * 1.05 * Math.cos(a), cy + k * 1.05 * Math.sin(a));
+    }
+    return ctx.closePath();
+  };
   ctx.save();
-  // 影子
   ctx.fillStyle = 'rgba(0,0,0,0.45)';
   ctx.beginPath();
-  ctx.ellipse(x, y + r * 0.85, r * 0.9, r * 0.32, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + r * 0.08, y + r * 0.98 + h * 0.6, r * 1.02, r * 0.3, 0, 0, Math.PI * 2);
   ctx.fill();
-  if (info.boss || opts.glow) {
-    ctx.shadowColor = info.boss ? '#ff4a4a' : opts.glow;
-    ctx.shadowBlur = r * 0.9;
+  // 側邊
+  ctx.fillStyle = side;
+  for (const k of [1, 0.5]) {
+    shape(y + h * k, r);
+    ctx.fill();
   }
-  const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r);
-  g.addColorStop(0, c1);
-  g.addColorStop(1, c2);
-  ctx.fillStyle = g;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (opts.glow) {
+    ctx.shadowColor = opts.glow;
+    ctx.shadowBlur = r * 0.8;
+  }
+  ctx.fillStyle = top;
+  shape(y, r);
   ctx.fill();
   ctx.shadowBlur = 0;
-  ctx.lineWidth = Math.max(1.5, r * 0.14);
+  // 外圈：難度或身分
+  ctx.lineWidth = Math.max(1.6, r * 0.13);
   ctx.strokeStyle = info.ring;
+  shape(y, r - ctx.lineWidth * 0.35);
   ctx.stroke();
-  // 內圈（棋子的刻線）
-  ctx.lineWidth = Math.max(0.8, r * 0.04);
-  ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+  // 刻線與高光
+  ctx.lineWidth = Math.max(0.8, r * 0.05);
+  ctx.strokeStyle = ink;
+  ctx.globalAlpha = 0.55;
+  shape(y, r * 0.78);
+  ctx.stroke();
+  if (info.boss) {
+    shape(y, r * 0.68);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 0.5;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = Math.max(1, r * 0.07);
   ctx.beginPath();
-  ctx.arc(x, y, r * 0.78, 0, Math.PI * 2);
+  ctx.arc(x, y, r * 0.88, Math.PI * 1.08, Math.PI * 1.5);
   ctx.stroke();
+  ctx.globalAlpha = 1;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  if (info.emoji) {
-    ctx.font = `${Math.round(r * 1.05)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-    ctx.fillText(info.emoji, x, y + r * 0.06);
-  } else {
-    ctx.font = `700 ${Math.round(r * 1.0)}px "Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU","MingLiU",serif`;
-    ctx.fillStyle = info.role === 'self' ? '#ffe7a8' : '#f2f4f8';
-    ctx.fillText(info.glyph, x, y + r * 0.04);
-    if (info.kind === 'fatima') {
-      ctx.font = `${Math.round(r * 0.5)}px sans-serif`;
-      ctx.fillText('💠', x + r * 0.72, y - r * 0.72);
-    }
-  }
+  ctx.font = `700 ${Math.round(r * (info.boss ? 0.92 : 1.02))}px ${SERIF}`;
+  ctx.fillStyle = ink;
+  ctx.fillText(info.glyph, x, y + r * 0.05);
+  // 首領朱頂、菁英金頂
   if (info.boss || info.elite) {
-    ctx.font = `${Math.round(r * 0.62)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif`;
-    ctx.fillText(info.boss ? '👑' : '⭐', x, y - r * 1.05);
+    ctx.fillStyle = info.boss ? '#ff7452' : '#f0cf84';
+    ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+    ctx.lineWidth = 1;
+    const k = r * 0.24;
+    ctx.beginPath();
+    ctx.moveTo(x, y - r - k * 1.5);
+    ctx.lineTo(x + k, y - r - k * 0.3);
+    ctx.lineTo(x, y - r + k * 0.9);
+    ctx.lineTo(x - k, y - r - k * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
   }
   if (opts.hp !== undefined) {
     const w = r * 1.8;
-    const h = Math.max(3, r * 0.18);
+    const bh = Math.max(3, r * 0.18);
     const bx = x - w / 2;
-    const by = y + r * 1.12;
+    const by = y + r * 1.18 + h;
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
-    ctx.fillRect(bx - 1, by - 1, w + 2, h + 2);
+    ctx.fillRect(bx - 1, by - 1, w + 2, bh + 2);
     ctx.fillStyle = opts.hp > 0.5 ? '#4cd964' : opts.hp > 0.25 ? '#ffcc00' : '#ff3b30';
-    ctx.fillRect(bx, by, w * Math.max(0, Math.min(1, opts.hp)), h);
+    ctx.fillRect(bx, by, w * Math.max(0, Math.min(1, opts.hp)), bh);
   }
   ctx.restore();
 }

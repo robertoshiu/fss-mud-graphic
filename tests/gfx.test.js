@@ -373,7 +373,7 @@ test('介面優化：Modal 重繪保留捲動、標題 resize 單一監聽、游
   assert.match(ui, /qguide-cmd/);
   assert.match(ui, /openSects\(\) \{/);
   assert.match(ui, /levelOf\(p = this\.p\)/);
-  assert.match(ui, /fanrenStageOf\(power\)/);
+  assert.match(ui, /fanrenStageOf\(this\.levelOf\(p\)\)/);
   assert.match(css, /\.modal-body \{ overflow-y: auto; min-height: 0;/);
   assert.match(css, /max-height: calc\(100dvh - 32px\)/);
   // 標題星空：resize 只在建構時綁一次，不再每次登出重啟動畫時重複綁定。

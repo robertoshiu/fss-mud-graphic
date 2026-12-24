@@ -73,7 +73,7 @@ test('飾品欄加一格：可同時佩戴兩件飾品，第三件被拒；卸�
   assert.equal(left.length, 1, '第三件飾品留在背包');
 
   // 圖形端也要有飾品二的欄位、名稱與資料。
-  const client = await fs.readFile(new URL('../gfx/ui.js', import.meta.url), 'utf8');
+  const client = await fs.readFile(new URL('../gfx/bagview.js', import.meta.url), 'utf8');
   const dist = await fs.readFile(new URL('../dist/fss-mud-graphic.html', import.meta.url), 'utf8');
   for (const src of [client, dist]) {
     assert.match(src, /accessory2:\s*'飾品二'/);
