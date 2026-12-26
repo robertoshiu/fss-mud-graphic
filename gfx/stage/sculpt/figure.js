@@ -28,10 +28,10 @@ function paints(fit, o) {
     silk, trim, rich: !fit.short && !fit.patch && !fit.torn && (RICH.has(fit.role) ? fit.role !== 'hero' || fit.tier > 0 : !!fit.cast || fit.collar || fit.cape),
     pale: rgb(silk)[0] + rgb(silk)[1] + rgb(silk)[2] > 2.2,
     dye: !fit.short && !fit.patch && !fit.torn && !fit.armor && fit.role !== 'monk' ? dyeOf(silk, trim) : null,
-    gauze: !fit.short && !fit.armor && !fit.patch && !fit.torn && !fit.cape && fit.role !== 'monk' && (o.female || !!fit.cast || fit.ribbon || ['fairy', 'daoist', 'hero', 'lord'].includes(fit.role)) ? mix(mix(silk, trim, 0.3), '#ffffff', 0.45) : null,
-    under: mix(silk, '#2a2622', 0.62), inner: rgb(silk)[0] + rgb(silk)[1] + rgb(silk)[2] > 2.2 ? mix(trim, '#f4efe6', 0.55) : mix(mix(silk, trim, 0.3), '#f6f0e4', 0.68), shirt: fit.role === 'demon' ? '#2a2430' : '#ece6da', belt: mix(trim, '#3a2618', 0.62), jade: fit.role === 'hero' ? '#6fb59a' : '#c2963f',
+    gauze: !fit.short && !fit.coat && !fit.armor && !fit.patch && !fit.torn && !fit.cape && fit.role !== 'monk' && (o.female || !!fit.cast || fit.ribbon || ['fairy', 'daoist', 'hero', 'lord'].includes(fit.role)) ? mix(mix(silk, trim, 0.3), '#ffffff', 0.45) : null,
+    under: fit.coat ? mix(fit.underRobe || '#dfe2e6', silk, 0.25) : mix(silk, '#2a2622', 0.62), inner: fit.underRobe ? fit.underRobe : rgb(silk)[0] + rgb(silk)[1] + rgb(silk)[2] > 2.2 ? mix(trim, '#f4efe6', 0.55) : mix(mix(silk, trim, 0.3), '#f6f0e4', 0.68), shirt: fit.role === 'demon' ? '#2a2430' : '#ece6da', belt: mix(trim, '#3a2618', 0.62), jade: fit.role === 'hero' ? '#6fb59a' : '#c2963f',
     skin: fit.skin || (fit.role === 'corpse' ? '#8fa08e' : fit.pale ? '#fae6dc' : o.female ? '#fbe0cf' : old ? '#f0d3bd' : fit.build === 'big' ? '#e0b090' : fit.short ? '#efcbb0' : '#fbe4d6'),
-    hair: fit.hair || (old ? '#d9dcdd' : '#16141a'), plate: mix('#8b949c', silk, 0.28), gold: '#cf9f45', steel: '#cfd8de',
+    hair: fit.hair || (old ? '#d9dcdd' : '#16141a'), dyeIn: fit.coat ? mix(silk, trim, 0.35) : null, guard: mix(silk, '#0d1018', 0.55), plate: mix('#8b949c', silk, 0.28), gold: '#cf9f45', steel: '#cfd8de',
   };
 }
 // 漸層染：深色往亮處暈、淺色往帶色處暈
@@ -70,8 +70,8 @@ export function sculpt(a, fit, { pose, dir, scale, t = 0, env, box = BOX, still 
   const o = figureOf(a, fit, pose, dir, t), { C, J } = shapeUp(o, a, fit, pose);
   clay.reset((scale < 1.4 ? 0.46 : scale < 2.6 ? 0.6 : scale < 4.4 ? 0.8 : 1) * (scale < 4.4 ? finesse() : 1));
   model(clay, o, fit, C, J);
-  const yaw = yawOf(pose) + (pose.turn || 0) * Math.PI;
-  kiln.fire(clay, { box, scale, yaw, dir, light: lightOf(env, dir), face: faceOf(a, fit, C) });
+  const yaw = (pose.rig?.face ?? yawOf(pose)) + (pose.turn || 0) * Math.PI;
+  kiln.fire(clay, { box, scale, yaw, dir, light: env?.stage || lightOf(env, dir), face: faceOf(a, fit, C) });
   // 揮擊殘影要的兩個點：踢腿看腳，兵器看刃的中段到尖端
   const L = { sword: 62, blade: 58, staff: 62, spear: 76 }[o.weapon] || 0, along = (k) => [J.W1[0] + J.aim[0] * k, J.W1[1] + J.aim[1] * k, J.W1[2] + J.aim[2] * k];
   const tip = pose.kick > 0.5 ? [[J.A1[0] * 0.6, J.A1[1], J.A1[2]], J.A1] : L ? [along(L * 0.35), along(L)] : null;

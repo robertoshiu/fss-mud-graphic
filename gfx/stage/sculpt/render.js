@@ -16,7 +16,7 @@ void main(){
   float w=vn(vec2((W.x-W.z)*.3+vn(W.xy*.08)*2.2,W.y*.08+3.)*1.5)-.5;n=normalize(n+vec3(w*.46,w*.14,0.));
   if(pat>.5&&pat<1.5){vec2 g=vec2(T.x*4.,T.y*4.4);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-.5;q.x*=1.1;float r=length(q),an=atan(q.y,q.x);float f=smoothstep(.022,.008,abs(r-.3))+smoothstep(.02,.004,abs(r-.17-.06*cos(an*5.)))+smoothstep(.06,.04,r);col=mix(col,col*1.22+.035,clamp(f,0.,1.)*.24);}
   if(pat>2.5&&pat<3.5){col*=.92+.16*step(.5,fract(W.y*1.5))*step(.5,fract((W.x+W.z)*1.5));}
-  if(pat>3.5){vec2 g=vec2(T.x*26.,T.y*3.);float f=smoothstep(.2,.1,abs(abs(fract(g.x)-.5)-.25*abs(sin(g.y*3.1))));col=mix(col,col*1.35+.06,f*.55);}
+  if(pat>3.5){vec2 g=vec2(T.x-.5,fract(T.y*13.)-.5);float d=abs(g.x)*2.3+abs(g.y)*1.5;float f=smoothstep(.1,.03,abs(d-.55))+smoothstep(.16,.1,d);f+=smoothstep(.03,.015,abs(abs(g.x)-.4));col=mix(col,col*1.45+.08,clamp(f,0.,1.)*.55);}
   if(pat>1.5&&pat<2.5){vec2 g=vec2(T.x*26.,T.y*13.);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-vec2(.5,.95);float r=length(q*vec2(1.,.85));col*=mix(.45,1.1,smoothstep(.82,.55,r));n=normalize(n+vec3((fract(g.x)-.5)*.7,(.5-fract(g.y))*.8,0.));spec=.55;gloss=26.;}
  }else if(mat<1.5){spec=.08;gloss=12.;col=mix(col,col*vec3(1.05,.88,.82),1.-ao);}
  else if(mat<2.5){spec=1.;gloss=38.;if(pat>1.5){vec2 g=vec2(T.x*22.,T.y*9.);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-vec2(.5,.95);col*=mix(.4,1.1,smoothstep(.85,.55,length(q*vec2(1.,.85))));n=normalize(n+vec3((fract(g.x)-.5)*.6,(.5-fract(g.y))*.9,0.));}}
@@ -30,11 +30,11 @@ void main(){
  bool skin=(mat>.5&&mat<1.5)||(mat>3.5&&mat<4.5);
  float ramp=smoothstep(.34,.98,wrap+(grain-.5)*.06);ramp=mix(ramp,smoothstep(.5,.66,wrap+(grain-.5)*.08)*.9,.34);
  vec3 sh=amb*(.7+.3*(n.y*.5+.5));vec3 L;
- if(skin){float r=smoothstep(.36,.9,wrap);vec3 full=amb*.62+keyC*.74;L=full*mix(vec3(.76,.58,.58),vec3(1.),r)*mix(vec3(.6,.4,.39),vec3(1.),ao);}
+ if(skin){float r=smoothstep(.4,.84,wrap);vec3 full=amb*.56+keyC*.7;L=full*mix(vec3(.76,.58,.58),vec3(1.),r)*mix(vec3(.6,.4,.39),vec3(1.),ao);}
  else{vec3 cool=mix(vec3(.8,.86,1.08),vec3(1.),ao);L=sh*mix(.45,1.,ao)*cool+keyC*ramp*(.4+.6*ao);}
  vec3 o=col*L;vec3 H=normalize(key+vec3(0.,0.,1.));o+=keyC*spec*pow(max(dot(n,H),0.),gloss)*ao*(mat>1.5&&mat<2.5?1.2:.5);
  if(mat>1.5&&mat<2.5)o+=col*.35*smoothstep(.2,.9,n.y)*amb;
- float e=1.-n.z;if(mat<.5)o+=col*keyC*pow(e,2.2)*.26*ao;if(mat>2.5&&mat<3.5){float s2=vn(vec2(T.x*60.,2.))-.5;float bd=exp(-pow((n.y-.46+s2*.3)/.15,2.))*smoothstep(-.3,.5,n.x*-rimS+.4);o+=keyC*mix(col,vec3(.62,.72,.9),.55)*bd*.42;}o+=rimC*pow(e,2.6)*smoothstep(-.1,.8,n.x*rimS+n.y*.35)*ao*.95;
+ float e=1.-n.z;if(mat<.5)o+=col*keyC*pow(e,2.2)*.26*ao;if(mat>2.5&&mat<3.5){float s2=vn(vec2(T.x*60.,2.))-.5;o+=rimC*pow(e,1.7)*.2*ao;float bd=exp(-pow((n.y-.46+s2*.3)/.15,2.))*smoothstep(-.3,.5,n.x*-rimS+.4);o+=keyC*mix(col,vec3(.62,.72,.9),.55)*bd*.42;}o+=rimC*pow(e,2.6)*smoothstep(-.1,.8,n.x*rimS+n.y*.35)*ao*.95;
  float line=smoothstep(.15,.04,n.z)*(mat>5.5&&mat<6.5?0.:1.);o=mix(o,skin?col*vec3(.42,.24,.24):mix(ink,col*.22,.55),line*(skin?.55:.66)*alpha);
  o=o/(1.+max(vec3(0.),o-.78)*.62);float lum=dot(o,vec3(.3,.59,.11));o=mix(vec3(lum),o,.98);o*=mix(.8,1.,smoothstep(-2.,26.,W.y)); // 腳邊沉進地面
  o=mix(o,o*1.7+vec3(.3,.26,.2),flash);gl_FragColor=vec4(o*alpha,alpha);}`;

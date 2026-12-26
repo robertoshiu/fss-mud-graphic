@@ -5,7 +5,9 @@ import { createSettings } from './stage/settings.js';
 import { createSound } from './stage/sound.js';
 import { createStage } from './stage/stage.js';
 import { createFightLog } from './stage/fightlog.js';
-import { actorsData, actorsSignature, exitsData, FightFeed, playerData, sceneData, skyData } from './stage/data.js';
+import { splashCard } from './stage/splash.js';
+import { armOf } from './stage/moves.js';
+import { actorData, actorsData, actorsSignature, exitsData, FightFeed, playerData, sceneData, skyData } from './stage/data.js';
 import { Battle } from './battle.js';
 import { nextStep, suggestions } from './suggest.js';
 import { $, esc, markup } from './dom.js';
@@ -42,6 +44,16 @@ export class Jianghu {
     ui.formatLog = (text, room) => this.formatLog(text, room);
     ui.stageSettings = (body) => this.settingsRows(body);
     ui.faceless = true;
+    // 角色面板與查看人物：頂端掛一張立繪
+    ui.art = (body, l) => {
+      const p = game.player, w = Math.min(760, body.clientWidth || 560), h = Math.round(Math.min(330, w * 0.52)), base = actorData(game.world, p, l);
+      if (base.shape !== 'human') return;
+      const a = l === p ? { ...base, ...playerData(game.world, p), shape: 'human', kind: 'player', cast: undefined, sect: undefined } : base;
+      const cv = splashCard({ ...a, rank: null, weapon: l !== p && a.arm && a.arm !== 'unarmed' && a.hostile ? armOf(a.arm) : null }, w, h, { cx: w * 0.62, tall: h * 1.62, foot: h * 1.78 });
+      if (!cv) return;
+      cv.className = 'hero-art'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `${a.name}的立繪`);
+      body.prepend(cv);
+    };
     this.watchFrames();
   }
 

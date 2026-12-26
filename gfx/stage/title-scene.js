@@ -6,6 +6,8 @@ import { createAmbience } from './ambience.js';
 import { createLights } from './lights.js';
 import { drawFigure, figureColors, POSES } from './figures.js';
 import { setInterior } from './indoor.js';
+import { drawSplash } from './splash.js';
+import { sculptReady } from './sculpt/figure.js';
 
 const SCENE = { biome: 'mountain', feature: 'willow', seed: 12, qi: 'thin' };
 const SKY = { shichen: 9, night: false, weather: 'clear' };
@@ -21,7 +23,7 @@ export function createTitleScene(canvas, running) {
   function size() {
     const nw = canvas.clientWidth, nh = canvas.clientHeight;
     if (!nw || !nh || (nw === w && nh === h && land)) return;
-    w = nw; h = nh; dpr = Math.min(1.5, window.devicePixelRatio || 1);
+    w = nw; h = nh; dpr = Math.min(1.5, window.devicePixelRatio || 1); shown = -1e9;
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
     setInterior(SCENE);
     land = paintLandscape({ w, h, dpr, scene: w < 760 ? { ...SCENE, feature: null } : SCENE, sky: SKY });
@@ -35,8 +37,26 @@ export function createTitleScene(canvas, running) {
     draw();
   }
 
+  // 有立體能力時改畫主視覺：巨月、羽劍與迎風的主角。畫一張較費工，依裝置速度決定多久更新一次
+  let cost = 0, shown = -1e9;
+  function splash() {
+    const slim = w < 760, wait = Math.max(60, cost * 3);
+    if (t - shown < wait && t > 0 && shown > 0) return true;
+    const t0 = performance.now();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const ok = drawSplash(ctx, w, h, { name: '沈', kind: 'player', shape: 'human', tier: 4, realm: 4 }, slim ? { t, cx: w * 0.58, tall: h * 0.58, foot: h * 0.68, mood: 'azure', px: dpr } : { t, cx: w * 0.73, tall: h * 1.0, foot: h * 1.13, mood: 'azure', px: dpr });
+    if (!ok) return false;
+    const g = slim ? ctx.createLinearGradient(0, h * 0.24, 0, h * 0.5) : ctx.createLinearGradient(0, 0, w * 0.6, 0);
+    g.addColorStop(slim ? 1 : 0, slim ? 'rgba(4,8,20,.9)' : 'rgba(4,8,20,.8)'); g.addColorStop(slim ? 0 : 1, 'rgba(4,8,20,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    shown = t || 1; cost = cost ? cost * 0.7 + (performance.now() - t0) * 0.3 : performance.now() - t0;
+    return true;
+  }
+
   function draw() {
     if (!land) return;
+    const rich = sculptReady() && splash();
+    canvas.parentElement?.classList.toggle('splash', rich);
+    if (rich) return;
     const P = land.P, slim = w < 760, s = t / 1000;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.drawImage(land.layers[0], -MARGIN, 0, land.W, h);

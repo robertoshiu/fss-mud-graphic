@@ -10,20 +10,33 @@ const metal = (color) => ({ color, mat: MAT.metal }), wood = (color = WOOD) => (
 // ---------- 髮 ----------
 // 一束髮：沿曲線往下收尖，截面扁
 const lock = (clay, C, pts, w, d = w * 0.5, up = [0, 0, 1]) => clay.tube(pts, (v) => { const k = (0.1 + 0.9 * smooth(-0.02, 0.24, v)) * (1 - 0.86 * smooth(0.55, 1, v)); return [w * k + 0.1, d * k + 0.1]; }, { color: C.hair, mat: MAT.hair, seg: 10, rows: 16, up, uv: (u, v, q) => { q[0] = u; q[1] = v; } });
+// 細絲：收尖得早，髮尾才會散
+const wisp = (c, pts, rad, C) => c.tube(pts, rad, { color: C.hair, mat: MAT.hair, seg: 6, rows: 22, uv: (u, v, q) => { q[0] = u * 0.5; q[1] = v; } });
+// 迎風長髮：九大股光滑的髮流（每股是一張捲起的薄片）沿同一條 S 形走，外圍散出細絲
+function flowing(c, J, C, root, L, t, lift = 0) {
+  const spine = [[0, 0], [-0.1, 0.07], [-0.26, 0.1], [-0.44, 0.02], [-0.62, -0.08], [-0.8, -0.08], [-0.98, 0.02], [-1.12, 0.14]];
+  const path = (dy, dz, len, ph, spread, curl) => spine.map(([x, y], i) => { const v = i / 7, s = sin(v * 5 + ph + t * 0.0014) * 0.045 * v; return [root[0] + x * len, root[1] + (y + s + lift * v) * len + dy * (0.5 + v * spread) + curl * v * v * v * len, root[2] + dz * (0.6 + v * spread) + cos(v * 4 + ph) * 3 * v]; });
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7, dy = cos(a) * 1.7, dz = sin(a) * 1.9, len = L * (1.12 - (i % 4) * 0.15), pts = path(dy, dz, len, i * 0.35, 2.3 + (i % 3) * 0.7, ((i % 5) - 2) * 0.075), wide = 3.1 - (i % 3) * 0.5;
+    c.tube(pts, (v) => { const w = wide * (0.3 + 0.7 * smooth(0, 0.16, v)) * (1 + 0.35 * sin(v * PI)) * (1 - smooth(0.3, 1, v) ** 1.25 * 0.985); return [w * 0.34 + 0.03, w + 0.03]; }, { color: C.hair, mat: MAT.hair, seg: 12, rows: 44, up: [0, 0.2, 1], uv: (u, v, q) => { q[0] = u * 1.1 + i * 0.3; q[1] = v; }, ao: (u, v) => 0.72 + 0.28 * sin(u * PI) });
+  }
+  for (let i = 0; i < 26; i++) { const f = (i * 0.618) % 1, a = i * 2.4, len = L * (0.55 + f * 0.72); wisp(c, path(cos(a) * 2.6, sin(a) * 2.4, len, i * 0.21, 3 + f * 3.4, (f - 0.5) * 0.42), (v) => 0.34 * (0.4 + 0.6 * smooth(0, 0.1, v)) * (1 - 0.9 * smooth(0.3, 1, v)) * 0.62 + 0.03, C); }
+}
 // 披在背後的長髮：一整片帶稜的髮幕
 function mantle(clay, J, C, o, { len = 30, wide = 7.4, blow = 0, seed = 0 } = {}) {
+  if (J.wind > 0.5) { flowing(clay, J, C, spot(J.HF, -4.4 * J.B.k, 1.5 * J.B.k, 0), 30 + len * 1.5, o.t, -0.12); return; }
   const F = J.HF, k = J.B.k, t = o.t, top = spot(F, -2.6 * k, 5.4 * k, 0), sway = sin(t * 0.0018 + seed) * 1.4 + J.step * 5;
   const y1 = top[1] - len, x1 = min(top[0] - 3, J.chest[0] - 9.5) - blow * 0.8 - sway;
   clay.sheet(28, 16, (u, v, p) => {
     const a = (u - 0.5) * PI * 1.1, w = (4.5 * k * smooth(-0.04, 0.16, v) + (wide - 4.4) * smooth(0, 0.5, v)) * (1 - 0.35 * smooth(0.7, 1, v)), rib = 0.5 * abs(sin(a * 6 + seed)) * smooth(0, 0.3, v), e = smooth(0, 0.55, v);
-    p[0] = lerp(top[0], x1, e) - cos(a) * (3.4 * smooth(-0.02, 0.14, v) + rib) - blow * v * v * 8; p[1] = lerp(top[1], y1 + blow * 5, v) + cos(a * 5 + seed) * 1.7 * smooth(0.8, 1, v); p[2] = sin(a) * w + sin(t * 0.0021 + v * 3) * v * 0.9;
+    p[0] = lerp(top[0], x1, e) - cos(a) * (3.4 * smooth(-0.02, 0.14, v) + rib) - blow * v * v * 8 - J.wind * v * v * 34 + sin(v * 5 + t * 0.0018) * J.wind * 5 * v; p[1] = lerp(top[1], y1 + blow * 5 + J.wind * 22, v) + sin(v * 6 + t * 0.002 + a) * J.wind * 4 * v + cos(a * 5 + seed) * 1.7 * smooth(0.8, 1, v); p[2] = sin(a) * w + sin(t * 0.0021 + v * 3) * v * 0.9;
   }, { color: C.hair, mat: MAT.hair, uv: (u, v, q) => { q[0] = u * 1.2; q[1] = v * 1.6; }, ao: (u, v) => 0.7 + 0.3 * sin(u * PI) });
 }
 // 鬢髮：自中分線往兩側掠過太陽穴，一股主髮帶幾縷細絲，垂到胸前
 const sides = (clay, J, C, len = 13, o = {}) => {
   const k = J.B.k, t = o.t || 0;
   for (const z of [1, -1]) for (const [w, dx, dz, L, st] of [[0.62, 0, 0, 1, 0], [0.24, 0.7, 0.3, 0.74, 1.4], [0.2, -0.7, 0.5, 1.12, 2.6]]) {
-    const s = sin(t * 0.0019 + z + st) * 0.7, tip = add(spot(J.HF, (2.2 + dx * 0.6) * k, -6.5 * k, z * (4.9 + dz) * k), [s - J.step * 3, -len * L, z * 0.6]);
+    const s = sin(t * 0.0019 + z + st) * 0.7, tip = add(spot(J.HF, (2.2 + dx * 0.6) * k, -6.5 * k, z * (4.9 + dz) * k), [s - J.step * 3 - J.wind * 24 * L, -len * L * (1 - J.wind * 0.55), z * (0.6 + J.wind * 3)]);
     lock(clay, C, [spot(J.HF, (3.6 + dx * 0.3) * k, 5.4 * k, z * 0.9 * k), spot(J.HF, (4.5 + dx * 0.4) * k, 3.5 * k, z * (3.2 + dz * 0.4) * k), spot(J.HF, (3.5 + dx * 0.6) * k, -0.6 * k, z * (4.6 + dz) * k), spot(J.HF, (2.9 + dx) * k, -5 * k, z * (4.5 + dz) * k), mixv(spot(J.HF, 2.6 * k, -6 * k, z * 4.9 * k), tip, 0.5), tip], w, w * 0.5);
   }
 };
@@ -40,7 +53,19 @@ const HAT = {
   none(c, J) { bun(c, J, arguments[2]); },
   knot(c, J, C, H, f, o) { bun(c, J, C); tie(c, J, C.gold); if (f.role === 'hero' || f.h % 3 === 0) mantle(c, J, C, o, { len: 19, wide: 6 }); sides(c, J, C, 9, o); },
   band(c, J, C, H, f, o) { bun(c, J, C); band(c, J, H, 0.6, 0.42, 0.75, cloth(f.trim, PAT.border)); for (const z of [0.6, -0.6]) c.strip([spot(J.HF, -5.6, 2.4, z), spot(J.HF, -9, -1, z * 2), add(spot(J.HF, -10, -9, z * 2), [sin(o.t * 0.002 + z) * 1.5, 0, 0])], 0.75, [0.2, 0, 1], cloth(f.trim)); mantle(c, J, C, o, { len: 15, wide: 6 }); },
-  tail(c, J, C, H, f, o) { const k = J.B.k; c.lathe(turn(J.HF, [-3.4 * k, 6 * k, 0], 0.7), [[1.7, 0], [2, 0.6], [1.9, 2.6], [1.6, 3]], metal(C.gold)); const b = J.step * 7, w = sin(o.t * 0.002) * 1.5; for (const [z, s] of [[0, 1], [1.2, 0.8], [-1.2, 0.8]]) lock(c, C, [spot(J.HF, -4.4 * k, 8.4 * k, z * 0.5), spot(J.HF, -9 * k, 8.6 * k, z), add(spot(J.HF, -11 * k, 0, z * 1.6), [-b * 0.5, 0, 0]), add(spot(J.HF, -10 * k, -15 * s * k, z * 1.6), [-b + w, 0, 0]), add(spot(J.HF, -8.4 * k, -25 * s * k, z), [-b * 1.4 + w, 0, 0])], 2.7, 2.2); sides(c, J, C, 11, o); },
+  // 高馬尾：一大把髮束順著風勢甩成 S 形，髮尾散開
+  tail(c, J, C, H, f, o) {
+    const k = J.B.k, W = J.wind, t = o.t, root = spot(J.HF, -4.6 * k, 8.6 * k, 0), n = c.q < 0.75 ? 14 : c.q < 1 ? 30 : J.wind > 0.5 ? 78 : 40, L = (f.hairLong || 1) * (34 + W * 40);
+    c.lathe(turn(J.HF, [-3.4 * k, 6 * k, 0], 0.7), [[1.9, 0], [2.4, 0.5], [2.1, 1.6], [2.5, 2.6], [1.7, 3.2]].map(([a, b]) => [a * k, b * k]), metal(C.gold));
+    crest(c, J, [[-2.2, 7], [-3.4, 11], [-1.4, 9.4], [0, 14], [1.4, 9.4], [3.4, 11], [2.2, 7]], metal(C.gold), -1.4, 0.3);
+    if (W > 0.5) { flowing(c, J, C, root, L, t); sides(c, J, C, 13, o); return; }
+    for (let i = 0; i < n; i++) {
+      const lk = i % 7, a = i * 2.4, r = Math.sqrt(i / n), y = cos(a) * r, z = sin(a) * r, far = (i * 0.618) % 1, len = L * (0.6 + far * 0.6), ph = t * 0.0015 + lk * 0.42, pts = [spot(J.HF, -3.6 * k, 7.6 * k + y * 1.2, z * 1.2)];
+      for (let q = 1; q <= 6; q++) { const v = q / 6, fan = 1.6 + v * 1.8, drop = (1 - W * 0.74) * v * v * len * 0.95, back = v * len * (0.22 + W * 0.9) * (1 - 0.2 * v * (1 - W)); pts.push([root[0] - 2.4 - back + y * 0.3 * fan, root[1] + 3 * sin(Math.min(1, v * 3) * PI * 0.5) - drop + sin(v * 5.2 + ph - 0.5) * W * (2 + v * 8) + y * fan, root[2] + z * fan + sin(v * 3.4 + ph) * (1 + W * 5) * v]); }
+      wisp(c, pts, (v) => { const w = (n > 20 ? 1.6 : 2.1) * (0.25 + 0.75 * smooth(0, 0.14, v)) * (1 - 0.94 * smooth(0.24, 1, v)) + 0.07; return [w, w * 0.6]; }, C);
+    }
+    sides(c, J, C, 13, o);
+  },
   long(c, J, C, H, f, o) { band(c, J, H, 0.6, 0.5, 0.7, metal(C.gold)); mantle(c, J, C, o, { len: 38, wide: 8.4, blow: f.windhair ? 1.6 : 0 }); sides(c, J, C, 20, o); bun(c, J, C, -3, 6.6, 2); if (f.windhair) for (let i = 0; i < 5; i++) lock(c, C, [spot(J.HF, -3, 5 - i * 2, 2 - i), spot(J.HF, -11, 4 - i * 2.4, 3 - i * 1.4), add(spot(J.HF, -19 - i * 1.4, 5 - i * 3.6, 3 - i * 1.4), [0, sin(o.t * 0.004 + i) * 2, 0]), add(spot(J.HF, -27 - i * 1.6, 2 - i * 4.4, 2 - i), [0, sin(o.t * 0.004 + i) * 3.4, 0])], 1.9, 1.2); },
   loose(c, J, C, H, f, o) { mantle(c, J, C, o, { len: 26, wide: 8.8, seed: 2 }); for (const [x, y, z, L] of [[4.4, 4.6, 3.4, 15], [4.6, 4.6, -3.4, 14], [2, 4, 4.9, 19], [2, 4, -4.9, 18], [-0.6, 4, 5.4, 22], [-0.6, 4, -5.4, 22]]) lock(c, C, [spot(J.HF, x * 0.5, y + 1.6, z * 0.6), spot(J.HF, x + 0.6, y - 3, z * 1.12), spot(J.HF, x + 0.2, y - 9, z * 1.24), spot(J.HF, x - 0.6 + sin(z + L), y - L, z * 1.3)], 1.5, 0.9); },
   // 狂髮：一縷縷從額際往後翻，尾端垂落，不是硬刺
@@ -208,6 +233,11 @@ export function carryings(clay, J, fit, C, o, on) {
   if (fit.waist && WAIST[fit.waist]) { const p = on(8.6, o.flip ? -0.85 : 0.85, 2, [0, 0, 0]).slice(); WAIST[fit.waist](clay, frame(p), C, fit, o); }
   if (fit.ribbon || fit.streamer) for (let i = 0; i < (fit.streamer ? 4 : 2); i++) {
     const z = i % 2 ? 1 : -1, big = i > 1, s = on(big ? 31 : 28, z * 2.1, 1.4, [0, 0, 0]).slice(), w = (k) => sin(o.t * 0.0019 + k + i * 1.7) * 3, L = big ? 1.5 : 1;
+    if (J.wind > 0.5) { // 主視覺：長飄帶在身周繞開
+      const q = (x, y, d) => add(s, [x * L, y + w(x) * 1.6, d]);
+      clay.strip(z > 0 ? [s, q(-16, 14, 12), q(-38, 4, 20), q(-56, 22, 10), q(-76, 10, 4), q(-98, 26, -4)] : [s, q(-8, -12, -10), q(-26, -26, -14), q(-50, -20, -4), q(-70, -38, 8), q(-94, -26, 12)], (v) => 2.6 * (0.5 + 0.9 * sin(v * PI * 0.9)), (v) => norm([0.2, 0.7 + 0.3 * sin(v * 7), 0.75 * cos(v * 6 + i)]), { color: big ? mix(fit.silk, '#ffffff', 0.4) : fit.trim, mat: MAT.cloth, rows: 44, cols: 4, tint: C.dye ? (u, v) => (u < 0.2 || u > 0.8 ? rgb(C.gold) : null) : null });
+      continue;
+    }
     clay.strip([s, add(s, [-10 * L, 6 + w(0), z * 7]), add(s, [-21 * L, -4 + w(1) + (big ? 14 : 0), z * 9]), add(s, [-31 * L - J.step * 6, -19 + w(2), z * 5]), add(s, [-43 * L - J.step * 10, -14 + w(3), z * 7])], (v) => 1.9 * (0.7 + 0.5 * v), (v) => norm([0.25, 0.75 + 0.25 * sin(v * 6), 0.6 * cos(v * 5)]), { color: big ? mix(fit.silk, '#ffffff', 0.4) : fit.trim, mat: MAT.cloth, rows: 26, ao: 0.95 });
   }
   if (fit.spikes) for (let i = 0; i < 18; i++) { const p = on(31 - (i % 6) * 3.4, PI * (0.65 + (i / 6 | 0) * 0.3), 1, [0, 0, 0]).slice(); clay.ball(frame(p), [0, 0, 0], [1, 1, 1], { ...metal(C.steel), seg: 6 }); }

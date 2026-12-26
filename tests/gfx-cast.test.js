@@ -13,6 +13,7 @@ const { skyPalette } = await import('../gfx/stage/palette.js');
 const { mold, sculptReady } = await import('../gfx/stage/sculpt/figure.js');
 const { paintFace, visage } = await import('../gfx/stage/sculpt/faceart.js');
 const { Clay, STRIDE } = await import('../gfx/stage/sculpt/mesh.js');
+const { moodOf, MOODS, STANCES } = await import('../gfx/stage/splash.js');
 const { GUARD, MOVES, poseAt } = await import('../gfx/stage/moves.js');
 
 const w = makeWorld({ edition: 'wuxia' });
@@ -136,4 +137,17 @@ test('五官：每個人的臉都畫得出來；男女老幼、魔族各有眉�
   assert.ok(kid.open > man.open, '孩童眼睛較大');
   assert.equal(old.old, true);
   assert.equal(man.old, false);
+});
+
+test('立繪：每種姿勢、每位要角都捏得出來，迎風的長髮與衣襬座標正常', () => {
+  const clay = new Clay();
+  const stars = people.filter((a) => a.cast);
+  const cast = [...stars, { name: '柳無名', kind: 'player', shape: 'human', realm: 0, tier: 0 }, { name: '柳無名', kind: 'player', shape: 'human', realm: 8, tier: 4 }];
+  cast.forEach((a, i) => {
+    const fit = outfitOf(a), keys = Object.keys(STANCES), pose = STANCES[keys[i % keys.length]];
+    assert.ok(MOODS[moodOf(fit)], a.name);
+    mold(clay, { ...a, weapon: i % 3 ? null : 'sword' }, { ...fit, gesture: pose.rig.gesture || null }, pose, { t: 900 });
+    assert.ok(clay.n > 5000 && clay.n < 60000, `${a.name}：${clay.n} 點`);
+    for (let k = 0; k < clay.n * STRIDE; k++) if (!Number.isFinite(clay.v[k])) assert.fail(`${a.name} 第 ${k} 個數壞了`);
+  });
 });

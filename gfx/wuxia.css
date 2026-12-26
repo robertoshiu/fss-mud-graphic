@@ -240,3 +240,14 @@
 .wuxia .combat-bar .bt-actions { max-height: 88px; overflow-y: auto; }
 .wuxia .combat-bar .bt-actions button:not(.pf) { order: -1; }
 @media (max-width: 760px) { .wuxia .combat-bar .bt-actions { max-height: none; } }
+
+/* 立繪 */
+.wuxia .hero-art { display: block; width: calc(100% + 32px); margin: -14px -16px 12px; border-bottom: 1px solid var(--gold2); }
+/* 直式標題：主角在上，文字與按鈕靠下 */
+@media (max-width: 759px) {
+  .wuxia .title-screen.splash { place-items: end center; padding-bottom: 26px; }
+  .wuxia .title-screen.splash .title-mark { display: none; }
+  .wuxia .title-screen.splash .title-lede { margin: 12px 0; color: #cfdcdc; }
+  /* 填表時把主角壓暗，字才看得清楚 */
+  .wuxia .title-screen.splash:has(#create:not([hidden])) #title-sky { filter: brightness(0.32); }
+}

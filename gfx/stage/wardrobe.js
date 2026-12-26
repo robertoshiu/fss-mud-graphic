@@ -70,6 +70,7 @@ export function outfitOf(a) {
     if (seen.young) { o.white = false; o.beard = seen.beard || 0; if (o.build === 'bent') o.build = ''; }
   } else if (role === 'child' && seen.silk) o.silk = seen.silk;
   if (o.hat === 'nun') o.beard = 0;
+  if (role === 'hero') Object.assign(o, { coat: true, hat: 'tail', hairLong: 1.15, silk: ['#2c3a48', '#22384c', '#1c2a44', '#262244', '#191c26', '#161b2a', '#1e1a30', '#15181f', '#12141c'][Math.min(8, o.realm)], underRobe: '#e9ecef', hair: o.realm >= 4 ? '#b7bdd2' : null, trim: ['#b9c4cc', '#7fb6d8', '#d9b45a', '#e6c36a', '#d9b45a', '#d9b45a', '#e6c36a', '#e6c36a', '#f0d48a'][Math.min(8, o.realm)], cape: false, ribbon: true });
   if (a.female) {
     o.beard = 0;
     if (!['corpse', 'guard', 'robber', 'child'].includes(role) && MALE_HAT.includes(o.hat) && !(seen.hat === 'bald' || seen.hat === 'scarf')) o.hat = o.role === 'monk' ? 'nun' : HAIR_F[h % HAIR_F.length];

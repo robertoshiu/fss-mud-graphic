@@ -759,6 +759,7 @@ export class UI {
     else ref = mine ? this.invRef(o) : this.roomItemRef(o);
     const out = await this.game.capture(`look ${ref}`);
     const body = this.showText(o.name, out);
+    if (o instanceof Living) this.art?.(body, o);
     const head = document.createElement('div');
     head.className = 'portrait';
     if (o instanceof Living) head.appendChild(tokenCanvas(classifyLiving(o, this.p, this.w), 72));
@@ -980,6 +981,7 @@ export class UI {
     const realmInfo = getRealmInfo(lvl);
     const body = this.showModal('角色', 'character');
     const head = document.createElement('div');
+    this.art?.(body, p);
     head.className = 'portrait';
     head.appendChild(tokenCanvas(classifyLiving(p, p, w), 72));
     head.insertAdjacentHTML('beforeend', `<div><div class="nm">${esc(p.name)} <span class="muted">(${esc(p.id)})</span></div><div>${markup(w.d.rank.title(p), false)}</div>
