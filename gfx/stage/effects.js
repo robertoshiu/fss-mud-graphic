@@ -1,7 +1,7 @@
 // 招式特效：兵器軌跡、九靈根火花、飛劍齊出。只負責畫，時間與血量由 battle.js 管。
 // 隨機感一律由 c.seed 與粒子的 p.a 推導，同一招重畫時形狀固定、不閃爍。
 import { GOLD, INK } from './palette.js';
-import { clamp, ease, lerp } from './util.js';
+import { clamp, ease, lerp, rgba } from './util.js';
 
 const TAU = Math.PI * 2;
 const HIT = 0.45; // 與 battle.js 的結算時點相同
@@ -255,6 +255,21 @@ function crescent(ctx, v, { r, from, sweep, rot, w, len, dry }) {
 }
 // 握兵器的手大約在這裡（出手者已前衝）
 const handOf = (v) => v.hand || [v.hx + v.dir * v.size * 0.34, v.cy - v.size * 0.05];
+// 重擊落點：一團迅速散開的光、一圈壓扁的震波，與長短不一、順著來勢噴出的勁痕
+function shock(ctx, v, x, y, S, g) {
+  const { dir, color, seed, fade } = v, e = ease(g), R = S * (0.16 + e * 0.5);
+  const h = (i) => { const n = Math.sin(seed * 12.9 + i * 78.2) * 43758.5; return n - Math.floor(n); };
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, S * 0.5);
+  glow.addColorStop(0, rgba('#fff6e0', 0.85 * (1 - g) ** 2)); glow.addColorStop(0.35, rgba(color, 0.4 * (1 - g))); glow.addColorStop(1, rgba(color, 0));
+  ctx.globalAlpha = fade; ctx.fillStyle = glow; ctx.fillRect(x - S * 0.5, y - S * 0.5, S, S);
+  ctx.restore();
+  ctx.save(); ctx.translate(x, y); ctx.rotate(dir * 0.16); ctx.scale(0.42, 1); ctx.globalAlpha = fade * (1 - g) * 0.8; ctx.strokeStyle = color; ctx.lineWidth = S * 0.05 * (1 - g) + 0.6; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke(); ctx.restore();
+  for (let i = 0; i < 13; i++) {
+    const a = (h(i) - 0.5) * 2.5, L = S * (0.2 + h(i + 20) * 0.55), r0 = S * 0.08 + e * L * 0.8, r1 = r0 + L * (1 - g) * 0.7;
+    stroke(ctx, sample(4, (u) => { const r = lerp(r0, r1, u); return [x + dir * Math.cos(a) * r, y + Math.sin(a) * r * 0.85 + g * g * S * 0.1 * h(i + 40)]; }), (u) => S * 0.018 * Math.sin(Math.PI * Math.min(1, u + 0.12)) + 0.2, i % 3 ? color : '#ffffff', fade * (1 - g));
+  }
+}
 const CUTS = {
   // 削、撩：細長新月，外側一絲劍氣
   crescent(ctx, v0) {
@@ -372,24 +387,20 @@ const CUTS = {
       for (let i = 0; i < 3; i++) stroke(ctx, sample(12, (u) => { const a = lerp(-1.15, 1.15, u), r = S * (0.24 - i * 0.05); return [front - dir * (i * S * 0.15 + r - Math.cos(a) * r), cy + Math.sin(a) * r]; }), belly(S * (0.035 - i * 0.008)), v.color, v.fade * (1 - i * 0.2));
       return [[front - dir * S * 0.4, cy], [front, cy]];
     }
+    shock(ctx, v, tx, cy, S * 0.8, g);
     const r = S * (0.14 + ease(g) * 0.22);
-    for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU + v.seed, q = i % 2 ? 1.2 : 1.5; stroke(ctx, sample(3, (u) => { const s = lerp(r * 0.75, r * q, u); return [tx + Math.cos(a) * s, cy + Math.sin(a) * s * 0.9]; }), (u) => S * 0.026 * (1 - u) + 0.3, v.color, v.fade); }
-    ctx.globalAlpha = v.fade * (1 - g) * 0.9; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(tx, cy, S * 0.13 * (1 - g), 0, TAU); ctx.fill();
     return [[tx - r, cy], [tx, cy], [tx + r, cy]];
   },
   // 掌：一枚巨大掌印推到對手身上
   palm(ctx, v) {
     const { tx, cy, dir, S, color } = v, p = ease(fly(v)), g = after(v);
-    const x = lerp(v.hx + dir * v.size * 0.5, tx, p), s = S * lerp(0.16, 0.34, p) * (1 + g * 0.3);
-    ctx.save(); ctx.translate(x, cy); ctx.scale(dir * s, s);
-    // 掌心在前：四指朝上、拇指在旁，略扁成透視
-    const hand = () => { ctx.beginPath(); ctx.ellipse(0, 0.24, 0.42, 0.5, 0, 0, TAU); for (const [fx, fy, r, q] of [[-0.33, -0.44, 0.11, -0.16], [-0.1, -0.6, 0.12, -0.05], [0.13, -0.58, 0.12, 0.07], [0.35, -0.42, 0.1, 0.18], [-0.5, 0.06, 0.12, -0.8]]) { ctx.moveTo(fx + r, fy); ctx.ellipse(fx, fy, r, 0.36, q, 0, TAU); } };
-    ctx.globalAlpha = v.fade * 0.75; ctx.fillStyle = INK; ctx.save(); ctx.scale(1.1, 1.1); hand(); ctx.fill(); ctx.restore();
-    ctx.globalAlpha = v.fade * 0.92; ctx.fillStyle = color; hand(); ctx.fill();
-    ctx.globalAlpha = v.fade * 0.8; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.moveTo(-0.3, 0.08); ctx.quadraticCurveTo(0, 0.22, 0.32, 0.02); ctx.moveTo(-0.26, 0.24); ctx.quadraticCurveTo(-0.02, 0.36, 0.06, 0.66); ctx.stroke();
-    ctx.restore();
-    for (let i = 1; i <= 3 && g <= 0; i++) mark(ctx, [[x - dir * s * (0.6 + i * 0.35), cy + (i - 2) * s * 0.5], [x - dir * s * (1.2 + i * 0.4), cy + (i - 2) * s * 0.5]], 1.6, color, v.fade * 0.7);
-    if (g > 0) { const r = S * (0.4 + g * 0.35); mark(ctx, sample(26, (u) => [tx + Math.cos(u * TAU) * r, cy + Math.sin(u * TAU) * r]), 3 * (1 - g) + 0.6, color, v.fade * (1 - g * 0.5)); }
+    const x = lerp(v.hx + dir * v.size * 0.35, tx, p), s = S * lerp(0.16, 0.4, p);
+    // 掌風：一層層往前推的弧形氣牆，越外層越淡
+    if (g < 1) for (let i = 0; i < 5; i++) {
+      const back = i * S * 0.1 * (1 - g * 0.6), r = s * (1 - i * 0.12) * (1 + g * 0.5);
+      stroke(ctx, sample(16, (u) => { const a = lerp(-1.25, 1.25, u), w = 1 + 0.05 * Math.sin(u * 17 + v.seed + i * 2); return [x - dir * (back + r * 0.5 - Math.cos(a) * r * 0.5), cy + Math.sin(a) * r * w]; }), belly(S * (0.05 - i * 0.008) * (1 - g * 0.7)), i ? color : '#ffffff', v.fade * (0.85 - i * 0.16) * (1 - g * 0.6));
+    }
+    if (g > 0) shock(ctx, v, tx, cy, S, g);
     return [[x - dir * s, cy], [x, cy], [x + dir * s * 0.5, cy]];
   },
   // 指、光、箭：自指尖射出的細長光束

@@ -5,7 +5,11 @@ import { createSettings } from './stage/settings.js';
 import { createSound } from './stage/sound.js';
 import { createStage } from './stage/stage.js';
 import { createFightLog } from './stage/fightlog.js';
-import { actorsData, actorsSignature, exitsData, FightFeed, playerData, sceneData, skyData } from './stage/data.js';
+import { splashCard } from './stage/splash.js';
+import { artFor, initArt, onArt, slotKeys } from './stage/gallery.js';
+import { ArtRoom } from './artroom.js';
+import { armOf } from './stage/moves.js';
+import { actorData, actorsData, actorsSignature, exitsData, FightFeed, playerData, sceneData, skyData } from './stage/data.js';
 import { Battle } from './battle.js';
 import { nextStep, suggestions } from './suggest.js';
 import { $, esc, markup } from './dom.js';
@@ -42,6 +46,27 @@ export class Jianghu {
     ui.formatLog = (text, room) => this.formatLog(text, room);
     ui.stageSettings = (body) => this.settingsRows(body);
     ui.faceless = true;
+    // 角色面板與查看人物：頂端掛一張立繪
+    this.room = new ArtRoom(ui, game);
+    ui.art = (body, l) => {
+      const p = game.player, base = actorData(game.world, p, l), human = base.shape === 'human';
+      const a = l === p ? { ...base, ...playerData(game.world, p), shape: 'human', kind: 'player', cast: undefined, sect: undefined } : base;
+      const box = make('div', 'hero-art'), info = { title: strip(l.title || ''), desc: typeof l.desc === 'string' ? strip(l.desc) : '' }, kind = ui.modalKind;
+      const paint = () => {
+        const art = artFor(a), w = Math.min(760, body.clientWidth || 560), h = Math.round(Math.min(330, w * 0.52));
+        const cv = human || art ? splashCard({ ...a, rank: null, weapon: l !== p && a.arm && a.arm !== 'unarmed' && a.hostile ? armOf(a.arm) : null }, w, h, { cx: w * 0.62, tall: h * 1.62, foot: h * 1.78, art }) : null;
+        const b = make('button', 'art-change', art?.own ? '換插畫' : '放上插畫'); b.type = 'button';
+        b.addEventListener('click', () => this.room.forActor(a, info, () => (l === p ? ui.open('character') : ui.openLook(l))));
+        box.classList.toggle('bare', !cv);
+        box.replaceChildren(...(cv ? [cv] : []), b);
+        if (cv) { cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `${a.name}的立繪`); }
+        if (art?.credit) box.append(make('small', 'art-credit', `插畫：${esc(art.credit)}`));
+      };
+      body.prepend(box);
+      paint();
+      const off = onArt((key) => { if (!box.isConnected || ui.modalKind !== kind) off(); else if (key === null || slotKeys(a).includes(key)) paint(); });
+    };
+    initArt();
     this.watchFrames();
   }
 
@@ -347,6 +372,9 @@ export class Jianghu {
     body.insertAdjacentHTML('beforeend', '<h3 class="sec">畫面與聲音</h3>');
     choice('場景', '上方的場景與戰鬥舞台；也可以按場景右下角的按鈕收合', 'open', onOff);
     choice('畫質', '純文字會完全關閉場景；華麗多了視差與更多粒子', 'quality', [['auto', '自動'], ['text', '純文字'], ['standard', '標準'], ['rich', '華麗']]);
+    const studio = make('button', '', '打開插畫室'); studio.type = 'button'; studio.addEventListener('click', () => this.room.open());
+    row('插畫', '替標題、主角與人物換上自己的插畫', studio);
+    choice('人物', '立體人物會依場景的燈光打光；自動＝裝置有顯示卡加速時使用', 'figure', [['auto', '自動'], ['solid', '立體'], ['flat', '平面剪影']]);
     choice('收合普通攻防文字', '每回合收成一行「交手」，可點開看細節', 'merge', onOff);
     choice('首領登場', '隨時可按任意鍵跳過', 'rite', [['auto', '播放'], ['off', '關閉']]);
     choice('震動', '絕招與重擊', 'shake', onOff);

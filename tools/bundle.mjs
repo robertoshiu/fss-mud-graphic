@@ -123,6 +123,22 @@ export async function buildPage(edition = 'full') {
   return page;
 }
 
+// 插畫：art/ 裡的圖檔以欄位名稱命名（小龍女.webp），臉的位置與作者寫在 art/settings.json。
+// 複製到網站的 wuxia/art/ 並產生清單；單一 HTML 不內嵌圖片。
+export async function copyArt(from, to) {
+  const names = (await fs.readdir(from).catch(() => [])).filter((f) => /\.(?:webp|png|jpe?g|avif)$/i.test(f)).sort();
+  const set = JSON.parse(await fs.readFile(path.join(from, 'settings.json'), 'utf8').catch(() => '{}')), items = {};
+  await fs.rm(to, { recursive: true, force: true });
+  await fs.mkdir(to, { recursive: true });
+  for (const f of names) {
+    const key = f.replace(/\.[^.]+$/, '').normalize('NFC');
+    items[key] = { file: f, ...(set[key] || {}) };
+    await fs.copyFile(path.join(from, f), path.join(to, f));
+  }
+  await fs.writeFile(path.join(to, 'art.json'), JSON.stringify({ v: 1, items }), 'utf8');
+  return Object.keys(items).length;
+}
+
 async function main() {
   const dist = path.join(ROOT, 'dist');
   const site = path.join(dist, 'site');
@@ -134,6 +150,8 @@ async function main() {
     await fs.writeFile(path.join(dir, 'index.html'), page, 'utf8');
     console.log(`已輸出 dist/${file} 與 ${rel(dir)}/（${(Buffer.byteLength(page) / 1024).toFixed(0)} KB）`);
   }
+  const pictures = await copyArt(path.join(ROOT, 'art'), path.join(site, 'wuxia/art'));
+  if (pictures) console.log(`已複製 ${pictures} 張插畫`);
   await fs.writeFile(path.join(site, '.nojekyll'), '', 'utf8');
 }
 

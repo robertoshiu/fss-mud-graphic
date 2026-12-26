@@ -2,7 +2,8 @@
 // 資料由 data.js 整理好交進來；這裡不碰遊戲引擎。
 import { clamp, ease, el, lerp, rgba, rng } from './util.js';
 import { ELEMENTS, GOLD } from './palette.js';
-import { drawFigure, figureColors, POSES, RANK_SCALE } from './figures.js';
+import { drawFigure, figureColors, isSculpted, POSES, rankScale } from './figures.js';
+import { setSculpt } from './sculpt/figure.js';
 import { GROUND, MARGIN, paintLandscape, PARALLAX } from './landscape.js';
 import { createSparks, createWeather } from './particles.js';
 import { createBattle, topOf } from './battle.js';
@@ -11,6 +12,7 @@ import { createAmbience } from './ambience.js';
 import { createLights } from './lights.js';
 import { auraOf, createBossIntro, drawAura } from './boss.js';
 import { paintPortrait } from './portrait.js';
+import { artFor, onArt } from './gallery.js';
 import { outfitOf } from './wardrobe.js';
 import { LOOK_WASH } from './looks.js';
 import { setInterior } from './indoor.js';
@@ -73,7 +75,9 @@ export function createStage({ client, settings, sound = null }) {
     repaint(false);
   }
   const groundY = () => V.h * (GROUND + 0.085);
-  const figure = () => (battle.on ? clamp(V.h * (narrow() ? 0.44 : 0.45), 34, 168) : clamp(V.h * 0.46, 34, 138));
+  // 立體人物比例修長、細節多，畫大一點才看得清楚
+  const figure = () => { const solid = isSculpted(player()); return battle.on ? clamp(V.h * (solid ? 0.53 : narrow() ? 0.44 : 0.45), 34, solid ? 260 : 168) : clamp(V.h * (solid ? 0.6 : 0.46), 34, solid ? 250 : 138); };
+  setSculpt(settings.get('figure')); settings.onChange((k, v) => { if (k === 'figure') { setSculpt(v); layout(); wake(); } });
   const narrow = () => V.w < 560;
 
   // ---------- 場景 ----------
@@ -250,13 +254,18 @@ export function createStage({ client, settings, sound = null }) {
 
   // ---------- 逐格 ----------
   // 平時就帶著兵器的人：守衛、劫修、修士與魔修；掌櫃、書吏、老者不帶
-  const carried = (a) => (a.shape === 'human' && !a.look && a.arm && ['guard', 'robber', 'daoist', 'demon'].includes(outfitOf(a).role) ? armOf(a.arm) : null);
+  const carried = (a) => {
+    if (a.shape !== 'human' || a.look || !a.arm) return null;
+    const f = outfitOf(a);
+    if (f.armed) return armOf(a.arm);
+    return !f.cast && !f.hold && !['sword', 'twin', 'heavy'].includes(f.back) && ['guard', 'robber', 'daoist', 'demon'].includes(f.role) ? armOf(a.arm) : null;
+  };
   function drawActor(a, ref, x, o = {}) {
     const wash = o.wash || hashWash(a);
     const { lit, shade } = lights.at(x);
     drawFigure(ctx, a, { x, y: battle.on ? battleY(ref) : groundY(), size: figure(), shade, colors: figureColors(V.land.P, wash, { hostile: a.hostile, flash: o.flash, lit }), t: settings.still ? 0 : V.t, ...o });
   }
-  const player = () => ({ shape: 'human', kind: 'player', name: V.me?.name || '你', tier: V.me?.tier || 0, female: V.me?.female, weapon: V.me?.weapon ?? 'sword', phase: 0 });
+  const player = () => ({ shape: 'human', kind: 'player', name: V.me?.name || '你', tier: V.me?.tier || 0, realm: V.me?.realm || 0, female: V.me?.female, weapon: V.me?.weapon ?? 'sword', phase: 0 });
 
   function draw() {
     const { land, w, h, dpr } = V;
@@ -314,7 +323,7 @@ export function createStage({ client, settings, sound = null }) {
   }
   // 高大的首領縮到臉部落在血條下方
   const barsBottom = () => (V.h < 100 ? 26 : 40);
-  const fitSize = (a, ref) => Math.min(figure(), (groundY() - barsBottom()) / (0.94 * (RANK_SCALE[a.rank] || 1)))
+  const fitSize = (a, ref) => Math.min(figure(), (groundY() - barsBottom()) / (0.94 * rankScale(a)))
     * (spotOf(ref)[1] ? BACK : 1) * (a.shape === 'beast' && foesNow().length > 2 ? 0.86 : 1);
   // 腳下名牌：同伴只寫名字，其他敵人再加一條細血條
   const plated = new Map();
@@ -425,6 +434,7 @@ export function createStage({ client, settings, sound = null }) {
   }
 
   // 狀態列的頭像，與場景裡的主角同一身打扮
+  onArt(() => { avatar(); if (battle.on) drawBars(); wake(); });
   function avatar() { if (V.me?.name && client.face) paintPortrait(client.face, player(), WASH.player, narrow() ? 38 : 46); }
   // 進入新地區：題上地名
   const regionEl = el('div', { class: 'gfx-region', 'aria-hidden': 'true' });
@@ -506,7 +516,7 @@ export function createStage({ client, settings, sound = null }) {
       if (d.scene) { V.scene = d.scene; V.actors = d.actors || []; }
       if (moved) { if (battle.on) { battle.on = false; battle.fightId = null; battle.onEnd(); } sparks.clear(); repaint('kept'); } else { layout(); wake(); }
     },
-    setActors(list) { V.actors = list; newFrame(); if (!battle.on) layout(); wake(); },
+    setActors(list) { V.actors = list; for (const a of list) if (a.rank === 'boss') artFor(a); /* 先載好，登場時才來得及 */ newFrame(); if (!battle.on) layout(); wake(); },
     // 換房後緊接著會送來天象：平移過場進行中就沿用已拍好的底，不要重拍而打斷鏡頭
     setSky(d) { V.sky = d; repaint(V.slide && V.fade < 1 ? 'kept' : true); },
     setVitals(d) { V.me = { ...V.me, ...d }; avatar(); if (battle.on) wake(); },

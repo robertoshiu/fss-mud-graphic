@@ -1,5 +1,9 @@
 // 首領登場：舞台轉暗，巨大的身影逼近，題上頭銜與名號，然後切回戰鬥。
 // 演出期間只是把動畫佇列按住，引擎照跑；任意鍵或點擊立即結束。同一名首領這次開頁只完整演一次。
+import { moodOf, MOODS, splashCard } from './splash.js';
+import { outfitOf } from './wardrobe.js';
+import { artFor } from './gallery.js';
+import { armOf } from './moves.js';
 import { clamp, ease, mix, rgba } from './util.js';
 import { drawFigure, figureColors, POSES } from './figures.js';
 import { isHuman } from './moves.js';
@@ -31,11 +35,18 @@ export function createBossIntro() {
     step(dt) { if (cur && (cur.t += dt) > INTRO_MS) cur = null; },
     draw(ctx, w, h, P) {
       if (!cur) return;
-      const { a, wash, t } = cur, slim = w < 560;
+      const { a, t } = cur, wash = cur.art && !cur.own ? MOODS[moodOf(outfitOf(a))][2] : cur.wash, slim = w < 560;
       const show = clamp(t / 260, 0, 1), out = clamp((t - INTRO_MS + 320) / 320, 0, 1), reveal = ease(clamp((t - 620) / 420, 0, 1));
       ctx.save();
       ctx.globalAlpha = show * (1 - out);
       ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, w, h);
+      // 立繪只畫一次，登場時緩緩推近
+      const human = isHuman(a.shape) || a.look, ill = artFor(a), key = `${Math.round(w)}x${Math.round(h)}${ill ? ill.v : ''}`;
+      if (cur.key !== key) { cur.key = key; cur.own = !!ill; cur.art = human || ill ? splashCard({ ...a, rank: null, weapon: a.arm ? armOf(a.arm) : null }, w, h, { cx: w * (slim ? 0.72 : 0.7), tall: h * 1.72, foot: h * 1.86, art: ill, tx: slim ? 0.72 : 0.7, ty: 0.36, big: 0.3 }) : null; }
+      if (cur.art) {
+        const z = 1.02 + 0.06 * (t / INTRO_MS), px = w * 0.7;
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.drawImage(cur.art, px - px * z + (1 - ease(clamp(t / 600, 0, 1))) * w * 0.08, h * 0.5 - h * 0.5 * z, w * z, h * z); ctx.restore();
+      } else {
       // 身後的光：先是一線，名號落下時綻開
       const cx = w * (slim ? 0.76 : 0.71), gr = h * (0.7 + 0.75 * reveal);
       ctx.globalAlpha *= 0.3 + 0.55 * reveal; ctx.drawImage(glowSprite(wash), cx - gr, h * 0.5 - gr, gr * 2, gr * 2);
@@ -44,10 +55,11 @@ export function createBossIntro() {
       ctx.fillStyle = rgba(mix(wash, '#05070c', 0.55), 0.5);
       for (let i = 0; i < 9; i++) { const y = ((i * 0.137 + 0.06) % 1) * h, x = w * (1.15 - ease(clamp((t - i * 26) / 900, 0, 1)) * (0.7 + (i % 4) * 0.2)), L = w * (0.16 + (i % 3) * 0.12); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + L * 0.4, y - h * 0.014, x + L, y - h * 0.03); ctx.quadraticCurveTo(x + L * 0.4, y + h * 0.012, x, y); ctx.fill(); }
       // 身影：由右側逼近，慢慢放大；人形取半身，妖獸取全身
-      const human = isHuman(a.shape) || a.look, tall = topOf({ ...a, rank: null }), push = 1 + t / INTRO_MS * 0.07;
+      const tall = topOf({ ...a, rank: null }), push = 1 + t / INTRO_MS * 0.07;
       const size = (human ? h * 1.5 : Math.min(h * 0.98 / Math.max(0.62, tall), w * (slim ? 0.42 : 0.3))) * push, x = cx + (1 - ease(clamp(t / 700, 0, 1))) * w * 0.16;
       const y = human ? h * 0.2 + size * 0.86 * topOf({ ...a, rank: null }) : h * 0.55 + size * tall * 0.5;
-      drawFigure(ctx, { ...a, rank: null, weapon: null }, { x, y, size, dir: -1, shadow: false, t, pose: human ? { ...POSES.idle, lean: 0.06 } : { ...POSES.idle, arm: 0.2 + 0.7 * reveal, lean: 0.12 * reveal }, colors: figureColors({ ...P, night: true }, wash, { hostile: true, lit: { color: wash, k: 0.5 } }), alpha: show * (1 - out) });
+      drawFigure(ctx, { ...a, uid: `登場${a.uid ?? a.name}`, rank: null, weapon: null }, { x, y, size, dir: -1, shadow: false, t, pose: human ? { ...POSES.idle, lean: 0.06 } : { ...POSES.idle, arm: 0.2 + 0.7 * reveal, lean: 0.12 * reveal }, colors: figureColors({ ...P, night: true }, wash, { hostile: true, lit: { color: wash, k: 0.5 } }), alpha: show * (1 - out) });
+      }
       // 名號出現前只看得到輪廓
       if (reveal < 1) { ctx.fillStyle = rgba('#05070c', 0.72 * (1 - reveal)); ctx.fillRect(w * 0.42, 0, w * 0.58, h); }
       // 題字：頭銜、名號（自左向右寫出）、等級

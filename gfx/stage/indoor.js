@@ -2,6 +2,7 @@
 // 店（藥櫃貨架）、酒（酒罈方桌）、武（兵器架木樁）、書（書架）、廟（香案）、牢（木柵）、其他（屏風）。
 import { mix, rgba } from './util.js';
 import { ELEMENTS as E, GOLD } from './palette.js';
+import { emboss } from './sculpt/figure.js';
 import { box, fade, grass, halo, mist, oval, pale, pen, quad, ridge, ridgeLine, seg, shape } from './ink.js';
 import { BIOMES, FAR, FEATURES, FLOOR, FRONT } from './biomes.js';
 
@@ -160,6 +161,58 @@ const PROPS = {
     for (let i = 0; i <= n; i++) box(ctx, wood(P, 0.06), x0 + (i * (x1 - x0)) / n - h * 0.012, h * 0.24, h * 0.024, gy - h * 0.27);
     for (const k of [0.36, 0.62]) box(ctx, wood(P, 0.1), x0 - 4, h * k, x1 - x0 + 8, h * 0.035);
   },
+  // 山寨聚義廳：虎皮交椅、火盆、寨旗
+  寨(ctx, w, h, { P, gy }, x0, x1) {
+    const cx = (x0 + x1) / 2, base = gy - h * 0.03, dim = P.night ? 0.3 : 0.08;
+    for (const k of [-1, 1]) {
+      const x = cx + k * h * 0.4;
+      box(ctx, wood(P), x - 1.5, h * 0.2, 3, base - h * 0.2);
+      shape(ctx, [[x, h * 0.21], [x + k * h * 0.17, h * 0.23], [x + k * h * 0.15, h * 0.4], [x + k * h * 0.1, h * 0.37], [x, h * 0.43]], mix(LACQUER, P.ink, dim));
+      ctx.fillStyle = mix(PAPER, P.ink, dim); ctx.font = `700 ${Math.round(h * 0.09)}px "Luopan Kai","KaiTi",serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(k < 0 ? '黑' : '風', x + k * h * 0.08, h * 0.31); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+      // 火盆
+      const fx = cx + k * h * 0.6, fy = base - h * 0.2;
+      halo(ctx, fx, fy - h * 0.05, h * 0.34, mix(E.fire, GOLD, 0.45), 0.6);
+      pen(ctx, mix('#4a4640', P.ink, 0.3), Math.max(2, h * 0.014)); for (const d of [-1, 0, 1]) seg(ctx, fx, fy, fx + d * h * 0.07, base);
+      shape(ctx, [[fx - h * 0.09, fy - h * 0.02], [fx + h * 0.09, fy - h * 0.02], [fx + h * 0.05, fy + h * 0.05], [fx - h * 0.05, fy + h * 0.05]], mix('#5a5248', P.ink, 0.25));
+      for (const [d, t, c] of [[-0.045, 0.1, '#c8402a'], [0.04, 0.12, '#d8562e'], [0, 0.17, '#f0a03c'], [0, 0.09, '#ffe09a']]) shape(ctx, [[fx + d * h - h * 0.032, fy - h * 0.015], [fx + d * h, fy - h * t], [fx + d * h + h * 0.032, fy - h * 0.015]], c);
+    }
+    // 台階與交椅
+    box(ctx, mix('#5a5048', P.ink, dim + 0.1), cx - h * 0.32, base - h * 0.05, h * 0.64, h * 0.05);
+    box(ctx, mix('#6b6056', P.ink, dim), cx - h * 0.25, base - h * 0.1, h * 0.5, h * 0.05);
+    const s = base - h * 0.1;
+    shape(ctx, [[cx - h * 0.14, s - h * 0.17], [cx - h * 0.17, s - h * 0.42], [cx - h * 0.1, s - h * 0.38], [cx, s - h * 0.45], [cx + h * 0.1, s - h * 0.38], [cx + h * 0.17, s - h * 0.42], [cx + h * 0.14, s - h * 0.17]], wood(P, 0.06));
+    // 虎皮：從椅背披下來，虎頭垂在座前，兩側是前爪
+    const hide = mix('#8a5a2a', P.ink, dim + 0.12), pale_ = mix('#a8875a', P.ink, dim + 0.12), stripe = mix('#1d120c', P.ink, 0.15);
+    shape(ctx, [[cx - h * 0.09, s - h * 0.35], [cx - h * 0.03, s - h * 0.385], [cx + h * 0.04, s - h * 0.38], [cx + h * 0.095, s - h * 0.34], [cx + h * 0.105, s - h * 0.2], [cx + h * 0.15, s - h * 0.11], [cx + h * 0.185, s + h * 0.03], [cx + h * 0.145, s + h * 0.045], [cx + h * 0.105, s - h * 0.03], [cx + h * 0.06, s + h * 0.01], [cx - h * 0.06, s + h * 0.01], [cx - h * 0.105, s - h * 0.03], [cx - h * 0.145, s + h * 0.045], [cx - h * 0.185, s + h * 0.03], [cx - h * 0.15, s - h * 0.11], [cx - h * 0.105, s - h * 0.2]], hide);
+    for (let i = 0; i < 6; i++) for (const k of [-1, 1]) { const y = s - h * (0.33 - i * 0.052), x0 = cx + k * h * (i > 3 ? 0.13 : 0.1); shape(ctx, [[x0, y - h * 0.011], [cx + k * h * 0.055, y + h * 0.008], [cx + k * h * (0.018 + (i % 2) * 0.014), y + h * 0.026], [cx + k * h * 0.06, y + h * 0.02], [x0, y + h * 0.012]], stripe); }
+    const ty = s + h * 0.035;
+    // 頭顱低垂，只看得到額頂與吻部
+    shape(ctx, [[cx - h * 0.062, ty - h * 0.055], [cx - h * 0.044, ty - h * 0.04], [cx + h * 0.044, ty - h * 0.04], [cx + h * 0.062, ty - h * 0.055], [cx + h * 0.056, ty - h * 0.004], [cx + h * 0.03, ty + h * 0.03], [cx + h * 0.02, ty + h * 0.05], [cx - h * 0.02, ty + h * 0.05], [cx - h * 0.03, ty + h * 0.03], [cx - h * 0.056, ty - h * 0.004]], hide);
+    shape(ctx, [[cx - h * 0.02, ty + h * 0.022], [cx + h * 0.02, ty + h * 0.022], [cx + h * 0.016, ty + h * 0.05], [cx - h * 0.016, ty + h * 0.05]], pale_);
+    for (const [y, w] of [[-0.03, 0.02], [-0.016, 0.028], [-0.002, 0.02]]) shape(ctx, [[cx - h * w, ty + h * y], [cx, ty + h * (y + 0.007)], [cx + h * w, ty + h * y], [cx, ty + h * (y - 0.003)]], stripe);
+    for (const k of [-1, 1]) { box(ctx, wood(P, 0.14), cx + k * h * 0.17 - h * 0.018, s - h * 0.22, h * 0.036, h * 0.22); box(ctx, wood(P, 0.2), cx + k * h * 0.17 - h * 0.03, s - h * 0.24, h * 0.06, h * 0.028); }
+  },
+  // 大殿：高台寶座、盤柱與長明燈
+  殿(ctx, w, h, { P, R, gy }, x0, x1) {
+    const cx = (x0 + x1) / 2, base = gy - h * 0.03, dim = P.night ? 0.32 : 0.1;
+    const robe = R.pick(['#2f5f7f', '#7a2f2a', '#4a3a6a', '#2f6a5a', '#6a5230']), gold = mix(GOLD, P.ink, dim);
+    // 帷幕
+    for (const k of [-1, 1]) for (let i = 0; i < 3; i++) shape(ctx, [[cx + k * h * (0.3 + i * 0.1), h * 0.1], [cx + k * h * (0.42 + i * 0.1), h * 0.1], [cx + k * h * (0.46 + i * 0.09), h * 0.5], [cx + k * h * (0.52 + i * 0.07), base], [cx + k * h * (0.44 + i * 0.07), base], [cx + k * h * (0.38 + i * 0.09), h * 0.48]], mix(robe, P.ink, dim + i * 0.12));
+    for (let i = 0; i < 3; i++) box(ctx, mix('#7a6e60', P.ink, dim + 0.16 - i * 0.05), cx - h * (0.42 - i * 0.08), base - h * 0.045 * (i + 1), h * (0.84 - i * 0.16), h * 0.045);
+    const s = base - h * 0.135;
+    halo(ctx, cx, s - h * 0.25, h * 0.4, GOLD, P.night ? 0.26 : 0.16);
+    shape(ctx, [[cx - h * 0.15, s], [cx - h * 0.17, s - h * 0.3], [cx - h * 0.08, s - h * 0.34], [cx, s - h * 0.42], [cx + h * 0.08, s - h * 0.34], [cx + h * 0.17, s - h * 0.3], [cx + h * 0.15, s]], gold);
+    shape(ctx, [[cx - h * 0.11, s - h * 0.03], [cx - h * 0.12, s - h * 0.27], [cx, s - h * 0.33], [cx + h * 0.12, s - h * 0.27], [cx + h * 0.11, s - h * 0.03]], mix(robe, P.ink, dim));
+    box(ctx, mix(gold, WOOD, 0.3), cx - h * 0.18, s - h * 0.13, h * 0.36, h * 0.035);
+    for (const k of [-1, 1]) {
+      const x = cx + k * h * 0.31;
+      pen(ctx, mix(gold, WOOD, 0.4), Math.max(1.6, h * 0.014)); seg(ctx, x, base - h * 0.05, x, base - h * 0.36);
+      box(ctx, gold, x - h * 0.035, base - h * 0.38, h * 0.07, h * 0.02);
+      halo(ctx, x, base - h * 0.41, h * 0.13, mix(E.fire, GOLD, 0.6), 0.6);
+      ctx.fillStyle = '#ffe0a0'; oval(ctx, x, base - h * 0.41, h * 0.011, h * 0.024);
+    }
+  },
   // 預設：三折屏風與瓷瓶
   ''(ctx, w, h, { P, R, noise, gy }, x0, x1) {
     const top = h * 0.3, bot = gy - h * 0.06, n = 3, fw = Math.min(h * 0.3, (x1 - x0) / 3.4), sx = (x0 + x1) / 2 - (fw * n) / 2;
@@ -191,7 +244,7 @@ function room(ctx, w, h, kit) {
   window_(ctx, w * 0.9 - ww, h * 0.19, ww, wh, P, R, noise, true);
   // 中間的擺設（讓出兩扇窗）
   const x0 = w * 0.1 + ww + w * 0.03, x1 = w * 0.9 - ww - w * 0.03;
-  (PROPS[kit.prop] || PROPS[''])(ctx, w, h, kit, x0, x1);
+  emboss(ctx, w, h, (c) => (PROPS[kit.prop] || PROPS[''])(c, w, h, kit, x0, x1), { rad: h * 0.022, deep: 0.8, env: P, side: -0.5 });
   // 梁與柱
   box(ctx, wood(P), 0, 0, w, h * 0.075);
   box(ctx, rgba(GOLD, 0.28), 0, h * 0.075, w, 1.2);

@@ -347,7 +347,7 @@ function veins(ctx, w, h, P, R, noise, k, at, side) {
 
 function cave(ctx, w, h, k) {
   const { P, R, noise, gy } = k;
-  const type = Math.floor(R() * 4);
+  const roll = Math.floor(R() * 4), type = k.pool ? 2 : roll; // 名字裡有潭的洞，一定看得到水
   const open = R() < 0.3;
   const side = R() < 0.5 ? 0 : 1;
   const at = (t) => (side ? 1 - t : t) * w;
