@@ -4,6 +4,7 @@ import { REALMS } from '../core/realms.js';
 import { ED, WUXIA, T } from './edition.js';
 import { drawToken, sealChar } from './tokens.js';
 import { iconSvg } from './icons.js';
+import { createTitleScene } from './stage/title-scene.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(T(s) ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -240,8 +241,13 @@ export class Title {
     }
   }
 
-  // 星空與彗星
+  // 武俠版是水墨開場畫；星團版是星空與彗星
   animate() {
+    if (WUXIA) {
+      this.scene ||= createTitleScene(this.sky, () => this.running);
+      this.scene.start();
+      return;
+    }
     const cv = this.sky;
     const ctx = cv.getContext('2d');
     let stars = [];
@@ -258,56 +264,6 @@ export class Title {
     };
     this.skyResize = resize;
     resize();
-    // 武俠版：月夜遠山，薄霧慢慢飄
-    const ink = (now) => {
-      if (!this.running) return;
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, '#0a1a20');
-      sky.addColorStop(0.55, '#17393d');
-      sky.addColorStop(1, '#0a1517');
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, W, H);
-      const mx = W * 0.82;
-      const my = H * 0.2;
-      const halo = ctx.createRadialGradient(mx, my, 20, mx, my, 190);
-      halo.addColorStop(0, 'rgba(244,234,200,0.34)');
-      halo.addColorStop(1, 'rgba(244,234,200,0)');
-      ctx.fillStyle = halo;
-      ctx.fillRect(mx - 190, my - 190, 380, 380);
-      ctx.fillStyle = '#f1e6c4';
-      ctx.beginPath();
-      ctx.arc(mx, my, 34, 0, Math.PI * 2);
-      ctx.fill();
-      for (const s of stars) {
-        if (s.y > H * 0.5) continue;
-        ctx.globalAlpha = 0.25 + 0.4 * Math.abs(Math.sin(now / 1500 + s.t));
-        ctx.fillStyle = '#e9dcb8';
-        ctx.fillRect(s.x, s.y, s.r, s.r);
-      }
-      ctx.globalAlpha = 1;
-      for (const [base, amp, len, col, seed] of [[0.62, 0.2, 260, '#1d4649', 1], [0.74, 0.17, 190, '#14353a', 4], [0.88, 0.15, 140, '#0b2024', 9]]) {
-        ctx.fillStyle = col;
-        ctx.beginPath();
-        ctx.moveTo(0, H);
-        for (let x = 0; x <= W + 16; x += 16) {
-          const q = x / len + seed;
-          ctx.lineTo(x, H * (base - amp * (0.5 + 0.3 * Math.sin(q) + 0.15 * Math.sin(q * 2.7 + seed) + 0.05 * Math.sin(q * 7))));
-        }
-        ctx.lineTo(W + 16, H);
-        ctx.fill();
-        const fx = ((now / 60 + seed * 300) % (W + 900)) - 450;
-        const fog = ctx.createRadialGradient(0, 0, 10, 0, 0, 420);
-        fog.addColorStop(0, 'rgba(190,220,214,0.1)');
-        fog.addColorStop(1, 'rgba(190,220,214,0)');
-        ctx.save();
-        ctx.translate(fx, H * base);
-        ctx.scale(1, 0.16);
-        ctx.fillStyle = fog;
-        ctx.fillRect(-420, -420, 840, 840);
-        ctx.restore();
-      }
-      requestAnimationFrame(ink);
-    };
     const draw = (now) => {
       if (!this.running) return;
       const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -350,6 +306,6 @@ export class Title {
       ctx.shadowBlur = 0;
       requestAnimationFrame(draw);
     };
-    requestAnimationFrame(WUXIA ? ink : draw);
+    requestAnimationFrame(draw);
   }
 }

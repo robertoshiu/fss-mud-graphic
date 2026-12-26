@@ -99,6 +99,8 @@ export async function buildPage(edition = 'full') {
   const js = await bundle('gfx/main.js');
   const read = async (f) => LF(await fs.readFile(path.join(ROOT, f), 'utf8'));
   let [html, css, icon] = await Promise.all([read('gfx/index.html'), read('gfx/style.css'), read(edition === 'full' ? 'gfx/icon.svg' : `gfx/icon-${edition}.svg`)]);
+  // 武俠版有自己的版面與場景舞台樣式；星團版不內嵌
+  if (edition === 'wuxia') css += `\n${await read('gfx/wuxia.css')}`;
   if (edition !== 'full') {
     html = html.replace('<html lang="zh-Hant">', `<html lang="zh-Hant" class="${edition}">`)
       .replace(/<title>[^<]*<\/title>/, `<title>${ed.title}・圖形版</title>`)
@@ -114,6 +116,7 @@ export async function buildPage(edition = 'full') {
   const iconUri = `data:image/svg+xml,${encodeURIComponent(icon.trim())}`;
   const page = html
     .replace('<link rel="stylesheet" href="style.css">', () => `<style>\n${css}\n</style>`)
+    .replace('<link rel="stylesheet" href="wuxia.css">\n', '')
     .replace('<link rel="icon" href="icon.svg" type="image/svg+xml">', () => `<link rel="icon" href="${iconUri}" type="image/svg+xml">`)
     .replace('<script type="module" src="main.js"></script>', () => `<script>\n${safe(js)}\n</script>`);
   if (page.includes('src="main.js"') || page.includes('href="style.css"')) throw new Error('內嵌失敗：index.html 的標籤和打包器預期的不一樣');

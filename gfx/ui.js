@@ -200,8 +200,10 @@ export class UI {
   log(text, cls) {
     const room = this.p?.room();
     let html;
-    // 房間描述已經畫在房間卡上，訊息區只留一行
-    if (room && text.startsWith(`{HIC}${room.name}{NOR}`) && text.includes(' - \n')) {
+    // 有場景舞台時（武俠版）訊息區是閱讀主體，房間文字照原樣排版；
+    // 否則房間描述已經畫在房間卡上，訊息區只留一行
+    if (this.formatLog) html = this.formatLog(text, room);
+    else if (room && text.startsWith(`{HIC}${room.name}{NOR}`) && text.includes(' - \n')) {
       html = `<span class="loc">📍 ${esc(room.name)}</span>\n`;
       cls = '';
     } else html = markup(text);
@@ -308,6 +310,7 @@ export class UI {
     const SH = '子丑寅卯辰巳午未申酉戌亥';
     const wname = w.d.nature.weathers[w.d.nature.weather]?.name || '';
     $('#hud-time').innerHTML = `${iconSvg(w.d.nature.isNight() ? 'moon' : 'sun')} ${SH[t.shichen]}時・${esc(wname)}`;
+    if (this.faceless) return; // 頭像由場景舞台畫
     const hc = $('#hud-token');
     const ctx = hc.getContext('2d');
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1557,7 +1560,8 @@ export class UI {
     };
     choice('滑動地圖的方式', '自動：觸控板兩指滑動＝移動、捏合＝縮放；滑鼠滾輪＝縮放。判斷錯了可以自己指定', 'wheel', [['auto', '自動'], ['pan', '滑動＝移動'], ['zoom', '滑動＝縮放']], 'auto');
     choice('小地圖', '整個區域放不下時，左下角出現小地圖，點一下就移過去', 'mini', [[true, '開'], [false, '關']], true);
-    choice('房間景色', '右側的房景與戰鬥背景。精簡：不分層；關閉：不畫', 'scene', [['auto', '完整'], ['lite', '精簡'], ['off', '關閉']], 'auto');
+    if (this.stageSettings) this.stageSettings(body);
+    else choice('房間景色', '右側的房景與戰鬥背景。精簡：不分層；關閉：不畫', 'scene', [['auto', '完整'], ['lite', '精簡'], ['off', '關閉']], 'auto');
     if (!WUXIA) {
       const d = document.createElement('div');
       d.className = 'setting';
@@ -1658,7 +1662,7 @@ export class UI {
   async openHelp() {
     const body = this.showModal('說明', 'help');
     body.innerHTML = `<div class="grid2"><div><h3 class="sec" style="margin-top:0">圖形版操作</h3><ul style="line-height:1.9;padding-left:18px;margin:0">
-      <li>點地圖上的格子：走過去（遠的地方會自動尋路）</li><li>點人物棋子或右側人物列：查看、對話、交易、拜師、戰鬥</li>
+      ${WUXIA ? '<li>上方場景：點人物開動作選單、點出口走過去；戰鬥在場景上演出，指令在訊息下方，數字鍵 1–6 放絕招</li><li>訊息下方的圓角按鈕列出此刻能做的事（任務、買賣、學藝、挑戰、休息）；地圖右上「放大」可以看大圖</li>' : ''}<li>點地圖上的格子：走過去（遠的地方會自動尋路）</li><li>點人物棋子或右側人物列：查看、對話、交易、拜師、戰鬥</li>
       <li>移動地圖：觸控板兩指滑動、滑鼠按住拖曳，或按住 Shift 加方向鍵；左下角的小地圖點哪裡就看哪裡</li><li>縮放：觸控板捏合、滑鼠滾輪，或按 ＋、－；按 0 或 ◎ 回到自己身上與原本大小</li><li>地圖有三種畫法：2D 平面、2.5D 等角、3D 沙盤（單指拖曳轉動，兩指滑動移動）</li><li>伸出格子的箭頭通往其他區域；📍 是任務目標</li>
       <li>鍵盤：方向鍵／WASD／數字鍵移動，PageUp／PageDown 上下樓，Enter 輸入指令</li>
       <li>I 背包、K 武功、C 角色、J 任務、G 攻略、M 世界、${WUXIA ? '' : 'N 國家、'}L 看、Esc 關閉視窗</li>

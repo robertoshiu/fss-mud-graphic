@@ -1,0 +1,6 @@
+{
+  "repo": "robertoshiu/fanren-mud-graphic",
+  "commit": "ca89eb4",
+  "path": "gfx/",
+  "note": "繪圖模組自凡人修仙圖形版移植（純畫布，不依賴引擎）。looks.js、indoor.js、data.js、title-scene.js 為本庫新寫；looks.js 換成空的掛勾；stage.js、settings.js、wardrobe.js、fightlog.js、creatures.js、figures.js、items.js 有改動；其餘原樣。"
+}
