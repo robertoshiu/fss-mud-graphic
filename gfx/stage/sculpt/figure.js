@@ -22,6 +22,7 @@ export function sculptReady() {
 }
 
 const RICH = new Set(['lord', 'elder', 'demon', 'fairy', 'hero']);
+const pale = (c) => { const [r, g, b] = rgb(c); return r + g + b > 2.1; };
 function paints(fit, o) {
   const silk = fit.silk, trim = fit.trim, old = fit.white;
   return {
@@ -31,7 +32,7 @@ function paints(fit, o) {
     gauze: !fit.short && !fit.coat && !fit.armor && !fit.patch && !fit.torn && !fit.cape && fit.role !== 'monk' && (o.female || !!fit.cast || fit.ribbon || ['fairy', 'daoist', 'hero', 'lord'].includes(fit.role)) ? mix(mix(silk, trim, 0.3), '#ffffff', 0.45) : null,
     under: fit.coat ? mix(fit.underRobe || '#dfe2e6', silk, 0.25) : mix(silk, '#2a2622', 0.62), inner: fit.underRobe ? fit.underRobe : rgb(silk)[0] + rgb(silk)[1] + rgb(silk)[2] > 2.2 ? mix(trim, '#f4efe6', 0.55) : mix(mix(silk, trim, 0.3), '#f6f0e4', 0.68), shirt: fit.role === 'demon' ? '#2a2430' : '#ece6da', belt: mix(trim, '#3a2618', 0.62), jade: fit.role === 'hero' ? '#6fb59a' : '#c2963f',
     skin: fit.skin || (fit.role === 'corpse' ? '#8fa08e' : fit.pale ? '#fae6dc' : o.female ? '#fbe0cf' : old ? '#f0d3bd' : fit.build === 'big' ? '#e0b090' : fit.short ? '#efcbb0' : '#fbe4d6'),
-    hair: fit.hair || (old ? '#d9dcdd' : '#16141a'), dyeIn: fit.coat ? mix(silk, trim, 0.35) : null, guard: mix(silk, '#0d1018', 0.55), plate: mix('#8b949c', silk, 0.28), gold: '#cf9f45', steel: '#cfd8de',
+    hair: fit.hair || (old ? '#d9dcdd' : '#16141a'), dyeIn: fit.coat ? mix(silk, trim, 0.35) : null, guard: pale(silk) ? mix(trim, '#dfe6ee', 0.45) : mix(silk, '#0d1018', 0.5), plate: mix('#8b949c', silk, 0.28), gold: '#cf9f45', steel: '#cfd8de',
   };
 }
 // 漸層染：深色往亮處暈、淺色往帶色處暈

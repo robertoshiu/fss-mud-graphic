@@ -80,6 +80,7 @@ export const HOLDS = {
   lantern(ctx, C, fit, t) { const g = ctx.createRadialGradient(13, 8, 1, 13, 8, 22); g.addColorStop(0, 'rgba(255,190,100,.55)'); g.addColorStop(1, 'rgba(255,190,100,0)'); ctx.fillStyle = g; ctx.fillRect(-9, -14, 44, 44); pen(ctx, WOOD, 1.8, [[-3, 4], [13, -8]]); pen(ctx, WOOD, 0.8, [[13, -8], [13, 1]]); disc(ctx, '#d8502c', 13, 8 + Math.sin(t * 0.002) * 0.5, 6, 7); disc(ctx, '#ffd9a0', 13, 8, 2.8, 4.4); },
   rod(ctx) { pen(ctx, BAMBOO, 2, [[-6, 10], [16, -30, 44, -46]]); pen(ctx, 'rgba(240,240,240,.6)', 0.7, [[44, -46], [46, 30]]); },
   erhu(ctx) { pen(ctx, '#4a2a1a', 2, [[2, 16], [-4, -38]]); poly(ctx, '#6b3a22', [[-2, 8], [8, 7], [9, 17], [-1, 18]]); pen(ctx, '#e8dcc0', 0.6, [[-3, -34], [4, 9]]); pen(ctx, '#8d6a42', 1.2, [[-12, 4], [16, 0]]); for (const y of [-34, -29]) pen(ctx, '#4a2a1a', 1.6, [[-4, y], [-10, y - 1]]); },
+  jadeflute(ctx) { pen(ctx, '#6fae8c', 3, [[-12, 8], [18, -12]]); pen(ctx, RED, 1.4, [[-11, 8], [-14, 16]]); },
   hammer(ctx) { pen(ctx, WOOD, 3, [[-4, 10], [8, -18]]); poly(ctx, '#5a5f68', [[0, -24], [15, -17], [11, -9], [-4, -16]]); },
   hoe(ctx) { pen(ctx, WOOD, 2.8, [[4, 45], [-4, -46]]); poly(ctx, '#7a808a', [[-5, -46], [12, -42], [14, -34], [-3, -41]]); },
 };

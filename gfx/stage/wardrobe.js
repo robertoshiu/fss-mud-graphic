@@ -2,7 +2,7 @@
 // 要角照 cast.js 的設計；其他人依「自己的描述 > 門派 > 身分 > 名字雜湊」一層層疊上去。
 import { mix, rgba } from './util.js';
 import { body, rim } from './brush.js';
-import { BUILD, CAST, SECT } from './cast.js';
+import { BUILD, CAST, SECT, STYLE } from './cast.js';
 import { BACK, drawCompass, HEADS, HEAD_TOP, WAISTS } from './regalia.js';
 
 const TAU = Math.PI * 2;
@@ -18,6 +18,22 @@ const ROLES = [
   ['elder', /老|祖|翁|叟|婆|尊者|道祖|太上|真君|天君/], ['clerk', /執事|判官|說書|教習|教頭|先生|書生|塾|大夫|郎中|師爺|廟祝/], ['fairy', /仙子|仙姑|聖女|宮主|娘|夫人/], ['daoist', /道人|道長|道士|真人|上人|散人|(?<![孩女漢夥弟公娘妹])子$/],
 ];
 const cache = new Map();
+// 仙俠行頭：把「式樣」展開成要穿戴的東西
+function finery(o) {
+  const cut = o.cut;
+  if (cut === 'coat') { o.coat = true; o.cape = o.cape && !o.guard ? o.cape : false; o.disc = true; o.guard ??= 'wing'; if (o.short) o.short = false; } else if (cut === 'robe') { o.mantle = true; o.disc = true; } else if (cut === 'kasaya') { o.role = 'monk'; o.kasaya = !o.humble; o.disc = !o.humble; } else if (cut === 'short') { o.short = true; o.disc = true; }
+  if (o.coat && !o.underRobe) { const n = parseInt(o.silk.slice(1), 16), l = ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765; o.underRobe = l > 0.62 ? mix(o.trim, '#2a3040', 0.35) : mix(o.trim, '#f2efe8', 0.72); }
+}
+const COMMON = new Set(['merchant', 'boatman', 'clerk', 'child', 'smith', 'corpse']);
+// 沒有名冊的人：依身分、門派與名字雜湊決定式樣
+function dressUp(o, a) {
+  const h = o.h >>> 3, role = o.role;
+  if (o.patch || o.torn || COMMON.has(role)) { o.cut = 'plain'; return; }
+  if (role === 'monk') { o.cut = 'kasaya'; o.humble = h % 3 === 0 && !a.rank; } else if (o.armor) { o.cut = 'armor'; o.disc = true; } else if (role === 'robber') { o.cut = 'short'; o.guard = h % 2 ? 'leaf' : 'beast'; } else if (role === 'demon') { o.cut = h % 4 ? 'coat' : 'robe'; o.guard = 'fang'; } else if (o.short) { o.cut = 'short'; o.guard = h % 3 ? 'leaf' : null; } else if (a.female) { o.cut = h % 4 === 0 ? 'coat' : 'robe'; o.guard = h % 4 === 0 ? 'leaf' : h % 3 === 0 ? 'leaf' : null; } else if (role === 'elder' || role === 'daoist') { o.cut = 'robe'; o.guard = role === 'elder' && h % 2 ? 'leaf' : null; } else if (role === 'lord' || role === 'guard') { o.cut = 'coat'; o.guard = 'wing'; } else { o.cut = h % 5 < 3 ? 'coat' : 'robe'; o.guard = ['wing', 'leaf', 'feather', 'leaf'][h % 4]; }
+  if (o.cut === 'coat' && !a.female) { if (o.hat === 'knot' || o.hat === 'band') o.hat = h % 2 ? 'tail' : 'jade'; o.hairLong = 0.8 + (h % 5) * 0.09; }
+  if (o.cut === 'robe' && o.hat === 'knot') o.hat = h % 2 ? 'long' : 'jade';
+  finery(o);
+}
 export const buildOf = (fit) => BUILD[fit?.build] || BUILD[''];
 // 沒有寫明長相的人：用名字雜湊給一點變化，免得滿街同一個人
 const HAIR_M = ['knot', 'band', 'tail', 'futou', 'scarf', 'knot', 'long', 'loose'];
@@ -35,7 +51,8 @@ export function outfitOf(a) {
   if (o) return o;
   const h = hash(a.name);
   if (star) {
-    o = { h, tier: 0, white: false, beard: 0, hat: 'knot', armor: false, cape: false, build: '', ...star, cast: a.cast };
+    o = { h, tier: 0, white: false, beard: 0, hat: 'knot', armor: false, cape: false, build: '', ...star, ...STYLE[a.cast], cast: a.cast };
+    finery(o);
     cache.set(key, o);
     return o;
   }
@@ -77,6 +94,7 @@ export function outfitOf(a) {
     if (!['monk', 'corpse', 'guard', 'robber'].includes(o.role)) o.ribbon = true;
   }
   if (seen.silk || sect) { /* 描述或門派已定衣色 */ } else if (/冰|雪|寒|霜/.test(a.name)) o.silk = mix(o.silk, '#a9cfe6', 0.5); else if (/火|炎|焰|赤|朱/.test(a.name)) o.silk = mix(o.silk, '#b8452e', 0.5); else if (/金/.test(a.name)) o.silk = mix(o.silk, '#c9a04a', 0.35); else if (/白/.test(a.name)) o.silk = mix(o.silk, '#e6e6e2', 0.55); else if (/黑|墨|玄/.test(a.name)) o.silk = mix(o.silk, '#22242e', 0.55); else if (/青|碧/.test(a.name)) o.silk = mix(o.silk, '#3f8f78', 0.4);
+  if (role !== 'hero') dressUp(o, a); else { o.disc = true; o.guard = 'wing'; }
   cache.set(key, o);
   return o;
 }

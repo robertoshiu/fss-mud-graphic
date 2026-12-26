@@ -87,6 +87,46 @@ export const CAST = Object.freeze({
   'w-fengyun/jue-wushen': C('#4a4038', '#e6b84f', { build: 'big', hat: 'horned', beard: 5, armor: true, cape: true, collar: true }),
 });
 
+// 仙俠行頭：每位要角穿哪一式、立繪用什麼姿勢與題材。
+//   cut   coat 戰袍／robe 仙袍加雲肩／plain 樸素（市井與隱者）／short 短打加護肩／kasaya 袈裟
+//   pose  立繪姿勢（splash.js 的 STANCES）；theme 題材；mood 色調；其餘覆寫 CAST
+const X = (cut, pose, theme, mood, more) => ({ cut, pose, theme, mood, ...more });
+export const STYLE = Object.freeze({
+  'liuxi/chief': X('short', 'brace', 'ember', 'crimson', { guard: 'beast', trim: '#c9893a', silk: '#3a2b2a' }),
+  'liuxi/trainer': X('short', 'hold', 'gale', 'gold', { guard: 'leaf' }), 'liuxi/shopkeeper': X('plain', 'hold', 'petal', 'gold', { build: 'round' }),
+  'liuxi/doctor': X('plain', 'hold', 'leaf', 'jade'), 'liuxi/elder': X('plain', 'hold', 'willow', 'jade', { silk: '#4b5568', trim: '#d8c48a' }), 'liuxi/kid': X('plain', 'hold', 'willow', 'jade'),
+  'w-eastern/sage': X('coat', 'brace', 'dragon', 'gold', { guard: 'wing' }),
+  'w-jianghu/linghu': X('coat', 'draw', 'sword', 'azure', { silk: '#27505c', trim: '#d9b45a', underRobe: '#e4e6e2', hold: null, hairLong: 1 }),
+  'w-jianghu/renying': X('robe', 'flow', 'note', 'violet', { hat: 'pins', silk: '#ece8f2', trim: '#8f7ac0', hold: null }),
+  'w-jianghu/feng-qingyang': X('robe', 'seal', 'sword', 'snow'), 'w-jianghu/huashan-traitor': X('robe', 'hold', 'sword', 'violet', { guard: 'leaf', silk: '#3c2f66' }),
+  'w-jianghu/dongfang': X('robe', 'flow', 'thread', 'crimson', { silk: '#a81e2c', trim: '#e8b84f', guard: 'leaf', hat: 'phoenix' }),
+  'w-jianghu/zuo-lengchan': X('coat', 'brace', 'ice', 'snow', { silk: '#2f3a4a', guard: 'wing', trim: '#b9c8d8' }), 'w-jianghu/dingxian': X('kasaya', 'pray', 'lotus', 'gold'),
+  'w-jianghu/renwo-xing': X('coat', 'spread', 'void', 'violet', { silk: '#1e1c2c', trim: '#8f5ad0', guard: 'fang', torn: false }),
+  'w-xiake/hong-qigong': X('plain', 'spread', 'dragon', 'gold', { patch: true }), 'w-xiake/huangrong': X('robe', 'hold', 'petal', 'jade', { guard: 'leaf', silk: '#6fb08a' }),
+  'w-xiake/guojing': X('coat', 'spread', 'dragon', 'gold', { silk: '#5a4030', trim: '#d8a850', guard: 'wing', underRobe: '#e6dcc8', short: false, hat: 'band' }),
+  'w-xiake/bandit-chief': X('coat', 'hold', 'star', 'gold', { silk: '#c9a040', trim: '#fbf0cc', guard: 'leaf', underRobe: '#f6f0dc' }),
+  'w-xiake/ouyang-feng': X('coat', 'hold', 'venom', 'venom', { silk: '#d9d4c4', trim: '#5f8a3c', guard: 'fang', underRobe: '#3f5f3a' }),
+  'w-xiake/huang-yaoshi': X('robe', 'hold', 'note', 'jade', { hold: 'jadeflute', silk: '#2f7a74', trim: '#cfe6da', waist: 'jade' }), 'w-xiake/zhou-botong': X('plain', 'spread', 'gale', 'azure'),
+  'w-xiake/yideng': X('kasaya', 'pray', 'lotus', 'gold', { hold: null }), 'w-xiake/duan-yu': X('robe', 'hold', 'petal', 'azure', { silk: '#4f9aa0', back: null }),
+  'w-xiake/jiumozhi': X('kasaya', 'spread', 'ember', 'crimson'), 'w-xiake/zhang-wuji': X('coat', 'spread', 'ember', 'crimson', { silk: '#f0ece2', trim: '#d8482c', guard: 'wing', underRobe: '#8f2a20' }),
+  'w-xiake/xie-xun': X('coat', 'brace', 'ember', 'gold', { silk: '#3f2f24', guard: 'beast' }), 'w-xiake/miejue': X('kasaya', 'draw', 'sword', 'snow', { guard: 'leaf' }),
+  'w-xiake/yang-guo': X('coat', 'brace', 'feather', 'azure', { arms: 'heavy', silk: '#234a5c', trim: '#c9d4d8', guard: 'feather', torn: false, underRobe: '#d9e2e4' }),
+  'w-xiake/xiao-longnv': X('robe', 'flow', 'butterfly', 'snow', { trim: '#a9cfe4', guard: 'leaf' }), 'w-xiake/li-mochou': X('robe', 'flow', 'ember', 'gold', { guard: 'leaf', silk: '#d89a30' }),
+  'w-xiake/jinlun': X('kasaya', 'spread', 'wheel', 'gold', { guard: 'wing' }), 'w-xiake/xiao-feng': X('coat', 'spread', 'dragon', 'azure', { silk: '#3a3d46', trim: '#a98a5a', guard: 'beast', fur: '#6f6458', short: false, underRobe: '#c9c4b8' }),
+  'w-xiake/xu-zhu': X('kasaya', 'pray', 'ice', 'snow'), 'w-xiake/ding-chunqiu': X('robe', 'hold', 'venom', 'venom', { guard: 'leaf' }),
+  'w-xiake/tianshan-tonglao': X('robe', 'spread', 'ice', 'crimson', { guard: 'wing' }), 'w-xiake/li-qiushui': X('robe', 'flow', 'butterfly', 'violet', { guard: 'leaf' }), 'w-xiake/wei-xiaobao': X('robe', 'hold', 'coin', 'gold', { silk: '#d09a2c' }),
+  'w-fengyun/man-champ': X('coat', 'draw', 'sword', 'snow', { trim: '#4a5a70', guard: 'wing', underRobe: '#c9d6e4' }), 'w-fengyun/pass-lord': X('robe', 'seal', 'sword', 'azure', { guard: 'wing', silk: '#eef1f8', trim: '#5f94d8' }),
+  'w-fengyun/ling-suqiu': X('coat', 'seal', 'dagger', 'snow', { hold: null, silk: '#3f5f66', trim: '#d8dcd0', hat: 'long', longHair: true, guard: null, underRobe: '#e6e8e4' }), 'w-fengyun/duan': X('coat', 'seal', 'star', 'crimson', { hold: null, silk: '#8f2226', trim: '#e6c06a', guard: 'leaf', underRobe: '#f0e6da' }),
+  'w-fengyun/chu-liuxiang': X('robe', 'hold', 'petal', 'azure', { guard: 'leaf', trim: '#5fa0cc' }), 'w-fengyun/xiongba': X('coat', 'brace', 'dragon', 'gold', { silk: '#221a30', guard: 'wing', armor: false }),
+  'w-fengyun/nie-feng': X('coat', 'draw', 'gale', 'jade', { silk: '#2c6f6c', trim: '#dfeee6', guard: 'feather', underRobe: '#e6efe9' }), 'w-fengyun/bu-jingyun': X('coat', 'spread', 'ember', 'crimson', { guard: 'fang', trim: '#d8482c' }),
+  'w-fengyun/di-shitian': X('robe', 'spread', 'ice', 'snow', { guard: 'wing' }), 'w-xiuzhen/zhang-sanfeng': X('robe', 'hold', 'taiji', 'snow', { silk: '#dcdcd2', trim: '#2f3a48', build: '' }), 'w-xiuzhen/sweeping-monk': X('kasaya', 'hold', 'lotus', 'gold', { humble: true }),
+  'w-pili/su-huanzhen': X('robe', 'hold', 'lotus', 'violet', { guard: 'leaf', trim: '#c99ac0' }), 'w-pili/yiyeshu': X('kasaya', 'pray', 'lotus', 'gold', { guard: 'wing', silk: '#efe2bc' }), 'w-pili/ye-xiaochai': X('coat', 'draw', 'sword', 'snow', { silk: '#cfd6dc', trim: '#4a6a8a', guard: 'wing', hat: 'tail', hairLong: 1.1, underRobe: '#5a6e84' }),
+  'w-pili/longsu': X('robe', 'hold', 'star', 'violet', { guard: 'wing', silk: '#46247a' }), 'w-pili/zhuwen-cangri': X('coat', 'hold', 'ember', 'crimson', { silk: '#7a1c22', trim: '#e6b04a', guard: 'fang', hairLong: 1.1, underRobe: '#1c1418' }),
+  'w-pili/kuangdao': X('coat', 'brace', 'gale', 'gold', { short: false, silk: '#4a3a2c', guard: 'wing', underRobe: '#d8ccb4' }), 'w-pili/jianzi': X('robe', 'seal', 'sword', 'snow', { hold: null, guard: 'leaf', trim: '#6f86a0' }),
+  'w-pili/fojian': X('kasaya', 'brace', 'lotus', 'gold', { short: false, guard: 'wing' }), 'w-pili/aoxiao': X('coat', 'draw', 'sword', 'azure', { silk: '#2a56a0', trim: '#eef2f6', guard: 'wing', hairLong: 1.1, underRobe: '#eef1f6' }),
+  'w-fengyun/wu-ming': X('robe', 'hold', 'note', 'ink', { silk: '#3f444c', trim: '#a9b0b8' }), 'w-fengyun/jue-wushen': X('coat', 'spread', 'void', 'crimson', { guard: 'fang' }),
+});
+
 // 門派：[衣色, 襟帶色, 其他]。取自各派在遊戲裡的身分
 const S = (silk, trim, more = {}) => ({ silk, trim, ...more });
 export const SECT = Object.freeze({

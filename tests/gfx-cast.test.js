@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 globalThis.FSS_EDITION = 'wuxia';
 const { makeWorld } = await import('./helpers.js');
 const D = await import('../gfx/stage/data.js');
-const { BUILD, CAST, SECT, sectOf, traitsOf } = await import('../gfx/stage/cast.js');
+const { BUILD, CAST, SECT, sectOf, STYLE, traitsOf } = await import('../gfx/stage/cast.js');
 const { outfitOf, topOfOutfit } = await import('../gfx/stage/wardrobe.js');
 const { BACK, HEADS, HOLDS, WAISTS } = await import('../gfx/stage/regalia.js');
 const { drawFigure, figureColors, POSES } = await import('../gfx/stage/figures.js');
@@ -13,14 +13,14 @@ const { skyPalette } = await import('../gfx/stage/palette.js');
 const { mold, sculptReady } = await import('../gfx/stage/sculpt/figure.js');
 const { paintFace, visage } = await import('../gfx/stage/sculpt/faceart.js');
 const { Clay, STRIDE } = await import('../gfx/stage/sculpt/mesh.js');
-const { moodOf, MOODS, STANCES } = await import('../gfx/stage/splash.js');
+const { moodOf, MOODS, stanceOf, STANCES, themeOf } = await import('../gfx/stage/splash.js');
 const { GUARD, MOVES, poseAt } = await import('../gfx/stage/moves.js');
 
 const w = makeWorld({ edition: 'wuxia' });
 const idle = { targets: [] };
 const people = [...w.protos.values()].filter((p) => p.kind === 'npc').map((p) => w.clone(p.id)).filter((l) => D.shapeOf(l) === 'human').map((l) => D.actorData(w, idle, l));
 const byName = (n) => people.find((a) => a.name === n);
-const outline = (o) => [o.role === 'child', o.build, o.hat, o.beard, !!o.armor, !!o.cape, !!o.horn, !!o.ribbon, !!o.short, o.back, o.hold, !!o.fur, !!o.collar, o.mask, !!o.onearm, !!o.longHair].join('|');
+const outline = (o) => [o.role === 'child', o.build, o.hat, o.beard, !!o.armor, !!o.cape, !!o.horn, !!o.ribbon, !!o.short, o.back, o.hold, !!o.fur, !!o.collar, o.mask, !!o.onearm, !!o.longHair, o.cut, o.guard, !!o.mantle, !!o.kasaya].join('|');
 
 test('要角：名冊裡的人都在江湖中，而且沒有兩位同一個輪廓', () => {
   const ids = Object.keys(CAST);
@@ -150,4 +150,23 @@ test('立繪：每種姿勢、每位要角都捏得出來，迎風的長髮與�
     assert.ok(clay.n > 5000 && clay.n < 60000, `${a.name}：${clay.n} 點`);
     for (let k = 0; k < clay.n * STRIDE; k++) if (!Number.isFinite(clay.v[k])) assert.fail(`${a.name} 第 ${k} 個數壞了`);
   });
+});
+
+test('仙俠行頭：要角人人有設計；每個人的姿勢、題材、色調都存在，而且夠分散', async () => {
+  const { THEMES } = await import('../gfx/stage/themes.js');
+  assert.deepEqual(Object.keys(STYLE).sort(), Object.keys(CAST).sort());
+  const count = (l) => { const m = {}; for (const x of l) m[x] = (m[x] || 0) + 1; return Object.values(m).sort((a, b) => b - a); };
+  const seen = { stance: [], theme: [], mood: [] }, stars = new Set();
+  for (const a of people) {
+    const f = outfitOf(a), s = stanceOf(f, { ...a, weapon: null }), th = themeOf(f, a.female), m = moodOf(f);
+    assert.ok(STANCES[s.key], `${a.name} 姿勢 ${s.key}`); assert.ok(THEMES[th], `${a.name} 題材 ${th}`); assert.ok(MOODS[m], `${a.name} 色調 ${m}`);
+    seen.stance.push(s.key); seen.theme.push(th); seen.mood.push(m); if (a.cast) stars.add(`${s.key}|${th}|${m}|${f.cut}`);
+  }
+  for (const [k, l] of Object.entries(seen)) assert.ok(count(l)[0] < people.length * 0.4, `${k} 太集中：${count(l)[0]}`);
+  assert.ok(stars.size >= 40, `要角只有 ${stars.size} 種組合`);
+});
+
+test('市井小民不穿金戴甲；僧尼不留長髮', () => {
+  for (const n of ['何大娘', '孫大夫', '柳里正', '馮掌櫃', '小石頭']) { const f = outfitOf(byName(n)); assert.ok(!f.guard && !f.mantle && !f.coat, n); }
+  for (const a of people) if (/師太|方丈/.test(a.name)) assert.ok(['nun', 'bald', 'buddha'].includes(outfitOf(a).hat), `${a.name}：${outfitOf(a).hat}`);
 });

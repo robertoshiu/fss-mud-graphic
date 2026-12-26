@@ -5,6 +5,7 @@ import { mix } from '../util.js';
 const { sin, cos, PI, max, min, abs } = Math, TAU = PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const WOOD = '#5c3d24', DARK = '#1c1a20', RED = '#a8301f', PAPER = '#e9dcbc', BAMBOO = '#7c9a52';
+const C_GOLD = '#cf9f45';
 const metal = (color) => ({ color, mat: MAT.metal }), wood = (color = WOOD) => ({ color, mat: MAT.wood }), cloth = (color, pat = 0) => ({ color, mat: MAT.cloth, pat }), glow = (color) => ({ color, mat: MAT.glow });
 
 // ---------- 髮 ----------
@@ -150,6 +151,7 @@ const gourd = (clay, F, s, color) => { clay.lathe(F, [[0.05, 0], [0.7, 0.08], [1
 
 // ---------- 手持。F：手心，y 軸朝上、x 朝前 ----------
 const HOLD = {
+  jadeflute(c, F) { const P = turn(F, [3, 1, 0], 0.5); c.tube([spot(P, -14, 0, 0), spot(P, 22, 0, 0)], () => 1, { color: '#8fcfae', mat: MAT.metal, rows: 6 }); for (const x of [-12, 19]) c.tube([spot(P, x, 0, 0), spot(P, x + 2, 0, 0)], () => 1.25, metal(C_GOLD)); c.tube([spot(P, -13, -0.6, 0), spot(P, -15, -9, 0)], (v) => 0.3 + v * 0.8, cloth(RED)); },
   fan(c, F, C, f) { for (let i = 0; i < 11; i++) { const a = -1.05 + i * 0.21, d = (r, z = 0) => spot(F, 1 + sin(a) * r * 0.2 + z, 1 + cos(a) * r, -sin(a) * r * 0.98); c.slab({ o: d(0), x: norm(sub(d(5), d(0))), y: norm(cross(F.x, sub(d(5), d(0)))), z: F.x }, [[0, -0.35], [16, -1.9], [16, 1.9], [0, 0.35]], 0.12, { ...cloth(i % 2 ? '#efe6d0' : mix(f.trim, '#efe6d0', 0.35)), dome: 0.35 }); } c.tube([spot(F, 0.6, -2, 0), spot(F, 1, 3, 0)], () => 0.9, wood()); },
   featherfan(c, F) { for (let i = 0; i < 9; i++) { const a = -0.9 + i * 0.225, d = (r) => spot(F, 1 + (i % 2) * 0.3, 3 + cos(a) * r, sin(a) * r); c.strip([d(1), d(11), d(20 - abs(i - 4) * 0.8)], (v) => 2.6 * sin(PI * min(1, 0.1 + v * 0.86)), norm(cross(F.x, sub(d(5), d(0)))), { ...cloth(i % 2 ? '#f0f1ee' : '#c9cfcf'), rows: 10 }); } c.tube([spot(F, 0.6, -5, 0), spot(F, 1, 4, 0)], () => 0.8, wood()); },
   palmfan(c, F) { c.tube([spot(F, 0, -6, 0), spot(F, 1, 5, 0)], () => 0.7, wood('#8d6a42')); c.sheet(22, 6, (u, v, p) => { const a = u * TAU; p[0] = 1.2 + 0.5 * sin(a * 9) * v; p[1] = 14 - cos(a) * v * 11 * (1 + 0.08 * cos(a)); p[2] = sin(a) * v * 10.4; }, { F, wrap: true, color: '#b89a58', mat: MAT.wood }); },
@@ -186,6 +188,7 @@ export function holdings(clay, J, fit, C, o) {
     const E = { o: F.o, x: F.x, y: norm(cross(F.x, [0, 0, 1])), z: [0, 0, 1] };
     if (o.weapon === 'sword') swordOn(clay, E, C, fit.trim);
     else if (o.weapon === 'blade') bladeOn(clay, E, C, fit.trim);
+    else if (o.weapon === 'heavy') { clay.slab(E, [[6, -4.4], [84, -4.4], [88, 0], [84, 4.4], [6, 4.4]], 1.7, { ...metal('#3b4049'), dome: 0.9, ridge: (q) => [q[0], 0] }); clay.slab(E, [[3, -7.6], [6, -7.6], [6, 7.6], [3, 7.6]], 3, metal('#5b616c')); clay.tube([add(F.o, F.x, -12), add(F.o, F.x, 4)], () => 1.5, wood('#4a3626')); clay.ball(F, [-13, 0, 0], [2, 2, 2], metal('#5b616c')); }
     else if (o.weapon === 'staff') poleOn(clay, E, -36, 62, '#7a5a38', C.gold);
     else if (o.weapon === 'spear') { poleOn(clay, E, -40, 58, '#7a4a2c'); clay.slab(E, [[58, -1], [62, -3.4], [77, 0], [62, 3.4], [58, 1]], 0.4, { ...metal(C.steel), dome: 0.8, ridge: (q) => [q[0], 0] }); clay.tube([spot(E, 58, 0, 0), spot(E, 55, -5, 0), spot(E, 53, -9, 0)], (v) => 2.4 - v * 1.4, { color: RED, mat: MAT.hair }); } else if (o.weapon === 'whip') { clay.tube([add(F.o, F.x, -7), add(F.o, F.x, 9)], () => 1.2, wood('#3a1c16')); if (!o.out) { const w = sin(o.t * 0.003) * 2, s = spot(E, 9, 0, 0); clay.tube([s, add(s, [9, -10, 1]), add(s, [4 + w, -24, 2]), add(s, [15, -30, 3]), add(s, [22, -24, 1]), add(s, [30 + w, -34, 2])], (v) => 1.1 - v * 0.8, { color: '#5a3a28', mat: MAT.wood, rows: 30 }); } }
   } else if (o.weapon === 'spells') { const p = add(J.W1, [3, 12 + sin(o.t * 0.004) * 1.4, 0]); clay.ball(frame(p), [0, 0, 0], [3.4, 3.4, 3.4], glow(mix(fit.trim, '#ffffff', 0.35))); clay.sheet(20, 5, (u, v, q) => { const a = u * TAU, b = v * TAU, R = 7 + cos(b) * 0.4; q[0] = cos(a) * R; q[1] = sin(b) * 0.4 + sin(a) * 1.4; q[2] = sin(a) * R; }, { F: turn(frame(p), [0, 0, 0], 0, o.t * 0.001), wrap: true, ...metal(C.gold) }); } else if (o.hold && HOLD[o.hold]) HOLD[o.hold](clay, frame(add(J.W1, [2.4, 0.6, 0])), C, fit, o);

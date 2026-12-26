@@ -14,7 +14,7 @@ void main(){
  float grain=vn(W.xy*1.1+W.z*.7)*.6+vn(vec2(W.x+W.z,W.y*.35)*3.1)*.4;
  if(mat<.5){ // 布：細褶、織紋、暗花
   float w=vn(vec2((W.x-W.z)*.3+vn(W.xy*.08)*2.2,W.y*.08+3.)*1.5)-.5;n=normalize(n+vec3(w*.46,w*.14,0.));
-  if(pat>.5&&pat<1.5){vec2 g=vec2(T.x*4.,T.y*4.4);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-.5;q.x*=1.1;float r=length(q),an=atan(q.y,q.x);float f=smoothstep(.022,.008,abs(r-.3))+smoothstep(.02,.004,abs(r-.17-.06*cos(an*5.)))+smoothstep(.06,.04,r);col=mix(col,col*1.22+.035,clamp(f,0.,1.)*.24);}
+  if(pat>.5&&pat<1.5){vec2 g=vec2(T.x*4.,T.y*4.4);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-.5;q.x*=1.1;float r=length(q),an=atan(q.y,q.x);float f=smoothstep(.022,.008,abs(r-.3))+smoothstep(.02,.004,abs(r-.17-.06*cos(an*5.)))+smoothstep(.06,.04,r);float hem=smoothstep(.75,1.3,T.y);col=mix(col,mix(col*1.22+.035,col*1.25+vec3(.2,.15,.05),hem),clamp(f,0.,1.)*(.2+.5*hem));}
   if(pat>2.5&&pat<3.5){col*=.92+.16*step(.5,fract(W.y*1.5))*step(.5,fract((W.x+W.z)*1.5));}
   if(pat>3.5){vec2 g=vec2(T.x-.5,fract(T.y*13.)-.5);float d=abs(g.x)*2.3+abs(g.y)*1.5;float f=smoothstep(.1,.03,abs(d-.55))+smoothstep(.16,.1,d);f+=smoothstep(.03,.015,abs(abs(g.x)-.4));col=mix(col,col*1.45+.08,clamp(f,0.,1.)*.55);}
   if(pat>1.5&&pat<2.5){vec2 g=vec2(T.x*26.,T.y*13.);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-vec2(.5,.95);float r=length(q*vec2(1.,.85));col*=mix(.45,1.1,smoothstep(.82,.55,r));n=normalize(n+vec3((fract(g.x)-.5)*.7,(.5-fract(g.y))*.8,0.));spec=.55;gloss=26.;}

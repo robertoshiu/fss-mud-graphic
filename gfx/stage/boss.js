@@ -1,6 +1,7 @@
 // 首領登場：舞台轉暗，巨大的身影逼近，題上頭銜與名號，然後切回戰鬥。
 // 演出期間只是把動畫佇列按住，引擎照跑；任意鍵或點擊立即結束。同一名首領這次開頁只完整演一次。
-import { splashCard } from './splash.js';
+import { moodOf, MOODS, splashCard } from './splash.js';
+import { outfitOf } from './wardrobe.js';
 import { artFor } from './gallery.js';
 import { armOf } from './moves.js';
 import { clamp, ease, mix, rgba } from './util.js';
@@ -34,14 +35,14 @@ export function createBossIntro() {
     step(dt) { if (cur && (cur.t += dt) > INTRO_MS) cur = null; },
     draw(ctx, w, h, P) {
       if (!cur) return;
-      const { a, wash, t } = cur, slim = w < 560;
+      const { a, t } = cur, wash = cur.art && !cur.own ? MOODS[moodOf(outfitOf(a))][2] : cur.wash, slim = w < 560;
       const show = clamp(t / 260, 0, 1), out = clamp((t - INTRO_MS + 320) / 320, 0, 1), reveal = ease(clamp((t - 620) / 420, 0, 1));
       ctx.save();
       ctx.globalAlpha = show * (1 - out);
       ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, w, h);
       // 立繪只畫一次，登場時緩緩推近
       const human = isHuman(a.shape) || a.look, ill = artFor(a), key = `${Math.round(w)}x${Math.round(h)}${ill ? ill.v : ''}`;
-      if (cur.key !== key) { cur.key = key; cur.art = human || ill ? splashCard({ ...a, rank: null, weapon: a.arm ? armOf(a.arm) : null }, w, h, { cx: w * (slim ? 0.72 : 0.7), tall: h * 1.72, foot: h * 1.86, art: ill, tx: slim ? 0.72 : 0.7, ty: 0.36, big: 0.3 }) : null; }
+      if (cur.key !== key) { cur.key = key; cur.own = !!ill; cur.art = human || ill ? splashCard({ ...a, rank: null, weapon: a.arm ? armOf(a.arm) : null }, w, h, { cx: w * (slim ? 0.72 : 0.7), tall: h * 1.72, foot: h * 1.86, art: ill, tx: slim ? 0.72 : 0.7, ty: 0.36, big: 0.3 }) : null; }
       if (cur.art) {
         const z = 1.02 + 0.06 * (t / INTRO_MS), px = w * 0.7;
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.drawImage(cur.art, px - px * z + (1 - ease(clamp(t / 600, 0, 1))) * w * 0.08, h * 0.5 - h * 0.5 * z, w * z, h * z); ctx.restore();

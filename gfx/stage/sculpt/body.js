@@ -128,6 +128,11 @@ export function wear(clay, J, fit, C, o) {
   belt(12.8, 6.6, 0.9, deep, MAT.cloth, PAT.border); belt(10.8, 8.4, 1.5, C.belt, MAT.wood);
   const q = [0, 0, 0], bf = on(9.6, 0.12, 2.1, q).slice(), BF = frame(bf, [0, 0, 1], [0, 1, 0]);
   clay.ball(turn(frame(bf), [0.2, 0, 0]), [0, 0, 0], [0.9, 1.9, 1.7], { color: C.jade || '#c9a24a', mat: MAT.metal, seg: 12 });
+  if (fit.disc && !coat) { // 小一號的腰盤
+    const D = { o: add(bf, [0.4, 0, 0]), x: [0, 0, 1], y: [0, 1, 0], z: [1, 0, 0] }, disc = (R, z, col, n = 18) => clay.slab(D, Array.from({ length: n }, (_, i) => [cos(i / n * TAU) * R, sin(i / n * TAU) * R]), 0.5 + z, { color: col, mat: MAT.metal, dome: 0.35 });
+    disc(3.1, 0, C.gold); disc(2.2, 0.6, mix(silk, '#10131a', 0.6)); disc(1.2, 1.2, C.jade, 12);
+    for (const z of [4.6, -4.6]) clay.tube([on(9.4, 0.25 * Math.sign(z), 1.8, q).slice(), on(6.2, 0.7 * Math.sign(z), 2.4, q).slice(), on(8.8, 1.25 * Math.sign(z), 1.8, q).slice()], () => 0.24, { color: C.gold, mat: MAT.metal, rows: 10, seg: 6 });
+  }
   if (coat) { // 圓盤腰飾：羅盤
     const D = { o: add(bf, [0.6, 0, 0]), x: [0, 0, 1], y: [0, 1, 0], z: [1, 0, 0] }, disc = (R, z, col, n = 20) => clay.slab(D, Array.from({ length: n }, (_, i) => [cos(i / n * TAU) * R, sin(i / n * TAU) * R]), 0.5 + z, { color: col, mat: MAT.metal, dome: 0.35 });
     disc(4.3, 0, C.gold); disc(3.3, 0.7, '#20262f'); disc(2.2, 1.3, C.gold); disc(1.3, 2, C.jade || '#6fb59a', 14);
@@ -139,7 +144,9 @@ export function wear(clay, J, fit, C, o) {
     clay.strip([top, add(top, [2.4 + out * 0.3, -L * 0.35, z * 0.4]), add(top, [4 + out * 0.6 + sway * 0.4 - W * 5, -L * 0.68 + W * 2, z * 0.7]), add(top, [5 + out * 0.8 + sway - W * 14, -L + W * 6, z])], (v) => w * (0.8 + 0.5 * v), [0.25, 0, 1], { ...cloth, color: trim, pat: PAT.border, rows: 12 });
   }
   if (fit.armor) armor(clay, J, on, C, B);
-  if (coat && !fit.armor) guards(clay, J, C, B);
+  if (fit.mantle && !fit.armor) cloud(clay, on, C, silk, trim, seed);
+  if (fit.kasaya) kasaya(clay, on, C, near, trim, seed);
+  if (fit.guard && !fit.armor) guards(clay, J, C, B, fit.guard);
   if (fit.apron) clay.sheet(10, 10, (u, v, p) => { skirt(hemY + 6, 16, 14.4, 0.9, 0.08, 0)((((u - 0.5) * 0.36) + 1) % 1, v * 0.9, p); }, { ...cloth, color: fit.apron, pat: PAT.linen });
   // 披風：自兩肩垂到腳踝，隨步幅後揚
   if (fit.cape || o.hero > 0) {
@@ -155,17 +162,40 @@ export function wear(clay, J, fit, C, o) {
   arm(clay, J.S1, J.E1, J.W1, fit, C, B, { t, seed });
   if (fit.fur) clay.sheet(40, 7, (u, v, p) => { const th = u * TAU, s = lerp(38.4, 29.4, v) + sin(th * 13 + seed) * 0.8 * v; on(min(38, s), th, 1.2 + sin(v * PI) * 2.6, p); if (s > 38) p[1] += s - 38; }, { mat: MAT.fur, color: fit.fur, wrap: true, uv: (u, v, a) => { a[0] = u; a[1] = v; } });
   if (fit.collar) for (const z of [1, -1]) clay.sheet(8, 6, (u, v, p) => { const th = z * lerp(0.7, 2.5, u); on(34, th, 1.4, p); p[1] += v * (9 - 5 * abs(u - 0.6)); p[2] += z * v * 2.6; p[0] -= v * 1.4; }, { ...cloth, color: deep, tint: (u, v) => (v > 0.82 ? rgb(trim) : null) });
-  if (fit.sash || fit.role === 'monk') { clay.sheet(5, 20, (u, v, p) => { const s = lerp(35.4, 8, v), th = near * lerp(1.7, -1.5, v); on(min(38, s + (u - 0.5) * 7), th + (u - 0.5) * 0.5, 1.5, p); }, { ...cloth, color: fit.sash ? trim : mix(trim, silk, 0.25), pat: PAT.brocade }); }
+  if (fit.sash || (fit.role === 'monk' && !fit.kasaya)) { clay.sheet(5, 20, (u, v, p) => { const s = lerp(35.4, 8, v), th = near * lerp(1.7, -1.5, v); on(min(38, s + (u - 0.5) * 7), th + (u - 0.5) * 0.5, 1.5, p); }, { ...cloth, color: fit.sash ? trim : mix(trim, silk, 0.25), pat: PAT.brocade }); }
   if (fit.role === 'monk') for (let i = 0; i < 17; i++) { const th = lerp(-1.25, 1.25, i / 16), s = 35 - 14 * cos(th * 1.24) ** 1.1; clay.ball(frame(on(s, th * 0.9, 2, q).slice()), [0, 0, 0], [1.05, 1.05, 1.05], { color: '#5a3018', mat: MAT.wood, seg: 7 }); }
   return on;
 }
 
-// 護肩：兩層上揚的甲片，金邊
-function guards(clay, J, C, B) {
+// 護肩：同一套甲片，依式樣改變大小、翹起與尖角。wing 上揚／fang 尖牙／leaf 貼肩／feather 羽片／beast 獸首
+const GUARD = { wing: [6.6, 5.4, 3.4, 2, 0], fang: [6.4, 9.6, 5.2, 3, 0], leaf: [5.2, 1.4, 1.2, 2, 0], feather: [6, 3.2, 3.6, 4, 1], beast: [7.2, 2, 1.8, 1, 0] };
+function guards(clay, J, C, B, kind) {
+  const [R0, tipUp, tipOut, layers, plume] = GUARD[kind] || GUARD.wing;
   for (const [S, E, z] of [[J.S1, J.E1, 1], [J.S0, J.E0, -1]]) {
-    const d = norm(sub(E, S)), F = frame(add(S, [0, 1.6, z * 0.6]), [1, 0, 0], norm([-d[0] * 0.5, 1, -d[2] * 0.6 * 1]));
-    for (const [k, col] of [[0, C.guard], [1, mix(C.guard, '#000000', 0.25)]]) clay.sheet(14, 8, (u, v, p) => { const a = lerp(-0.35, PI + 0.35, u), R = (6.6 - k * 0.7) * B.m, tip = sin(u * PI); p[0] = cos(a) * R * (0.5 + 0.55 * v); p[1] = 3.6 - k * 2.6 - v * v * 6.4 + tip * v * v * 5.4 * (1 - k); p[2] = z * (sin(a) * R * (0.35 + 0.85 * v) + tip * v * 3.4 * (1 - k * 0.6)); }, { F, color: col, mat: MAT.metal, tint: (u, v) => (v > 0.86 || u < 0.05 || u > 0.95 ? rgb(C.gold) : null) });
+    const d = norm(sub(E, S)), F = frame(add(S, [0, 1.6, z * 0.6]), [1, 0, 0], norm([-d[0] * 0.5, 1, -d[2] * 0.6]));
+    for (let k = 0; k < layers; k++) clay.sheet(14, 8, (u, v, p) => {
+      const a = lerp(-0.35, PI + 0.35, u), R = (R0 - k * 0.55) * B.m, tip = plume ? abs(sin(u * PI * 5)) * 0.7 + 0.3 : sin(u * PI) ** (kind === 'fang' ? 2.4 : 1), lift = tip * v * v * tipUp * (1 - k * 0.34);
+      p[0] = cos(a) * R * (0.5 + 0.55 * v); p[1] = 3.6 - k * 2.3 - v * v * (6.4 + k * 0.6) + lift - (plume ? tip * v * v * 3.4 : 0); p[2] = z * (sin(a) * R * (0.35 + 0.85 * v) + tip * v * tipOut * (1 - k * 0.24));
+    }, { F, color: k % 2 ? mix(C.guard, C.trim, 0.3) : C.guard, mat: MAT.metal, tint: (u, v) => (v > 0.86 || u < 0.05 || u > 0.95 ? rgb(C.gold) : null) });
+    if (kind === 'beast') { // 獸首：眉骨、鼻、獠牙
+      const H = turn(F, [0.6, 1.4, z * 5.4 * B.m], 0, z > 0 ? -PI / 2 : PI / 2);
+      clay.ball(H, [1.4, 0, 0], [2.8, 2.4, 2.8], { color: C.gold, mat: MAT.metal, seg: 14 }); clay.ball(H, [3.8, -0.9, 0], [1.7, 1.2, 1.5], { color: C.gold, mat: MAT.metal, seg: 10 });
+      for (const y of [1, -1]) { clay.ball(H, [3, 1.1, y * 1.2], [0.6, 0.5, 0.7], { color: '#c83a1c', mat: MAT.glow, seg: 8 }); clay.tube([spot(H, 4, -1.6, y), spot(H, 4.8, -3, y * 1.1), spot(H, 4.4, -4.2, y)], (v) => 0.45 * (1 - v) + 0.05, { color: '#efe6d0', mat: MAT.metal, seg: 6 }); clay.tube([spot(H, 0.4, 2, y * 1.8), spot(H, -1, 4, y * 2.8), spot(H, -0.6, 6, y * 2.6)], (v) => 0.8 * (1 - v) + 0.05, { color: C.gold, mat: MAT.metal, seg: 7 }); }
+    }
   }
+}
+// 雲肩：繞頸垂到肩下的花瓣形披領，金邊，兩層
+function cloud(clay, on, C, silk, trim, seed) {
+  for (const [k, col] of [[0, mix(silk, trim, 0.16)], [1, mix(trim, silk, 0.3)]]) clay.sheet(64, 9, (u, v, p) => {
+    const g = 0.5, th = g + u * (TAU - g * 2), petal = abs(sin(th * 3.5 + 0.4)) ** 0.6, s = lerp(36.8, 26.5 + k * 3.6, v) - petal * v * v * 3.2 * (1 - k * 0.3), sd = sin(th) * sin(th);
+    on(min(38, s), th, 1.3 + (1 - k) * -0.3 + k * 0.7 + v * (1 + 5.6 * sd * (1 - 0.3 * v)), p); p[1] += v * sd * 1.4;
+  }, { color: col, mat: MAT.cloth, pat: k ? 0 : PAT.brocade, uv: (u, v, a) => { a[0] = u * 3; a[1] = 1.2 + v * 0.6; }, ao: (u, v) => 0.86 + 0.14 * v, tint: (u, v) => (v > 0.88 || u < 0.012 || u > 0.988 ? rgb(C.gold) : null) });
+}
+// 袈裟：斜披一幅，金線田格，肩上一枚環扣
+function kasaya(clay, on, C, near, trim, seed) {
+  const col = mix('#8f2a1c', trim, 0.25);
+  clay.sheet(18, 34, (u, v, p) => { const s = lerp(37, -16, v), th = near * lerp(1.9, -1.35, v ** 0.9) + (u - 0.5) * lerp(0.9, 1.5, v), f = sin(u * 15 + seed) * 0.35 * v; if (s > 0) on(min(38, s + (u - 0.5) * 5), th, 1.8 + f, p); else { on(0, th, 1.9 - s * 0.2 + f, p); p[1] += s + (u - 0.5) * 3; } }, { color: col, mat: MAT.cloth, tint: (u, v) => (u < 0.06 || u > 0.94 || abs((v * 9) % 1 - 0.5) > 0.46 || abs((u * 3) % 1 - 0.5) > 0.46 ? rgb(C.gold) : null) });
+  clay.ball(frame(on(31, near * 1.2, 2.6, [0, 0, 0]).slice()), [0, 0, 0], [0.9, 2.2, 2.2], { color: C.gold, mat: MAT.metal, seg: 14 });
 }
 function armor(clay, J, on, C, B) {
   const M = { color: C.plate, mat: MAT.metal };

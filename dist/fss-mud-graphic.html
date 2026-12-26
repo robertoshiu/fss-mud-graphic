@@ -116720,6 +116720,7 @@ function sculptReady() {
 }
 
 const RICH = new Set(['lord', 'elder', 'demon', 'fairy', 'hero']);
+const pale = (c) => { const [r, g, b] = rgb(c); return r + g + b > 2.1; };
 function paints(fit, o) {
   const silk = fit.silk, trim = fit.trim, old = fit.white;
   return {
@@ -116729,7 +116730,7 @@ function paints(fit, o) {
     gauze: !fit.short && !fit.coat && !fit.armor && !fit.patch && !fit.torn && !fit.cape && fit.role !== 'monk' && (o.female || !!fit.cast || fit.ribbon || ['fairy', 'daoist', 'hero', 'lord'].includes(fit.role)) ? mix(mix(silk, trim, 0.3), '#ffffff', 0.45) : null,
     under: fit.coat ? mix(fit.underRobe || '#dfe2e6', silk, 0.25) : mix(silk, '#2a2622', 0.62), inner: fit.underRobe ? fit.underRobe : rgb(silk)[0] + rgb(silk)[1] + rgb(silk)[2] > 2.2 ? mix(trim, '#f4efe6', 0.55) : mix(mix(silk, trim, 0.3), '#f6f0e4', 0.68), shirt: fit.role === 'demon' ? '#2a2430' : '#ece6da', belt: mix(trim, '#3a2618', 0.62), jade: fit.role === 'hero' ? '#6fb59a' : '#c2963f',
     skin: fit.skin || (fit.role === 'corpse' ? '#8fa08e' : fit.pale ? '#fae6dc' : o.female ? '#fbe0cf' : old ? '#f0d3bd' : fit.build === 'big' ? '#e0b090' : fit.short ? '#efcbb0' : '#fbe4d6'),
-    hair: fit.hair || (old ? '#d9dcdd' : '#16141a'), dyeIn: fit.coat ? mix(silk, trim, 0.35) : null, guard: mix(silk, '#0d1018', 0.55), plate: mix('#8b949c', silk, 0.28), gold: '#cf9f45', steel: '#cfd8de',
+    hair: fit.hair || (old ? '#d9dcdd' : '#16141a'), dyeIn: fit.coat ? mix(silk, trim, 0.35) : null, guard: pale(silk) ? mix(trim, '#dfe6ee', 0.45) : mix(silk, '#0d1018', 0.5), plate: mix('#8b949c', silk, 0.28), gold: '#cf9f45', steel: '#cfd8de',
   };
 }
 // 漸層染：深色往亮處暈、淺色往帶色處暈
@@ -116959,7 +116960,7 @@ void main(){
  float grain=vn(W.xy*1.1+W.z*.7)*.6+vn(vec2(W.x+W.z,W.y*.35)*3.1)*.4;
  if(mat<.5){ // 布：細褶、織紋、暗花
   float w=vn(vec2((W.x-W.z)*.3+vn(W.xy*.08)*2.2,W.y*.08+3.)*1.5)-.5;n=normalize(n+vec3(w*.46,w*.14,0.));
-  if(pat>.5&&pat<1.5){vec2 g=vec2(T.x*4.,T.y*4.4);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-.5;q.x*=1.1;float r=length(q),an=atan(q.y,q.x);float f=smoothstep(.022,.008,abs(r-.3))+smoothstep(.02,.004,abs(r-.17-.06*cos(an*5.)))+smoothstep(.06,.04,r);col=mix(col,col*1.22+.035,clamp(f,0.,1.)*.24);}
+  if(pat>.5&&pat<1.5){vec2 g=vec2(T.x*4.,T.y*4.4);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-.5;q.x*=1.1;float r=length(q),an=atan(q.y,q.x);float f=smoothstep(.022,.008,abs(r-.3))+smoothstep(.02,.004,abs(r-.17-.06*cos(an*5.)))+smoothstep(.06,.04,r);float hem=smoothstep(.75,1.3,T.y);col=mix(col,mix(col*1.22+.035,col*1.25+vec3(.2,.15,.05),hem),clamp(f,0.,1.)*(.2+.5*hem));}
   if(pat>2.5&&pat<3.5){col*=.92+.16*step(.5,fract(W.y*1.5))*step(.5,fract((W.x+W.z)*1.5));}
   if(pat>3.5){vec2 g=vec2(T.x-.5,fract(T.y*13.)-.5);float d=abs(g.x)*2.3+abs(g.y)*1.5;float f=smoothstep(.1,.03,abs(d-.55))+smoothstep(.16,.1,d);f+=smoothstep(.03,.015,abs(abs(g.x)-.4));col=mix(col,col*1.45+.08,clamp(f,0.,1.)*.55);}
   if(pat>1.5&&pat<2.5){vec2 g=vec2(T.x*26.,T.y*13.);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-vec2(.5,.95);float r=length(q*vec2(1.,.85));col*=mix(.45,1.1,smoothstep(.82,.55,r));n=normalize(n+vec3((fract(g.x)-.5)*.7,(.5-fract(g.y))*.8,0.));spec=.55;gloss=26.;}
@@ -117200,6 +117201,11 @@ function wear(clay, J, fit, C, o) {
   belt(12.8, 6.6, 0.9, deep, MAT.cloth, PAT.border); belt(10.8, 8.4, 1.5, C.belt, MAT.wood);
   const q = [0, 0, 0], bf = on(9.6, 0.12, 2.1, q).slice(), BF = frame(bf, [0, 0, 1], [0, 1, 0]);
   clay.ball(turn(frame(bf), [0.2, 0, 0]), [0, 0, 0], [0.9, 1.9, 1.7], { color: C.jade || '#c9a24a', mat: MAT.metal, seg: 12 });
+  if (fit.disc && !coat) { // 小一號的腰盤
+    const D = { o: add(bf, [0.4, 0, 0]), x: [0, 0, 1], y: [0, 1, 0], z: [1, 0, 0] }, disc = (R, z, col, n = 18) => clay.slab(D, Array.from({ length: n }, (_, i) => [cos(i / n * TAU) * R, sin(i / n * TAU) * R]), 0.5 + z, { color: col, mat: MAT.metal, dome: 0.35 });
+    disc(3.1, 0, C.gold); disc(2.2, 0.6, mix(silk, '#10131a', 0.6)); disc(1.2, 1.2, C.jade, 12);
+    for (const z of [4.6, -4.6]) clay.tube([on(9.4, 0.25 * Math.sign(z), 1.8, q).slice(), on(6.2, 0.7 * Math.sign(z), 2.4, q).slice(), on(8.8, 1.25 * Math.sign(z), 1.8, q).slice()], () => 0.24, { color: C.gold, mat: MAT.metal, rows: 10, seg: 6 });
+  }
   if (coat) { // 圓盤腰飾：羅盤
     const D = { o: add(bf, [0.6, 0, 0]), x: [0, 0, 1], y: [0, 1, 0], z: [1, 0, 0] }, disc = (R, z, col, n = 20) => clay.slab(D, Array.from({ length: n }, (_, i) => [cos(i / n * TAU) * R, sin(i / n * TAU) * R]), 0.5 + z, { color: col, mat: MAT.metal, dome: 0.35 });
     disc(4.3, 0, C.gold); disc(3.3, 0.7, '#20262f'); disc(2.2, 1.3, C.gold); disc(1.3, 2, C.jade || '#6fb59a', 14);
@@ -117211,7 +117217,9 @@ function wear(clay, J, fit, C, o) {
     clay.strip([top, add(top, [2.4 + out * 0.3, -L * 0.35, z * 0.4]), add(top, [4 + out * 0.6 + sway * 0.4 - W * 5, -L * 0.68 + W * 2, z * 0.7]), add(top, [5 + out * 0.8 + sway - W * 14, -L + W * 6, z])], (v) => w * (0.8 + 0.5 * v), [0.25, 0, 1], { ...cloth, color: trim, pat: PAT.border, rows: 12 });
   }
   if (fit.armor) armor(clay, J, on, C, B);
-  if (coat && !fit.armor) guards(clay, J, C, B);
+  if (fit.mantle && !fit.armor) cloud(clay, on, C, silk, trim, seed);
+  if (fit.kasaya) kasaya(clay, on, C, near, trim, seed);
+  if (fit.guard && !fit.armor) guards(clay, J, C, B, fit.guard);
   if (fit.apron) clay.sheet(10, 10, (u, v, p) => { skirt(hemY + 6, 16, 14.4, 0.9, 0.08, 0)((((u - 0.5) * 0.36) + 1) % 1, v * 0.9, p); }, { ...cloth, color: fit.apron, pat: PAT.linen });
   // 披風：自兩肩垂到腳踝，隨步幅後揚
   if (fit.cape || o.hero > 0) {
@@ -117227,17 +117235,40 @@ function wear(clay, J, fit, C, o) {
   arm(clay, J.S1, J.E1, J.W1, fit, C, B, { t, seed });
   if (fit.fur) clay.sheet(40, 7, (u, v, p) => { const th = u * TAU, s = lerp(38.4, 29.4, v) + sin(th * 13 + seed) * 0.8 * v; on(min(38, s), th, 1.2 + sin(v * PI) * 2.6, p); if (s > 38) p[1] += s - 38; }, { mat: MAT.fur, color: fit.fur, wrap: true, uv: (u, v, a) => { a[0] = u; a[1] = v; } });
   if (fit.collar) for (const z of [1, -1]) clay.sheet(8, 6, (u, v, p) => { const th = z * lerp(0.7, 2.5, u); on(34, th, 1.4, p); p[1] += v * (9 - 5 * abs(u - 0.6)); p[2] += z * v * 2.6; p[0] -= v * 1.4; }, { ...cloth, color: deep, tint: (u, v) => (v > 0.82 ? rgb(trim) : null) });
-  if (fit.sash || fit.role === 'monk') { clay.sheet(5, 20, (u, v, p) => { const s = lerp(35.4, 8, v), th = near * lerp(1.7, -1.5, v); on(min(38, s + (u - 0.5) * 7), th + (u - 0.5) * 0.5, 1.5, p); }, { ...cloth, color: fit.sash ? trim : mix(trim, silk, 0.25), pat: PAT.brocade }); }
+  if (fit.sash || (fit.role === 'monk' && !fit.kasaya)) { clay.sheet(5, 20, (u, v, p) => { const s = lerp(35.4, 8, v), th = near * lerp(1.7, -1.5, v); on(min(38, s + (u - 0.5) * 7), th + (u - 0.5) * 0.5, 1.5, p); }, { ...cloth, color: fit.sash ? trim : mix(trim, silk, 0.25), pat: PAT.brocade }); }
   if (fit.role === 'monk') for (let i = 0; i < 17; i++) { const th = lerp(-1.25, 1.25, i / 16), s = 35 - 14 * cos(th * 1.24) ** 1.1; clay.ball(frame(on(s, th * 0.9, 2, q).slice()), [0, 0, 0], [1.05, 1.05, 1.05], { color: '#5a3018', mat: MAT.wood, seg: 7 }); }
   return on;
 }
 
-// 護肩：兩層上揚的甲片，金邊
-function guards(clay, J, C, B) {
+// 護肩：同一套甲片，依式樣改變大小、翹起與尖角。wing 上揚／fang 尖牙／leaf 貼肩／feather 羽片／beast 獸首
+const GUARD = { wing: [6.6, 5.4, 3.4, 2, 0], fang: [6.4, 9.6, 5.2, 3, 0], leaf: [5.2, 1.4, 1.2, 2, 0], feather: [6, 3.2, 3.6, 4, 1], beast: [7.2, 2, 1.8, 1, 0] };
+function guards(clay, J, C, B, kind) {
+  const [R0, tipUp, tipOut, layers, plume] = GUARD[kind] || GUARD.wing;
   for (const [S, E, z] of [[J.S1, J.E1, 1], [J.S0, J.E0, -1]]) {
-    const d = norm(sub(E, S)), F = frame(add(S, [0, 1.6, z * 0.6]), [1, 0, 0], norm([-d[0] * 0.5, 1, -d[2] * 0.6 * 1]));
-    for (const [k, col] of [[0, C.guard], [1, mix(C.guard, '#000000', 0.25)]]) clay.sheet(14, 8, (u, v, p) => { const a = lerp(-0.35, PI + 0.35, u), R = (6.6 - k * 0.7) * B.m, tip = sin(u * PI); p[0] = cos(a) * R * (0.5 + 0.55 * v); p[1] = 3.6 - k * 2.6 - v * v * 6.4 + tip * v * v * 5.4 * (1 - k); p[2] = z * (sin(a) * R * (0.35 + 0.85 * v) + tip * v * 3.4 * (1 - k * 0.6)); }, { F, color: col, mat: MAT.metal, tint: (u, v) => (v > 0.86 || u < 0.05 || u > 0.95 ? rgb(C.gold) : null) });
+    const d = norm(sub(E, S)), F = frame(add(S, [0, 1.6, z * 0.6]), [1, 0, 0], norm([-d[0] * 0.5, 1, -d[2] * 0.6]));
+    for (let k = 0; k < layers; k++) clay.sheet(14, 8, (u, v, p) => {
+      const a = lerp(-0.35, PI + 0.35, u), R = (R0 - k * 0.55) * B.m, tip = plume ? abs(sin(u * PI * 5)) * 0.7 + 0.3 : sin(u * PI) ** (kind === 'fang' ? 2.4 : 1), lift = tip * v * v * tipUp * (1 - k * 0.34);
+      p[0] = cos(a) * R * (0.5 + 0.55 * v); p[1] = 3.6 - k * 2.3 - v * v * (6.4 + k * 0.6) + lift - (plume ? tip * v * v * 3.4 : 0); p[2] = z * (sin(a) * R * (0.35 + 0.85 * v) + tip * v * tipOut * (1 - k * 0.24));
+    }, { F, color: k % 2 ? mix(C.guard, C.trim, 0.3) : C.guard, mat: MAT.metal, tint: (u, v) => (v > 0.86 || u < 0.05 || u > 0.95 ? rgb(C.gold) : null) });
+    if (kind === 'beast') { // 獸首：眉骨、鼻、獠牙
+      const H = turn(F, [0.6, 1.4, z * 5.4 * B.m], 0, z > 0 ? -PI / 2 : PI / 2);
+      clay.ball(H, [1.4, 0, 0], [2.8, 2.4, 2.8], { color: C.gold, mat: MAT.metal, seg: 14 }); clay.ball(H, [3.8, -0.9, 0], [1.7, 1.2, 1.5], { color: C.gold, mat: MAT.metal, seg: 10 });
+      for (const y of [1, -1]) { clay.ball(H, [3, 1.1, y * 1.2], [0.6, 0.5, 0.7], { color: '#c83a1c', mat: MAT.glow, seg: 8 }); clay.tube([spot(H, 4, -1.6, y), spot(H, 4.8, -3, y * 1.1), spot(H, 4.4, -4.2, y)], (v) => 0.45 * (1 - v) + 0.05, { color: '#efe6d0', mat: MAT.metal, seg: 6 }); clay.tube([spot(H, 0.4, 2, y * 1.8), spot(H, -1, 4, y * 2.8), spot(H, -0.6, 6, y * 2.6)], (v) => 0.8 * (1 - v) + 0.05, { color: C.gold, mat: MAT.metal, seg: 7 }); }
+    }
   }
+}
+// 雲肩：繞頸垂到肩下的花瓣形披領，金邊，兩層
+function cloud(clay, on, C, silk, trim, seed) {
+  for (const [k, col] of [[0, mix(silk, trim, 0.16)], [1, mix(trim, silk, 0.3)]]) clay.sheet(64, 9, (u, v, p) => {
+    const g = 0.5, th = g + u * (TAU - g * 2), petal = abs(sin(th * 3.5 + 0.4)) ** 0.6, s = lerp(36.8, 26.5 + k * 3.6, v) - petal * v * v * 3.2 * (1 - k * 0.3), sd = sin(th) * sin(th);
+    on(min(38, s), th, 1.3 + (1 - k) * -0.3 + k * 0.7 + v * (1 + 5.6 * sd * (1 - 0.3 * v)), p); p[1] += v * sd * 1.4;
+  }, { color: col, mat: MAT.cloth, pat: k ? 0 : PAT.brocade, uv: (u, v, a) => { a[0] = u * 3; a[1] = 1.2 + v * 0.6; }, ao: (u, v) => 0.86 + 0.14 * v, tint: (u, v) => (v > 0.88 || u < 0.012 || u > 0.988 ? rgb(C.gold) : null) });
+}
+// 袈裟：斜披一幅，金線田格，肩上一枚環扣
+function kasaya(clay, on, C, near, trim, seed) {
+  const col = mix('#8f2a1c', trim, 0.25);
+  clay.sheet(18, 34, (u, v, p) => { const s = lerp(37, -16, v), th = near * lerp(1.9, -1.35, v ** 0.9) + (u - 0.5) * lerp(0.9, 1.5, v), f = sin(u * 15 + seed) * 0.35 * v; if (s > 0) on(min(38, s + (u - 0.5) * 5), th, 1.8 + f, p); else { on(0, th, 1.9 - s * 0.2 + f, p); p[1] += s + (u - 0.5) * 3; } }, { color: col, mat: MAT.cloth, tint: (u, v) => (u < 0.06 || u > 0.94 || abs((v * 9) % 1 - 0.5) > 0.46 || abs((u * 3) % 1 - 0.5) > 0.46 ? rgb(C.gold) : null) });
+  clay.ball(frame(on(31, near * 1.2, 2.6, [0, 0, 0]).slice()), [0, 0, 0], [0.9, 2.2, 2.2], { color: C.gold, mat: MAT.metal, seg: 14 });
 }
 function armor(clay, J, on, C, B) {
   const M = { color: C.plate, mat: MAT.metal };
@@ -117336,6 +117367,7 @@ const { mix } = __require("gfx/stage/util.js");
 const { sin, cos, PI, max, min, abs } = Math, TAU = PI * 2;
 const lerp = (a, b, t) => a + (b - a) * t;
 const WOOD = '#5c3d24', DARK = '#1c1a20', RED = '#a8301f', PAPER = '#e9dcbc', BAMBOO = '#7c9a52';
+const C_GOLD = '#cf9f45';
 const metal = (color) => ({ color, mat: MAT.metal }), wood = (color = WOOD) => ({ color, mat: MAT.wood }), cloth = (color, pat = 0) => ({ color, mat: MAT.cloth, pat }), glow = (color) => ({ color, mat: MAT.glow });
 
 // ---------- 髮 ----------
@@ -117481,6 +117513,7 @@ const gourd = (clay, F, s, color) => { clay.lathe(F, [[0.05, 0], [0.7, 0.08], [1
 
 // ---------- 手持。F：手心，y 軸朝上、x 朝前 ----------
 const HOLD = {
+  jadeflute(c, F) { const P = turn(F, [3, 1, 0], 0.5); c.tube([spot(P, -14, 0, 0), spot(P, 22, 0, 0)], () => 1, { color: '#8fcfae', mat: MAT.metal, rows: 6 }); for (const x of [-12, 19]) c.tube([spot(P, x, 0, 0), spot(P, x + 2, 0, 0)], () => 1.25, metal(C_GOLD)); c.tube([spot(P, -13, -0.6, 0), spot(P, -15, -9, 0)], (v) => 0.3 + v * 0.8, cloth(RED)); },
   fan(c, F, C, f) { for (let i = 0; i < 11; i++) { const a = -1.05 + i * 0.21, d = (r, z = 0) => spot(F, 1 + sin(a) * r * 0.2 + z, 1 + cos(a) * r, -sin(a) * r * 0.98); c.slab({ o: d(0), x: norm(sub(d(5), d(0))), y: norm(cross(F.x, sub(d(5), d(0)))), z: F.x }, [[0, -0.35], [16, -1.9], [16, 1.9], [0, 0.35]], 0.12, { ...cloth(i % 2 ? '#efe6d0' : mix(f.trim, '#efe6d0', 0.35)), dome: 0.35 }); } c.tube([spot(F, 0.6, -2, 0), spot(F, 1, 3, 0)], () => 0.9, wood()); },
   featherfan(c, F) { for (let i = 0; i < 9; i++) { const a = -0.9 + i * 0.225, d = (r) => spot(F, 1 + (i % 2) * 0.3, 3 + cos(a) * r, sin(a) * r); c.strip([d(1), d(11), d(20 - abs(i - 4) * 0.8)], (v) => 2.6 * sin(PI * min(1, 0.1 + v * 0.86)), norm(cross(F.x, sub(d(5), d(0)))), { ...cloth(i % 2 ? '#f0f1ee' : '#c9cfcf'), rows: 10 }); } c.tube([spot(F, 0.6, -5, 0), spot(F, 1, 4, 0)], () => 0.8, wood()); },
   palmfan(c, F) { c.tube([spot(F, 0, -6, 0), spot(F, 1, 5, 0)], () => 0.7, wood('#8d6a42')); c.sheet(22, 6, (u, v, p) => { const a = u * TAU; p[0] = 1.2 + 0.5 * sin(a * 9) * v; p[1] = 14 - cos(a) * v * 11 * (1 + 0.08 * cos(a)); p[2] = sin(a) * v * 10.4; }, { F, wrap: true, color: '#b89a58', mat: MAT.wood }); },
@@ -117517,6 +117550,7 @@ function holdings(clay, J, fit, C, o) {
     const E = { o: F.o, x: F.x, y: norm(cross(F.x, [0, 0, 1])), z: [0, 0, 1] };
     if (o.weapon === 'sword') swordOn(clay, E, C, fit.trim);
     else if (o.weapon === 'blade') bladeOn(clay, E, C, fit.trim);
+    else if (o.weapon === 'heavy') { clay.slab(E, [[6, -4.4], [84, -4.4], [88, 0], [84, 4.4], [6, 4.4]], 1.7, { ...metal('#3b4049'), dome: 0.9, ridge: (q) => [q[0], 0] }); clay.slab(E, [[3, -7.6], [6, -7.6], [6, 7.6], [3, 7.6]], 3, metal('#5b616c')); clay.tube([add(F.o, F.x, -12), add(F.o, F.x, 4)], () => 1.5, wood('#4a3626')); clay.ball(F, [-13, 0, 0], [2, 2, 2], metal('#5b616c')); }
     else if (o.weapon === 'staff') poleOn(clay, E, -36, 62, '#7a5a38', C.gold);
     else if (o.weapon === 'spear') { poleOn(clay, E, -40, 58, '#7a4a2c'); clay.slab(E, [[58, -1], [62, -3.4], [77, 0], [62, 3.4], [58, 1]], 0.4, { ...metal(C.steel), dome: 0.8, ridge: (q) => [q[0], 0] }); clay.tube([spot(E, 58, 0, 0), spot(E, 55, -5, 0), spot(E, 53, -9, 0)], (v) => 2.4 - v * 1.4, { color: RED, mat: MAT.hair }); } else if (o.weapon === 'whip') { clay.tube([add(F.o, F.x, -7), add(F.o, F.x, 9)], () => 1.2, wood('#3a1c16')); if (!o.out) { const w = sin(o.t * 0.003) * 2, s = spot(E, 9, 0, 0); clay.tube([s, add(s, [9, -10, 1]), add(s, [4 + w, -24, 2]), add(s, [15, -30, 3]), add(s, [22, -24, 1]), add(s, [30 + w, -34, 2])], (v) => 1.1 - v * 0.8, { color: '#5a3a28', mat: MAT.wood, rows: 30 }); } }
   } else if (o.weapon === 'spells') { const p = add(J.W1, [3, 12 + sin(o.t * 0.004) * 1.4, 0]); clay.ball(frame(p), [0, 0, 0], [3.4, 3.4, 3.4], glow(mix(fit.trim, '#ffffff', 0.35))); clay.sheet(20, 5, (u, v, q) => { const a = u * TAU, b = v * TAU, R = 7 + cos(b) * 0.4; q[0] = cos(a) * R; q[1] = sin(b) * 0.4 + sin(a) * 1.4; q[2] = sin(a) * R; }, { F: turn(frame(p), [0, 0, 0], 0, o.t * 0.001), wrap: true, ...metal(C.gold) }); } else if (o.hold && HOLD[o.hold]) HOLD[o.hold](clay, frame(add(J.W1, [2.4, 0.6, 0])), C, fit, o);
@@ -120671,7 +120705,7 @@ __defs["gfx/stage/wardrobe.js"] = function (__exports, __require) {
 // 要角照 cast.js 的設計；其他人依「自己的描述 > 門派 > 身分 > 名字雜湊」一層層疊上去。
 const { mix, rgba } = __require("gfx/stage/util.js");
 const { body, rim } = __require("gfx/stage/brush.js");
-const { BUILD, CAST, SECT } = __require("gfx/stage/cast.js");
+const { BUILD, CAST, SECT, STYLE } = __require("gfx/stage/cast.js");
 const { BACK, drawCompass, HEADS, HEAD_TOP, WAISTS } = __require("gfx/stage/regalia.js");
 
 const TAU = Math.PI * 2;
@@ -120687,6 +120721,22 @@ const ROLES = [
   ['elder', /老|祖|翁|叟|婆|尊者|道祖|太上|真君|天君/], ['clerk', /執事|判官|說書|教習|教頭|先生|書生|塾|大夫|郎中|師爺|廟祝/], ['fairy', /仙子|仙姑|聖女|宮主|娘|夫人/], ['daoist', /道人|道長|道士|真人|上人|散人|(?<![孩女漢夥弟公娘妹])子$/],
 ];
 const cache = new Map();
+// 仙俠行頭：把「式樣」展開成要穿戴的東西
+function finery(o) {
+  const cut = o.cut;
+  if (cut === 'coat') { o.coat = true; o.cape = o.cape && !o.guard ? o.cape : false; o.disc = true; o.guard ??= 'wing'; if (o.short) o.short = false; } else if (cut === 'robe') { o.mantle = true; o.disc = true; } else if (cut === 'kasaya') { o.role = 'monk'; o.kasaya = !o.humble; o.disc = !o.humble; } else if (cut === 'short') { o.short = true; o.disc = true; }
+  if (o.coat && !o.underRobe) { const n = parseInt(o.silk.slice(1), 16), l = ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765; o.underRobe = l > 0.62 ? mix(o.trim, '#2a3040', 0.35) : mix(o.trim, '#f2efe8', 0.72); }
+}
+const COMMON = new Set(['merchant', 'boatman', 'clerk', 'child', 'smith', 'corpse']);
+// 沒有名冊的人：依身分、門派與名字雜湊決定式樣
+function dressUp(o, a) {
+  const h = o.h >>> 3, role = o.role;
+  if (o.patch || o.torn || COMMON.has(role)) { o.cut = 'plain'; return; }
+  if (role === 'monk') { o.cut = 'kasaya'; o.humble = h % 3 === 0 && !a.rank; } else if (o.armor) { o.cut = 'armor'; o.disc = true; } else if (role === 'robber') { o.cut = 'short'; o.guard = h % 2 ? 'leaf' : 'beast'; } else if (role === 'demon') { o.cut = h % 4 ? 'coat' : 'robe'; o.guard = 'fang'; } else if (o.short) { o.cut = 'short'; o.guard = h % 3 ? 'leaf' : null; } else if (a.female) { o.cut = h % 4 === 0 ? 'coat' : 'robe'; o.guard = h % 4 === 0 ? 'leaf' : h % 3 === 0 ? 'leaf' : null; } else if (role === 'elder' || role === 'daoist') { o.cut = 'robe'; o.guard = role === 'elder' && h % 2 ? 'leaf' : null; } else if (role === 'lord' || role === 'guard') { o.cut = 'coat'; o.guard = 'wing'; } else { o.cut = h % 5 < 3 ? 'coat' : 'robe'; o.guard = ['wing', 'leaf', 'feather', 'leaf'][h % 4]; }
+  if (o.cut === 'coat' && !a.female) { if (o.hat === 'knot' || o.hat === 'band') o.hat = h % 2 ? 'tail' : 'jade'; o.hairLong = 0.8 + (h % 5) * 0.09; }
+  if (o.cut === 'robe' && o.hat === 'knot') o.hat = h % 2 ? 'long' : 'jade';
+  finery(o);
+}
 const buildOf = (fit) => BUILD[fit?.build] || BUILD[''];
 // 沒有寫明長相的人：用名字雜湊給一點變化，免得滿街同一個人
 const HAIR_M = ['knot', 'band', 'tail', 'futou', 'scarf', 'knot', 'long', 'loose'];
@@ -120704,7 +120754,8 @@ function outfitOf(a) {
   if (o) return o;
   const h = hash(a.name);
   if (star) {
-    o = { h, tier: 0, white: false, beard: 0, hat: 'knot', armor: false, cape: false, build: '', ...star, cast: a.cast };
+    o = { h, tier: 0, white: false, beard: 0, hat: 'knot', armor: false, cape: false, build: '', ...star, ...STYLE[a.cast], cast: a.cast };
+    finery(o);
     cache.set(key, o);
     return o;
   }
@@ -120746,6 +120797,7 @@ function outfitOf(a) {
     if (!['monk', 'corpse', 'guard', 'robber'].includes(o.role)) o.ribbon = true;
   }
   if (seen.silk || sect) { /* 描述或門派已定衣色 */ } else if (/冰|雪|寒|霜/.test(a.name)) o.silk = mix(o.silk, '#a9cfe6', 0.5); else if (/火|炎|焰|赤|朱/.test(a.name)) o.silk = mix(o.silk, '#b8452e', 0.5); else if (/金/.test(a.name)) o.silk = mix(o.silk, '#c9a04a', 0.35); else if (/白/.test(a.name)) o.silk = mix(o.silk, '#e6e6e2', 0.55); else if (/黑|墨|玄/.test(a.name)) o.silk = mix(o.silk, '#22242e', 0.55); else if (/青|碧/.test(a.name)) o.silk = mix(o.silk, '#3f8f78', 0.4);
+  if (role !== 'hero') dressUp(o, a); else { o.disc = true; o.guard = 'wing'; }
   cache.set(key, o);
   return o;
 }
@@ -120953,6 +121005,46 @@ const CAST = Object.freeze({
   'w-fengyun/jue-wushen': C('#4a4038', '#e6b84f', { build: 'big', hat: 'horned', beard: 5, armor: true, cape: true, collar: true }),
 });
 
+// 仙俠行頭：每位要角穿哪一式、立繪用什麼姿勢與題材。
+//   cut   coat 戰袍／robe 仙袍加雲肩／plain 樸素（市井與隱者）／short 短打加護肩／kasaya 袈裟
+//   pose  立繪姿勢（splash.js 的 STANCES）；theme 題材；mood 色調；其餘覆寫 CAST
+const X = (cut, pose, theme, mood, more) => ({ cut, pose, theme, mood, ...more });
+const STYLE = Object.freeze({
+  'liuxi/chief': X('short', 'brace', 'ember', 'crimson', { guard: 'beast', trim: '#c9893a', silk: '#3a2b2a' }),
+  'liuxi/trainer': X('short', 'hold', 'gale', 'gold', { guard: 'leaf' }), 'liuxi/shopkeeper': X('plain', 'hold', 'petal', 'gold', { build: 'round' }),
+  'liuxi/doctor': X('plain', 'hold', 'leaf', 'jade'), 'liuxi/elder': X('plain', 'hold', 'willow', 'jade', { silk: '#4b5568', trim: '#d8c48a' }), 'liuxi/kid': X('plain', 'hold', 'willow', 'jade'),
+  'w-eastern/sage': X('coat', 'brace', 'dragon', 'gold', { guard: 'wing' }),
+  'w-jianghu/linghu': X('coat', 'draw', 'sword', 'azure', { silk: '#27505c', trim: '#d9b45a', underRobe: '#e4e6e2', hold: null, hairLong: 1 }),
+  'w-jianghu/renying': X('robe', 'flow', 'note', 'violet', { hat: 'pins', silk: '#ece8f2', trim: '#8f7ac0', hold: null }),
+  'w-jianghu/feng-qingyang': X('robe', 'seal', 'sword', 'snow'), 'w-jianghu/huashan-traitor': X('robe', 'hold', 'sword', 'violet', { guard: 'leaf', silk: '#3c2f66' }),
+  'w-jianghu/dongfang': X('robe', 'flow', 'thread', 'crimson', { silk: '#a81e2c', trim: '#e8b84f', guard: 'leaf', hat: 'phoenix' }),
+  'w-jianghu/zuo-lengchan': X('coat', 'brace', 'ice', 'snow', { silk: '#2f3a4a', guard: 'wing', trim: '#b9c8d8' }), 'w-jianghu/dingxian': X('kasaya', 'pray', 'lotus', 'gold'),
+  'w-jianghu/renwo-xing': X('coat', 'spread', 'void', 'violet', { silk: '#1e1c2c', trim: '#8f5ad0', guard: 'fang', torn: false }),
+  'w-xiake/hong-qigong': X('plain', 'spread', 'dragon', 'gold', { patch: true }), 'w-xiake/huangrong': X('robe', 'hold', 'petal', 'jade', { guard: 'leaf', silk: '#6fb08a' }),
+  'w-xiake/guojing': X('coat', 'spread', 'dragon', 'gold', { silk: '#5a4030', trim: '#d8a850', guard: 'wing', underRobe: '#e6dcc8', short: false, hat: 'band' }),
+  'w-xiake/bandit-chief': X('coat', 'hold', 'star', 'gold', { silk: '#c9a040', trim: '#fbf0cc', guard: 'leaf', underRobe: '#f6f0dc' }),
+  'w-xiake/ouyang-feng': X('coat', 'hold', 'venom', 'venom', { silk: '#d9d4c4', trim: '#5f8a3c', guard: 'fang', underRobe: '#3f5f3a' }),
+  'w-xiake/huang-yaoshi': X('robe', 'hold', 'note', 'jade', { hold: 'jadeflute', silk: '#2f7a74', trim: '#cfe6da', waist: 'jade' }), 'w-xiake/zhou-botong': X('plain', 'spread', 'gale', 'azure'),
+  'w-xiake/yideng': X('kasaya', 'pray', 'lotus', 'gold', { hold: null }), 'w-xiake/duan-yu': X('robe', 'hold', 'petal', 'azure', { silk: '#4f9aa0', back: null }),
+  'w-xiake/jiumozhi': X('kasaya', 'spread', 'ember', 'crimson'), 'w-xiake/zhang-wuji': X('coat', 'spread', 'ember', 'crimson', { silk: '#f0ece2', trim: '#d8482c', guard: 'wing', underRobe: '#8f2a20' }),
+  'w-xiake/xie-xun': X('coat', 'brace', 'ember', 'gold', { silk: '#3f2f24', guard: 'beast' }), 'w-xiake/miejue': X('kasaya', 'draw', 'sword', 'snow', { guard: 'leaf' }),
+  'w-xiake/yang-guo': X('coat', 'brace', 'feather', 'azure', { arms: 'heavy', silk: '#234a5c', trim: '#c9d4d8', guard: 'feather', torn: false, underRobe: '#d9e2e4' }),
+  'w-xiake/xiao-longnv': X('robe', 'flow', 'butterfly', 'snow', { trim: '#a9cfe4', guard: 'leaf' }), 'w-xiake/li-mochou': X('robe', 'flow', 'ember', 'gold', { guard: 'leaf', silk: '#d89a30' }),
+  'w-xiake/jinlun': X('kasaya', 'spread', 'wheel', 'gold', { guard: 'wing' }), 'w-xiake/xiao-feng': X('coat', 'spread', 'dragon', 'azure', { silk: '#3a3d46', trim: '#a98a5a', guard: 'beast', fur: '#6f6458', short: false, underRobe: '#c9c4b8' }),
+  'w-xiake/xu-zhu': X('kasaya', 'pray', 'ice', 'snow'), 'w-xiake/ding-chunqiu': X('robe', 'hold', 'venom', 'venom', { guard: 'leaf' }),
+  'w-xiake/tianshan-tonglao': X('robe', 'spread', 'ice', 'crimson', { guard: 'wing' }), 'w-xiake/li-qiushui': X('robe', 'flow', 'butterfly', 'violet', { guard: 'leaf' }), 'w-xiake/wei-xiaobao': X('robe', 'hold', 'coin', 'gold', { silk: '#d09a2c' }),
+  'w-fengyun/man-champ': X('coat', 'draw', 'sword', 'snow', { trim: '#4a5a70', guard: 'wing', underRobe: '#c9d6e4' }), 'w-fengyun/pass-lord': X('robe', 'seal', 'sword', 'azure', { guard: 'wing', silk: '#eef1f8', trim: '#5f94d8' }),
+  'w-fengyun/ling-suqiu': X('coat', 'seal', 'dagger', 'snow', { hold: null, silk: '#3f5f66', trim: '#d8dcd0', hat: 'long', longHair: true, guard: null, underRobe: '#e6e8e4' }), 'w-fengyun/duan': X('coat', 'seal', 'star', 'crimson', { hold: null, silk: '#8f2226', trim: '#e6c06a', guard: 'leaf', underRobe: '#f0e6da' }),
+  'w-fengyun/chu-liuxiang': X('robe', 'hold', 'petal', 'azure', { guard: 'leaf', trim: '#5fa0cc' }), 'w-fengyun/xiongba': X('coat', 'brace', 'dragon', 'gold', { silk: '#221a30', guard: 'wing', armor: false }),
+  'w-fengyun/nie-feng': X('coat', 'draw', 'gale', 'jade', { silk: '#2c6f6c', trim: '#dfeee6', guard: 'feather', underRobe: '#e6efe9' }), 'w-fengyun/bu-jingyun': X('coat', 'spread', 'ember', 'crimson', { guard: 'fang', trim: '#d8482c' }),
+  'w-fengyun/di-shitian': X('robe', 'spread', 'ice', 'snow', { guard: 'wing' }), 'w-xiuzhen/zhang-sanfeng': X('robe', 'hold', 'taiji', 'snow', { silk: '#dcdcd2', trim: '#2f3a48', build: '' }), 'w-xiuzhen/sweeping-monk': X('kasaya', 'hold', 'lotus', 'gold', { humble: true }),
+  'w-pili/su-huanzhen': X('robe', 'hold', 'lotus', 'violet', { guard: 'leaf', trim: '#c99ac0' }), 'w-pili/yiyeshu': X('kasaya', 'pray', 'lotus', 'gold', { guard: 'wing', silk: '#efe2bc' }), 'w-pili/ye-xiaochai': X('coat', 'draw', 'sword', 'snow', { silk: '#cfd6dc', trim: '#4a6a8a', guard: 'wing', hat: 'tail', hairLong: 1.1, underRobe: '#5a6e84' }),
+  'w-pili/longsu': X('robe', 'hold', 'star', 'violet', { guard: 'wing', silk: '#46247a' }), 'w-pili/zhuwen-cangri': X('coat', 'hold', 'ember', 'crimson', { silk: '#7a1c22', trim: '#e6b04a', guard: 'fang', hairLong: 1.1, underRobe: '#1c1418' }),
+  'w-pili/kuangdao': X('coat', 'brace', 'gale', 'gold', { short: false, silk: '#4a3a2c', guard: 'wing', underRobe: '#d8ccb4' }), 'w-pili/jianzi': X('robe', 'seal', 'sword', 'snow', { hold: null, guard: 'leaf', trim: '#6f86a0' }),
+  'w-pili/fojian': X('kasaya', 'brace', 'lotus', 'gold', { short: false, guard: 'wing' }), 'w-pili/aoxiao': X('coat', 'draw', 'sword', 'azure', { silk: '#2a56a0', trim: '#eef2f6', guard: 'wing', hairLong: 1.1, underRobe: '#eef1f6' }),
+  'w-fengyun/wu-ming': X('robe', 'hold', 'note', 'ink', { silk: '#3f444c', trim: '#a9b0b8' }), 'w-fengyun/jue-wushen': X('coat', 'spread', 'void', 'crimson', { guard: 'fang' }),
+});
+
 // 門派：[衣色, 襟帶色, 其他]。取自各派在遊戲裡的身分
 const S = (silk, trim, more = {}) => ({ silk, trim, ...more });
 const SECT = Object.freeze({
@@ -121020,6 +121112,7 @@ function traitsOf(desc) {
 
 Object.defineProperty(__exports, "BUILD", { enumerable: true, get: () => BUILD });
 Object.defineProperty(__exports, "CAST", { enumerable: true, get: () => CAST });
+Object.defineProperty(__exports, "STYLE", { enumerable: true, get: () => STYLE });
 Object.defineProperty(__exports, "SECT", { enumerable: true, get: () => SECT });
 Object.defineProperty(__exports, "sectOf", { enumerable: true, get: () => sectOf });
 Object.defineProperty(__exports, "traitsOf", { enumerable: true, get: () => traitsOf });
@@ -121107,6 +121200,7 @@ const HOLDS = {
   lantern(ctx, C, fit, t) { const g = ctx.createRadialGradient(13, 8, 1, 13, 8, 22); g.addColorStop(0, 'rgba(255,190,100,.55)'); g.addColorStop(1, 'rgba(255,190,100,0)'); ctx.fillStyle = g; ctx.fillRect(-9, -14, 44, 44); pen(ctx, WOOD, 1.8, [[-3, 4], [13, -8]]); pen(ctx, WOOD, 0.8, [[13, -8], [13, 1]]); disc(ctx, '#d8502c', 13, 8 + Math.sin(t * 0.002) * 0.5, 6, 7); disc(ctx, '#ffd9a0', 13, 8, 2.8, 4.4); },
   rod(ctx) { pen(ctx, BAMBOO, 2, [[-6, 10], [16, -30, 44, -46]]); pen(ctx, 'rgba(240,240,240,.6)', 0.7, [[44, -46], [46, 30]]); },
   erhu(ctx) { pen(ctx, '#4a2a1a', 2, [[2, 16], [-4, -38]]); poly(ctx, '#6b3a22', [[-2, 8], [8, 7], [9, 17], [-1, 18]]); pen(ctx, '#e8dcc0', 0.6, [[-3, -34], [4, 9]]); pen(ctx, '#8d6a42', 1.2, [[-12, 4], [16, 0]]); for (const y of [-34, -29]) pen(ctx, '#4a2a1a', 1.6, [[-4, y], [-10, y - 1]]); },
+  jadeflute(ctx) { pen(ctx, '#6fae8c', 3, [[-12, 8], [18, -12]]); pen(ctx, RED, 1.4, [[-11, 8], [-14, 16]]); },
   hammer(ctx) { pen(ctx, WOOD, 3, [[-4, 10], [8, -18]]); poly(ctx, '#5a5f68', [[0, -24], [15, -17], [11, -9], [-4, -16]]); },
   hoe(ctx) { pen(ctx, WOOD, 2.8, [[4, 45], [-4, -46]]); poly(ctx, '#7a808a', [[-5, -46], [12, -42], [14, -34], [-3, -41]]); },
 };
@@ -121512,71 +121606,113 @@ const { outfitOf } = __require("gfx/stage/wardrobe.js");
 const { sculpt, sculptReady } = __require("gfx/stage/sculpt/figure.js");
 const { rgb } = __require("gfx/stage/sculpt/mesh.js");
 const { coverRect, standRect } = __require("gfx/stage/gallery.js");
+const { armOf } = __require("gfx/stage/moves.js");
+const { star, THEMES } = __require("gfx/stage/themes.js");
 
 const TAU = Math.PI * 2, { sin, cos, PI } = Math;
 // 色調：[夜空頂, 夜空底, 光, 亮光, 襯色]
 const MOODS = Object.freeze({
   azure: ['#050a1c', '#17386a', '#2f9fe0', '#c8f4ff', '#6a5fd0'], jade: ['#04121a', '#0f4a52', '#2fc4a8', '#d8fff0', '#d9b04a'], violet: ['#0a0618', '#33205e', '#9a6af0', '#efe0ff', '#4a7ae0'],
   crimson: ['#12050c', '#4a1420', '#f0503a', '#ffe0b8', '#8a2a5a'], gold: ['#0e0a12', '#4a3420', '#e8a83a', '#fff2cc', '#4a8aa8'],
+  snow: ['#0c1424', '#4a6484', '#8fc0e6', '#f4fbff', '#b8a8e0'], venom: ['#0a0f12', '#263a22', '#7fd03c', '#f0ffc8', '#9a4ad0'], ink: ['#0b0c10', '#3a4048', '#9aa6b4', '#f2f4f6', '#5a7a94'],
 });
-const moodOf = (fit) => (fit.role === 'demon' ? 'crimson' : fit.role === 'monk' ? 'gold' : fit.kirin ? 'crimson' : fit.role === 'robber' ? 'violet' : ['azure', 'jade', 'violet', 'azure'][(fit.h || 0) % 4]);
+// 色調、題材與姿勢：要角照名冊；其他人看身分、門派與衣色
+function moodOf(fit) {
+  if (fit.mood) return fit.mood;
+  if (fit.role === 'demon') return ['crimson', 'violet', 'crimson', 'venom'][(fit.h || 0) % 4];
+  if (fit.role === 'monk') return 'gold';
+  const n = parseInt(String(fit.silk || '#888888').slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo;
+  if (fit.role === 'hero') return 'azure'; if (d < 26) return hi > 180 ? 'snow' : ['azure', 'ink', 'violet'][(fit.h || 0) % 3];
+  const h = 60 * (hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4);
+  return h < 14 || h > 335 ? 'crimson' : h < 62 ? 'gold' : h < 175 ? 'jade' : h < 235 ? 'azure' : 'violet';
+}
+function themeOf(fit, female) {
+  if (fit.theme) return fit.theme;
+  const h = (fit.h || 0) >>> 2, pick = (l) => l[h % l.length];
+  if (fit.waist === 'snake') return 'venom'; if (fit.waist === 'coin' && fit.role === 'merchant') return 'coin'; if (fit.back === 'qin' || fit.waist === 'flute') return 'note';
+  return pick({ demon: ['ember', 'void', 'venom'], monk: ['lotus', 'wheel', 'lotus'], daoist: ['talisman', 'taiji', 'sword'], elder: ['taiji', 'star', 'gale'], lord: ['dragon', 'star', 'gale'], guard: ['gale', 'dagger'], robber: ['ember', 'dagger', 'gale'], merchant: ['coin', 'willow'], clerk: ['willow', 'star'], boatman: ['willow'], smith: ['ember'], child: ['petal', 'willow'], corpse: ['void'] }[fit.role] || (female ? ['petal', 'butterfly', 'ice', 'petal'] : ['sword', 'gale', 'star', 'sword', 'feather']));
+}
+function stanceOf(fit, a) {
+  const arm = fit.arms || a.weapon || (a.arm ? armOf(a.arm) : null), blade = ['sword', 'blade', 'staff', 'spear', 'heavy'].includes(arm), h = (fit.h || 0) >>> 4;
+  const want = fit.pose || (fit.role === 'monk' ? ['pray', 'hold', 'spread'][h % 3] : fit.role === 'demon' ? ['spread', 'brace', 'seal'][h % 3] : fit.hold ? 'hold' : a.female ? ['flow', 'seal', 'hold', 'flow'][h % 4] : ['guard', 'robber', 'lord'].includes(fit.role) ? ['brace', 'spread'][h % 2] : ['merchant', 'clerk', 'child', 'boatman'].includes(fit.role) ? 'hold' : ['seal', 'draw', 'spread', 'draw', 'brace'][h % 5]);
+  if ((want === 'draw' || want === 'brace') && !blade) return { key: fit.hold ? 'hold' : want === 'draw' ? 'seal' : 'spread', weapon: null };
+  return { key: want, weapon: fit.arms || a.weapon || (want === 'draw' || want === 'brace' ? arm : null) };
+}
 
-// 姿勢：手腳相對肩與地面的位置
-const R = (o) => ({ ...POSES.idle, rig: { wind: 0.95, ...o } });
+// 姿勢：手腳相對肩與地面的位置；第二個參數是身體本身（前傾、兵器角度）
+const R = (o, body = {}) => ({ ...POSES.idle, ...body, rig: { wind: 0.95, ...o } });
 const STANCES = Object.freeze({
+  // 劍指立於胸前
   seal: R({ face: 1.16, yaw: -0.02, roll: 0.13, sway: 0.9, shoulder: -0.16, twist: 0.5, H1: [13, -4, 5], P1: [-0.1, -1, 0.5], H0: [4, -25, -9], P0: [-0.7, -0.3, -0.8], F1: [9, 3.6, 10], F0: [-9, 3.6, -8], gesture: [0.1, 1, -0.12] }),
-  draw: R({ face: 1.02, yaw: 0.12, roll: -0.1, sway: -0.8, shoulder: 0.2, twist: -0.6, H1: [16, -10, 14], P1: [-0.3, -0.8, 0.6], H0: [-10, -18, -14], P0: [-0.5, -0.4, -0.9], F1: [16, 3.6, 8], F0: [-13, 3.6, -9] }),
+  // 側身挽劍，劍尖斜指
+  draw: R({ face: 0.92, yaw: 0.34, roll: -0.12, sway: -0.9, shoulder: 0.22, twist: -0.7, H1: [21, -7, 9], P1: [-0.3, -0.8, 0.6], H0: [-11, -12, -17], P0: [-0.5, -0.5, -0.9], F1: [17, 3.6, 8], F0: [-14, 3.6, -9] }, { aim: 0.42, lean: 0.12 }),
+  // 兵器立在身前，雄立
+  brace: R({ face: 1.28, yaw: -0.08, roll: 0.05, sway: 0.4, shoulder: 0.06, twist: 0.1, H1: [16, -17, 7], P1: [-0.5, -0.6, 0.9], H0: [4, -23, -12], P0: [-0.6, -0.4, -1], F1: [8, 3.6, 13], F0: [-6, 3.6, -13] }, { aim: -1.12 }),
+  // 雙臂張開，真氣外放
+  spread: R({ face: 1.3, yaw: -0.06, roll: 0.06, sway: 0.5, shoulder: -0.1, twist: 0, wind: 1.05, H1: [13, -5, 20], P1: [-0.6, -0.8, 0.2], H0: [12, -9, -21], P0: [-0.6, -0.8, -0.2], F1: [9, 3.6, 13], F0: [-7, 3.6, -12] }, { lean: 0.06 }),
+  // 合十
+  pray: R({ face: 1.34, yaw: -0.1, roll: 0.04, sway: 0.25, shoulder: 0, wind: 0.75, H1: [14.5, -9, -8], P1: [-0.2, -0.9, 1], H0: [14.5, -9, 8], P0: [-0.2, -0.9, -1], F1: [3, 3.6, 6], F0: [-3, 3.6, -6] }),
   // 手上拿著東西：持物在腰側，不擋臉
   hold: R({ wind: 0.8, face: 1.14, yaw: 0, roll: 0.1, sway: 0.7, shoulder: -0.08, twist: 0.3, H1: [17, -17, 10], P1: [-0.4, -0.9, 0.5], H0: [2, -25, -8], P0: [-0.7, -0.3, -0.8], F1: [7, 3.6, 8], F0: [-8, 3.6, -7] }),
-  grace: R({ face: 1.12, yaw: -0.04, roll: 0.18, sway: 1, shoulder: -0.22, twist: 0.4, H1: [15, 4, 12], P1: [0, -1, 0.7], H0: [2, -9, -25], P0: [-0.3, -0.9, -0.3], F1: [6, 3.6, 7], F0: [-8, 5, -5], gesture: [0.35, 1, 0.1] }),
+  // 凌空掠過：身體前傾，兩臂如翼
+  flow: R({ face: 1.02, yaw: 0.2, roll: 0.2, sway: 1.15, shoulder: -0.3, twist: 0.5, wind: 1.1, H1: [22, 3, 9], P1: [-0.2, -1, 0.5], H0: [-13, 6, -19], P0: [-0.4, -0.8, -0.6], F1: [10, 6, 6], F0: [-18, 9, -5], gesture: [0.8, 0.7, 0.1] }, { lean: 0.2 }),
 });
 
-function star(ctx, x, y, r, c, a) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba('#ffffff', a)); g.addColorStop(0.25, rgba(c, a * 0.7)); g.addColorStop(1, rgba(c, 0)); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
 const bez = (p, t) => { const n = p.length - 1, m = t * n, k = Math.min(n - 1, m | 0), f = m - k, a = p[Math.max(0, k - 1)], b = p[k], c = p[k + 1], d = p[Math.min(n, k + 2)]; return [0, 1].map((i) => 0.5 * (2 * b[i] + (c[i] - a[i]) * f + (2 * a[i] - 5 * b[i] + 4 * c[i] - d[i]) * f * f + (3 * b[i] - a[i] - 3 * c[i] + d[i]) * f * f * f)); };
 
 // 光綢：許多細光絲沿同一條曲線走，中段寬、兩頭收，像筆刷掃過
 function flow(ctx, pts, wide, col, hot, a, R0, n = 46) {
+  n = Math.max(12, Math.round(n * Math.min(1, wide / 34))); // 畫得小的時候少幾絲，才不會糊成一條白帶
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const o = (i / (n - 1)) * 2 - 1, edge = 1 - Math.abs(o) ** 1.6, s0 = R0() * 0.22, s1 = 1 - R0() * 0.2, w = 0.5 + R0() * 1.8, ph = R0() * 6;
-    ctx.strokeStyle = rgba(R0() < 0.2 ? hot : col, a * (0.16 + 0.5 * edge * R0())); ctx.lineWidth = w; ctx.beginPath();
+    const o = (i / (n - 1)) * 2 - 1, edge = 1 - Math.abs(o) ** 1.6, s0 = R0() * 0.22, s1 = 1 - R0() * 0.2, w = (0.5 + R0() * 1.8) * Math.min(1.2, 0.35 + wide / 50), ph = R0() * 6;
+    ctx.strokeStyle = rgba(R0() < 0.14 ? hot : col, a * (0.12 + 0.42 * edge * R0())); ctx.lineWidth = w; ctx.beginPath();
     for (let k = 0; k <= 34; k++) { const t = lerp(s0, s1, k / 34), [x, y] = bez(pts, t), [x2, y2] = bez(pts, Math.min(1, t + 0.01)), dx = x2 - x, dy = y2 - y, L = Math.hypot(dx, dy) || 1, d = o * wide * sin(PI * Math.min(1, 0.08 + t * 0.92)) * (0.75 + 0.35 * sin(t * 7 + ph * 0.3)); const px = x - (dy / L) * d, py = y + (dx / L) * d; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
     ctx.stroke();
   }
   ctx.restore();
 }
-// 羽劍：光凝成的劍，劍脊亮白，兩側是羽毛般的刃
-function plume(ctx, x, y, ang, L, col, hot, a) {
-  ctx.save(); ctx.translate(x, y); ctx.rotate(ang); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
-  const g = ctx.createLinearGradient(-L * 0.6, 0, L * 0.6, 0); g.addColorStop(0, rgba(col, 0)); g.addColorStop(0.3, rgba(col, 0.55)); g.addColorStop(0.85, rgba(hot, 0.95)); g.addColorStop(1, rgba('#ffffff', 1));
-  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(L * 0.6, 0); ctx.quadraticCurveTo(L * 0.1, -L * 0.085, -L * 0.42, -L * 0.03); ctx.lineTo(-L * 0.3, 0); ctx.lineTo(-L * 0.42, L * 0.03); ctx.quadraticCurveTo(L * 0.1, L * 0.085, L * 0.6, 0); ctx.fill();
-  // 羽枝：順著劍身往後斜，越靠近尾端越長
-  ctx.lineWidth = Math.max(0.6, L * 0.0045); for (let i = 0; i < 34; i++) for (const sd of [1, -1]) { const u = i / 33, bx = lerp(-L * 0.38, L * 0.46, u), b = L * (0.105 - 0.06 * u) * (0.8 + 0.2 * sin(i * 2.3)); ctx.strokeStyle = rgba(i % 4 ? hot : '#ffffff', 0.2 + 0.32 * (1 - u)); ctx.beginPath(); ctx.moveTo(bx, 0); ctx.bezierCurveTo(bx - L * 0.02, sd * b * 0.5, bx - L * 0.07, sd * b * 0.85, bx - L * 0.17, sd * b); ctx.stroke(); }
-  ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = Math.max(1, L * 0.012); ctx.beginPath(); ctx.moveTo(-L * 0.34, 0); ctx.lineTo(L * 0.58, 0); ctx.stroke();
-  ctx.fillStyle = rgba(hot, 0.9); ctx.beginPath(); ctx.moveTo(-L * 0.36, -L * 0.075); ctx.lineTo(-L * 0.31, 0); ctx.lineTo(-L * 0.36, L * 0.075); ctx.lineTo(-L * 0.4, 0); ctx.fill();
-  ctx.restore(); ctx.save(); ctx.globalCompositeOperation = 'lighter'; star(ctx, x + cos(ang) * L * 0.3, y + sin(ang) * L * 0.3, L * 0.5, col, 0.3 * a); ctx.restore();
-}
-
 // 背景只畫一次
 const skies = new Map();
-function night(w, h, mood, cx, seed) {
-  const key = `${w}|${h}|${mood}|${Math.round(cx)}`; let cv = skies.get(key); if (cv) return cv;
-  cv = document.createElement('canvas'); cv.width = w; cv.height = h; if (skies.size > 3) skies.clear(); skies.set(key, cv);
-  const c = cv.getContext('2d'), [top, low, glowC, hot, acc] = MOODS[mood], q = rng(seed), mr = h * 0.31, mx = cx + h * 0.16, my = h * 0.33;
+const SCENE = { lotus: 'halo', wheel: 'halo', taiji: 'peaks', dragon: 'storm', void: 'storm', ember: 'storm', gale: 'storm', coin: 'palace', petal: 'palace', note: 'peaks', star: 'palace', ice: 'peaks', willow: 'peaks', leaf: 'peaks', thread: 'palace' };
+function night(w, h, mood, cx, seed, kind = 'moon') {
+  const key = `${w}|${h}|${mood}|${Math.round(cx)}|${seed}|${kind}`; let cv = skies.get(key); if (cv) return cv;
+  cv = document.createElement('canvas'); cv.width = w; cv.height = h; if (skies.size > 5) skies.clear(); skies.set(key, cv);
+  const c = cv.getContext('2d'), [top, low, glowC, hot, acc] = MOODS[mood], q = rng(seed), mr = h * (kind === 'moon' ? 0.27 + (seed % 5) * 0.02 : 0.2), mx = cx + h * [0.16, -0.2, 0.24, 0.02][seed % 4], my = h * (0.28 + (seed % 3) * 0.05);
   const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, top); g.addColorStop(0.75, low); g.addColorStop(1, mix(low, '#05070f', 0.6)); c.fillStyle = g; c.fillRect(0, 0, w, h);
   c.globalCompositeOperation = 'lighter';
   for (let i = 0; i < 26; i++) { const x = q() * w, y = q() * h * 0.9, r = h * (0.14 + q() * 0.34), n = c.createRadialGradient(x, y, 0, x, y, r); const col = i % 3 ? glowC : acc; n.addColorStop(0, rgba(col, 0.07)); n.addColorStop(1, rgba(col, 0)); c.fillStyle = n; c.fillRect(x - r, y - r, r * 2, r * 2); }
   for (let i = 0; i < 150; i++) star(c, q() * w, q() * h * 0.8, h * (0.002 + q() ** 5 * 0.013), hot, 0.25 + q() * 0.6);
   // 星宿連線
   for (let k = 0; k < 3; k++) { const x0 = w * (0.12 + k * 0.34), y0 = h * (0.12 + q() * 0.16); let p = [x0, y0]; c.strokeStyle = rgba(hot, 0.2); c.lineWidth = 1; c.beginPath(); c.moveTo(...p); const pts = [p]; for (let i = 0; i < 5; i++) { p = [p[0] + h * (0.05 + q() * 0.09), p[1] + (q() - 0.5) * h * 0.17]; c.lineTo(...p); pts.push(p); } c.stroke(); for (const s of pts) star(c, s[0], s[1], h * 0.014, hot, 0.85); }
+  if (kind === 'halo') { // 佛光：一圈圈光環與放射的光
+    const x = cx, y = h * 0.34; c.save(); c.translate(x, y);
+    for (let i = 0; i < 48; i++) { c.save(); c.rotate(i * TAU / 48); const L = h * (0.7 + (i % 3) * 0.16), n = c.createLinearGradient(0, 0, 0, -L); n.addColorStop(0, rgba(glowC, 0.3)); n.addColorStop(1, rgba(glowC, 0)); c.fillStyle = n; c.beginPath(); c.moveTo(-h * 0.004, 0); c.lineTo(-h * 0.022, -L); c.lineTo(h * 0.022, -L); c.lineTo(h * 0.004, 0); c.fill(); c.restore(); }
+    const n = c.createRadialGradient(0, 0, 0, 0, 0, h * 0.5); n.addColorStop(0, rgba(hot, 0.75)); n.addColorStop(0.5, rgba(glowC, 0.32)); n.addColorStop(1, rgba(glowC, 0)); c.fillStyle = n; c.fillRect(-h, -h, h * 2, h * 2);
+    for (const [q, lw] of [[0.3, 0.012], [0.325, 0.004], [0.4, 0.006], [0.44, 0.003]]) { c.strokeStyle = rgba(hot, 0.75); c.lineWidth = h * lw; c.beginPath(); c.arc(0, 0, h * q, 0, TAU); c.stroke(); } for (let i = 0; i < 24; i++) { c.save(); c.rotate(i * TAU / 24); c.fillStyle = rgba(hot, 0.7); c.beginPath(); c.moveTo(0, -h * 0.335); c.quadraticCurveTo(h * 0.022, -h * 0.365, 0, -h * 0.395); c.quadraticCurveTo(-h * 0.022, -h * 0.365, 0, -h * 0.335); c.fill(); c.restore(); } c.restore();
+  } else if (kind === 'storm') { // 風雲：漩渦雲與電光
+    for (let i = 0; i < 110; i++) { const an = q() * TAU, rr = h * (0.16 + q() * 0.85), x = cx + cos(an) * rr * 1.5, y = h * 0.34 + sin(an) * rr * 0.62, L = h * (0.1 + q() * 0.3); c.save(); c.translate(x, y); c.rotate(an + PI / 2); c.scale(L, L * (0.12 + q() * 0.16)); const n = c.createRadialGradient(0, 0, 0, 0, 0, 1); n.addColorStop(0, rgba(i % 4 ? mix(glowC, low, 0.45) : hot, 0.22)); n.addColorStop(1, rgba(glowC, 0)); c.fillStyle = n; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); }
+    const n = c.createRadialGradient(cx, h * 0.34, 0, cx, h * 0.34, h * 0.5); n.addColorStop(0, rgba(hot, 0.7)); n.addColorStop(0.35, rgba(glowC, 0.45)); n.addColorStop(1, rgba(glowC, 0)); c.fillStyle = n; c.fillRect(0, 0, w, h);
+    for (let k = 0; k < 4; k++) { let x = w * (0.08 + q() * 0.84), y = 0; c.strokeStyle = rgba(hot, 0.75); c.lineWidth = h * 0.005; c.beginPath(); c.moveTo(x, y); while (y < h * 0.6) { x += (q() - 0.5) * h * 0.12; y += h * (0.03 + q() * 0.07); c.lineTo(x, y); } c.stroke(); c.strokeStyle = rgba(glowC, 0.25); c.lineWidth = h * 0.024; c.stroke(); }
+  } else {
   // 巨月
   let m = c.createRadialGradient(mx, my, mr * 0.7, mx, my, mr * 2.3); m.addColorStop(0, rgba(glowC, 0.42)); m.addColorStop(1, rgba(glowC, 0)); c.fillStyle = m; c.fillRect(0, 0, w, h);
   c.globalCompositeOperation = 'source-over'; m = c.createRadialGradient(mx - mr * 0.3, my - mr * 0.3, mr * 0.1, mx, my, mr); m.addColorStop(0, mix(hot, '#e9eef2', 0.7)); m.addColorStop(0.7, mix(mix(hot, '#c8d4e0', 0.6), glowC, 0.2)); m.addColorStop(1, mix(hot, glowC, 0.62)); c.fillStyle = m; c.beginPath(); c.arc(mx, my, mr, 0, TAU); c.fill();
   c.save(); c.clip(); for (let i = 0; i < 24; i++) { const x = mx + (q() - 0.5) * mr * 2, y = my + (q() - 0.5) * mr * 2, r = mr * (0.08 + q() * 0.26), n = c.createRadialGradient(x, y, 0, x, y, r); n.addColorStop(0, rgba(glowC, 0.16)); n.addColorStop(1, rgba(glowC, 0)); c.fillStyle = n; c.fillRect(x - r, y - r, r * 2, r * 2); } c.restore();
+  }
+  c.globalCompositeOperation = 'source-over';
   // 雲層與遠山
   for (let k = 0; k < 3; k++) { const y0 = h * (0.72 + k * 0.1), col = mix(low, top, 0.35 + k * 0.28); c.fillStyle = rgba(col, 0.86); c.beginPath(); c.moveTo(0, h); let x = 0, y = y0; c.lineTo(0, y0); while (x < w) { const dx = h * (0.03 + q() * 0.09); x += dx; y = y0 - Math.abs(sin(x / h * (1.7 + k) + k * 2)) * h * (0.24 - k * 0.06) - q() * h * 0.035; c.lineTo(x, y); } c.lineTo(w, h); c.fill(); }
   c.globalCompositeOperation = 'lighter'; for (let i = 0; i < 34; i++) { const x = q() * w, y = h * (0.7 + q() * 0.3), rx = h * (0.12 + q() * 0.32), n = c.createRadialGradient(0, 0, 0, 0, 0, 1); n.addColorStop(0, rgba(mix(glowC, low, 0.4), 0.13)); n.addColorStop(1, rgba(glowC, 0)); c.save(); c.translate(x, y); c.scale(rx, rx * 0.2); c.fillStyle = n; c.beginPath(); c.arc(0, 0, 1, 0, TAU); c.fill(); c.restore(); }
-  c.globalCompositeOperation = 'source-over'; return cv;
+  c.globalCompositeOperation = 'source-over';
+  if (kind === 'peaks') for (const [u, v, z] of [[0.1, 0.44, 1], [0.32, 0.3, 0.55], [0.93, 0.36, 0.9], [0.8, 0.2, 0.42]]) { // 浮空山
+    const x = w * u, y = h * v, s0 = h * 0.17 * z, col = mix(low, top, 0.5 - z * 0.2); c.fillStyle = col; c.beginPath(); c.moveTo(x - s0, y); for (let i = 1; i < 9; i++) c.lineTo(x - s0 + (i / 9) * s0 * 2, y - s0 * (0.35 + 1.05 * Math.abs(sin(i * 1.9 + seed + u * 9))) * sin(i / 9 * PI)); c.lineTo(x + s0, y); c.quadraticCurveTo(x + s0 * 0.4, y + s0 * 0.7, x + s0 * 0.05, y + s0 * 1.5); c.quadraticCurveTo(x - s0 * 0.5, y + s0 * 0.6, x - s0, y); c.fill();
+    const n = c.createLinearGradient(0, y, 0, y + s0 * 2.4); n.addColorStop(0, rgba(hot, 0.7)); n.addColorStop(1, rgba(hot, 0)); c.fillStyle = n; c.fillRect(x + s0 * 0.3, y, s0 * 0.07, s0 * 2.4);
+  }
+  if (kind === 'palace') for (const [u, z] of [[0.08, 1], [0.27, 0.7], [0.9, 0.95], [0.74, 0.55]]) { // 天宮
+    const x = w * u, base = h * 0.8, W0 = h * 0.3 * z, col = mix(low, top, 0.62); let y = base, W1 = W0; for (let t = 0; t < 3; t++) { const hh = W1 * 0.3; c.fillStyle = col; c.fillRect(x - W1 * 0.36, y - hh, W1 * 0.72, hh); c.fillStyle = rgba('#ffd890', 0.75); for (let i = 0; i < 5; i++) c.fillRect(x - W1 * 0.3 + i * W1 * 0.13, y - hh * 0.72, W1 * 0.07, hh * 0.5); c.fillStyle = mix(col, '#04060e', 0.4); c.beginPath(); c.moveTo(x - W1 * 0.6, y - hh - W1 * 0.05); c.quadraticCurveTo(x - W1 * 0.36, y - hh, x - W1 * 0.2, y - hh - W1 * 0.2); c.lineTo(x + W1 * 0.2, y - hh - W1 * 0.2); c.quadraticCurveTo(x + W1 * 0.36, y - hh, x + W1 * 0.6, y - hh - W1 * 0.05); c.quadraticCurveTo(x, y - hh + W1 * 0.04, x - W1 * 0.6, y - hh - W1 * 0.05); c.fill(); c.strokeStyle = rgba(hot, 0.4); c.lineWidth = 1; c.stroke(); y -= hh + W1 * 0.17; W1 *= 0.72; }
+  }
+  return cv;
 }
 
 // 靜態立繪：角色面板、查看人物用。畫不出來（沒有立體能力）時回傳 null，由呼叫端維持原樣
@@ -121599,14 +121735,14 @@ function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot =
     return true;
   }
   const fit = outfitOf(a), M = mood || moodOf(fit), [, low, col, hot, acc] = MOODS[M], q = rng((fit.h || 7) + 11), k = tall / 100, T = still ? 900 : t;
-  const pose = STANCES[stance || (a.weapon ? 'draw' : fit.hold ? 'hold' : a.female ? 'grace' : 'seal')];
-  if (back) ctx.drawImage(night(Math.round(w * px), Math.round(h * px), M, cx * px, (fit.h || 7) + 3), 0, 0, w, h);
+  const st = stance ? { key: stance, weapon: a.weapon || null } : stanceOf(fit, a), pose = STANCES[st.key], theme = THEMES[themeOf(fit, a.female)] || THEMES.sword, kind = SCENE[themeOf(fit, a.female)] || 'moon', v = (fit.h || 7) % 3;
+  if (back) ctx.drawImage(night(Math.round(w * px), Math.round(h * px), M, cx * px, (fit.h || 7) % 97 + 3, kind), 0, 0, w, h);
   const X = (u) => cx + u * k, Y = (v) => foot - v * k, P = (l) => l.map(([u, v], i) => [X(u) + sin(T * 0.0006 + i) * k * 1.2, Y(v) + cos(T * 0.0007 + i * 1.7) * k * 1.4]);
-  // 身後的光綢與羽劍
-  flow(ctx, P([[-110, 52], [-66, 76], [-30, 34], [18, 26], [58, 58], [100, 96]]), k * 6.5, col, hot, 0.9, q, 60);
-  flow(ctx, P([[-104, 104], [-60, 92], [-26, 112], [22, 124], [60, 104], [96, 116]]), k * 4.4, acc, hot, 0.6, q, 40);
-  const bob = (i) => sin(T * 0.0012 + i * 1.9) * k * 1.6;
-  plume(ctx, X(-58), Y(64) + bob(0), 0.36, k * 38, col, hot, 0.95); plume(ctx, X(46), Y(104) + bob(1), -0.5, k * 27, col, hot, 0.8); plume(ctx, X(-40), Y(112) + bob(2), 0.16, k * 22, col, hot, 0.65);
+  // 身後的光綢與題材；走勢有三種
+  const env = { ctx, X, Y, P, k, T, col, hot, acc, q }, BACKS = [[[-110, 52], [-66, 76], [-30, 34], [18, 26], [58, 58], [100, 96]], [[-108, 100], [-70, 60], [-20, 48], [24, 70], [62, 44], [104, 62]], [[-104, 24], [-60, 44], [-40, 96], [10, 118], [58, 88], [102, 108]]], FRONTS = [[[-100, 24], [-50, 40], [-14, 22], [26, 34], [62, 20], [104, 44]], [[-104, 50], [-60, 22], [-10, 30], [40, 16], [100, 30]], [[-106, 16], [-60, 34], [-6, 18], [46, 40], [104, 22]]];
+  flow(ctx, P(BACKS[v]), k * (5.4 + v), col, hot, 0.8, q, 54);
+  flow(ctx, P([[-104, 104], [-60, 92 + v * 8], [-26, 112], [22, 124], [60, 104 - v * 7], [96, 116]]), k * 4.4, acc, hot, 0.5, q, 36);
+  theme.back(env);
   if (art) {
     const q = standRect(art, w, h, { tx, ty, big });
     ctx.save(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.img, q.x, q.y + (still ? 0 : sin(T * 0.0009) * k * 0.4), q.w, q.h); ctx.restore();
@@ -121614,7 +121750,7 @@ function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot =
     // 人物：月光在背、劍氣在側
     const B = [-104, 10, 78, 142], scale = Math.min(2040 / (B[2] - B[0]), k * px), v3 = (c, s) => rgb(c).map((z) => z * s);
     const light = { dir: [-0.55, 0.5, 0.72], key: v3(mix(hot, '#fff0dc', 0.72), 0.86), amb: v3(mix(low, '#9fb0d4', 0.55), 0.62), rim: v3(mix(hot, col, 0.3), 1.7), ink: v3('#070a14', 1), flash: 0 };
-    const r = sculpt({ ...a, weapon: a.weapon || null }, { ...fit, gesture: pose.rig.gesture || null }, { pose, dir: 1, scale, t: T, env: { stage: light }, box: B });
+    const r = sculpt({ ...a, weapon: st.weapon }, { ...fit, hold: ['hold', 'spread'].includes(st.key) || !fit.hold ? fit.hold : null, gesture: pose.rig.gesture || null }, { pose, dir: 1, scale, t: T, env: { stage: light }, box: B });
     const iw = (B[2] - B[0]) * scale, ih = (B[3] - B[1]) * scale;
     layer ||= document.createElement('canvas'); layer.width = Math.ceil(iw); layer.height = Math.ceil(ih); const L = layer.getContext('2d'); L.drawImage(r.canvas, 0, 0, iw, ih, 0, 0, iw, ih);
     // 筆觸：冷暖罩色與下方沉入夜色
@@ -121623,11 +121759,11 @@ function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot =
     ctx.drawImage(layer, X(B[0]), Y(B[3]), (B[2] - B[0]) * k, (B[3] - B[1]) * k);
   }
   // 身前
-  flow(ctx, P([[-100, 24], [-50, 40], [-14, 22], [26, 34], [62, 20], [104, 44]]), k * 4.6, col, hot, 0.8, q, 44);
-  plume(ctx, X(54), Y(50) + bob(3), 2.86, k * 32, col, hot, 1); plume(ctx, X(-74), Y(34) + bob(4), -0.3, k * 26, col, hot, 0.85);
+  flow(ctx, P(FRONTS[v]), k * 4.2, col, hot, 0.7, q, 38);
+  theme.front(env);
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 70; i++) { const u = (q() * 230 - 120 + T * 0.004 * (0.4 + q())) % 230, v = q() * 130 + sin(T * 0.0009 + i) * 3; star(ctx, X(u > 110 ? u - 230 : u), Y(v), k * (0.3 + q() ** 3 * 2), i % 5 ? hot : acc, 0.3 + q() * 0.6); } ctx.restore();
-  // 花瓣
-  ctx.save(); for (let i = 0; i < 16; i++) { const u = ((q() * 220 - T * 0.006 * (0.6 + q())) % 220 + 220) % 220 - 110, v = (q() * 130 + T * 0.002) % 130, s = k * (0.8 + q() * 1.5); ctx.save(); ctx.translate(X(u), Y(v)); ctx.rotate(q() * 6 + T * 0.0008); ctx.scale(1, 0.45 + 0.3 * sin(T * 0.002 + i)); ctx.fillStyle = rgba(i % 2 ? '#f6d9e4' : hot, 0.75); ctx.beginPath(); ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s, s, 0); ctx.quadraticCurveTo(0, s * 0.8, -s, 0); ctx.fill(); ctx.restore(); } ctx.restore();
+  // 少許花瓣
+  ctx.save(); for (let i = 0; i < 7; i++) { const u = ((q() * 220 - T * 0.006 * (0.6 + q())) % 220 + 220) % 220 - 110, v = (q() * 130 + T * 0.002) % 130, s = k * (0.8 + q() * 1.5); ctx.save(); ctx.translate(X(u), Y(v)); ctx.rotate(q() * 6 + T * 0.0008); ctx.scale(1, 0.45 + 0.3 * sin(T * 0.002 + i)); ctx.fillStyle = rgba(i % 2 ? '#f6d9e4' : hot, 0.75); ctx.beginPath(); ctx.moveTo(-s, 0); ctx.quadraticCurveTo(0, -s, s, 0); ctx.quadraticCurveTo(0, s * 0.8, -s, 0); ctx.fill(); ctx.restore(); } ctx.restore();
   // 柔光：縮小再放大，只留亮部
   const bw = Math.max(8, Math.round(w / 7)), bh = Math.max(8, Math.round(h / 7)); soft ||= document.createElement('canvas'); soft.width = bw; soft.height = bh; const s = soft.getContext('2d'); s.imageSmoothingQuality = 'high'; const m = ctx.getTransform(); s.drawImage(ctx.canvas, m.e, m.f, w * m.a, h * m.d, 0, 0, bw, bh); s.globalCompositeOperation = 'multiply'; s.drawImage(soft, 0, 0); s.drawImage(soft, 0, 0);
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.34; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(soft, 0, 0, w, h); ctx.restore();
@@ -121637,6 +121773,8 @@ function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot =
 
 Object.defineProperty(__exports, "MOODS", { enumerable: true, get: () => MOODS });
 Object.defineProperty(__exports, "moodOf", { enumerable: true, get: () => moodOf });
+Object.defineProperty(__exports, "themeOf", { enumerable: true, get: () => themeOf });
+Object.defineProperty(__exports, "stanceOf", { enumerable: true, get: () => stanceOf });
 Object.defineProperty(__exports, "STANCES", { enumerable: true, get: () => STANCES });
 Object.defineProperty(__exports, "splashCard", { enumerable: true, get: () => splashCard });
 Object.defineProperty(__exports, "drawSplash", { enumerable: true, get: () => drawSplash });
@@ -121831,6 +121969,260 @@ Object.defineProperty(__exports, "readPack", { enumerable: true, get: () => read
 Object.defineProperty(__exports, "importPack", { enumerable: true, get: () => importPack });
 Object.defineProperty(__exports, "coverRect", { enumerable: true, get: () => coverRect });
 Object.defineProperty(__exports, "standRect", { enumerable: true, get: () => standRect });
+};
+__defs["gfx/stage/moves.js"] = function (__exports, __require) {
+// 招式編排：依武功類別、招名與體型決定「拿什麼、怎麼站、怎麼打」。只有資料與插值，不碰畫布。
+//  - 每招是一段關鍵影格：蓄勢 → 出手（t = STRIKE，與 effects.js 的命中同時）→ 收勢。
+//  - 姿態參數見 figures.js 的 POSES；另有 go（前衝比例 0..1，1 為剛好打得到）。
+const { clamp, lerp } = __require("gfx/stage/util.js");
+const { POSES } = __require("gfx/stage/figures.js");
+
+const STRIKE = 0.6; // 出手在整段動作中的位置
+
+const base = POSES.idle;
+const P = (o) => ({ ...base, ...o });
+
+// 架式：手上拿什麼就怎麼站
+const GUARD = Object.freeze({
+  sword: P({ arm: 0.62, aim: -0.62, off: 0.35, step: 0.5, crouch: 0.12, lean: 0.04 }), // 劍尖斜指，左手捏訣
+  blade: P({ arm: 0.7, aim: -1.28, off: 0.62, step: 0.8, crouch: 0.3, lean: 0.06 }), // 雙手豎刀在前，身形低沉
+  whip: P({ arm: 0.42, aim: 0.75, off: 0.1, step: 0.35, lean: -0.05 }), // 鞭梢垂地
+  staff: P({ arm: 0.5, aim: -0.85, off: 1, step: 0.7, crouch: 0.18 }), // 雙手斜持
+  spear: P({ arm: 0.42, aim: -0.12, off: 1, step: 0.85, crouch: 0.3, lean: 0.05 }), // 平槍對敵
+  unarmed: P({ arm: 0.98, off: 0.78, step: 0.6, crouch: 0.24, lean: 0.08 }), // 雙拳護胸
+  spells: P({ arm: 0.8, off: 0.42, step: 0.05, hop: 0.05 }), // 離地寸許，法器懸於掌上
+});
+
+// 每格 [時刻, 姿態差異]；未寫的參數回到架式。go 為前衝比例
+const F = (reach, frames, x = {}) => ({ reach, frames, ...x });
+const MOVES = {
+  // ── 劍：輕靈，刺、撩、削、旋身 ──
+  thrust: F(92, [[0.32, { arm: -0.05, aim: -0.04, off: 0.95, lean: -0.14, crouch: 0.45, step: 0.4, go: -0.08 }], [STRIKE, { arm: 1.02, aim: -0.03, off: -0.35, lean: 0.4, crouch: 0.4, step: 1.35, go: 1 }], [0.76, { arm: 1.02, aim: -0.03, off: -0.35, lean: 0.38, crouch: 0.4, step: 1.35, go: 1 }]]),
+  slash: F(72, [[0.3, { arm: 2.35, aim: -2.5, off: 0.6, lean: -0.14, step: 0.5, go: 0.05 }], [STRIKE, { arm: 0.72, aim: 0.42, off: -0.2, lean: 0.3, step: 1.1, crouch: 0.2, go: 1 }], [0.74, { arm: 0.4, aim: 0.95, off: -0.2, lean: 0.3, step: 1.1, crouch: 0.25, go: 1 }]]),
+  rise: F(72, [[0.3, { arm: -0.15, aim: 1.9, off: 0.7, lean: 0.12, crouch: 0.75, step: 0.8, go: 0.1 }], [STRIKE, { arm: 1.35, aim: -0.7, off: 0, lean: 0.1, step: 1, hop: 0.14, go: 1 }], [0.76, { arm: 2, aim: -1.6, off: 0, lean: -0.04, step: 0.8, hop: 0.1, go: 1 }]]),
+  whirl: F(74, [[0.24, { arm: 1.1, aim: -0.4, off: 0.9, crouch: 0.6, lean: 0.1, go: 0.05 }], [0.44, { arm: 1.15, aim: -0.2, off: -0.5, hop: 0.28, turn: 1, step: 1, go: 0.6 }], [STRIKE, { arm: 0.8, aim: 0.3, off: -0.5, hop: 0.12, turn: 2, lean: 0.34, step: 1.3, go: 1 }], [0.76, { arm: 0.5, aim: 0.8, off: -0.3, turn: 2, lean: 0.3, crouch: 0.4, step: 1.3, go: 1 }]]),
+  // 御劍：人不近身，劍指一引，飛劍自去
+  command: F(0, [[0.3, { arm: 2.1, aim: -1.6, off: 0.85, lean: -0.08, hop: 0.06 }], [STRIKE, { arm: 1.02, aim: -0.05, off: 0.5, lean: 0.16, step: 0.7, hop: 0.02 }], [0.8, { arm: 1.02, aim: -0.05, off: 0.5, lean: 0.14, step: 0.7 }]]),
+  // ── 刀：沉猛，力劈、橫斬、拖刀 ──
+  chop: F(74, [[0.36, { arm: 2.45, aim: -2.75, off: 2.1, lean: -0.3, hop: 0.24, step: 0.7, go: 0.45 }], [STRIKE, { arm: 0.5, aim: 0.5, off: 0.6, lean: 0.52, crouch: 0.8, step: 1.4, go: 1 }], [0.82, { arm: 0.42, aim: 0.62, off: 0.6, lean: 0.52, crouch: 0.85, step: 1.4, go: 1 }]], { heavy: true }),
+  cleave: F(76, [[0.34, { arm: -0.7, aim: 3.0, off: 0.9, lean: -0.2, crouch: 0.5, step: 0.9, go: 0.1 }], [STRIKE, { arm: 1, aim: -0.1, off: -0.7, lean: 0.36, crouch: 0.35, step: 1.35, go: 1 }], [0.8, { arm: 1.35, aim: -0.8, off: -0.7, lean: 0.3, crouch: 0.3, step: 1.35, go: 1 }]], { heavy: true }),
+  drag: F(72, [[0.34, { arm: -0.5, aim: 2.25, off: 0.7, lean: 0.34, crouch: 0.6, step: 1.2, go: 0.5 }], [STRIKE, { arm: 1.5, aim: -0.85, off: 0.9, lean: 0.12, hop: 0.16, step: 1.1, go: 1 }], [0.8, { arm: 2.2, aim: -1.7, off: 0.9, lean: -0.1, hop: 0.06, step: 0.9, go: 1 }]], { heavy: true }),
+  // ── 鞭：站在遠處，掄臂甩出 ──
+  lash: F(205, [[0.34, { arm: 2.7, aim: -3, off: 0.2, lean: -0.26, step: 0.6, go: 0 }], [STRIKE, { arm: 1.08, aim: -0.05, off: -0.5, lean: 0.3, step: 1, go: 1 }], [0.8, { arm: 0.9, aim: 0.15, off: -0.4, lean: 0.24, step: 0.9, go: 1 }]]),
+  coil: F(215, [[0.2, { arm: 2.2, aim: -1.6, off: 0.2, lean: -0.1 }], [0.42, { arm: 2.2, aim: -5.4, off: 0.4, lean: -0.05, go: 0.3 }], [STRIKE, { arm: 1.1, aim: -6.3, off: 0.4, lean: 0.18, step: 0.8, go: 1 }], [0.86, { arm: 0.5, aim: -6.1, off: 0.9, lean: -0.26, crouch: 0.3, step: 0.9, go: 0.7 }]]),
+  // ── 棍杖：雙手長兵，掃、砸；槍則平刺 ──
+  sweep: F(92, [[0.34, { arm: 0.2, aim: 2.95, off: 1, lean: -0.18, crouch: 0.4, step: 0.9, go: 0.05 }], [STRIKE, { arm: 0.98, aim: -0.06, off: 1, lean: 0.3, crouch: 0.3, step: 1.25, go: 1 }], [0.8, { arm: 1.3, aim: -0.6, off: 1, lean: 0.22, step: 1.2, go: 1 }]], { heavy: true }),
+  smash: F(84, [[0.38, { arm: 2.2, aim: -2.35, off: 1, lean: -0.2, hop: 0.28, step: 0.8, go: 0.55 }], [STRIKE, { arm: 0.6, aim: 0.4, off: 1, lean: 0.5, crouch: 0.9, step: 1.4, go: 1 }], [0.84, { arm: 0.55, aim: 0.44, off: 1, lean: 0.5, crouch: 0.9, step: 1.4, go: 1 }]], { heavy: true }),
+  pierce: F(108, [[0.34, { arm: -0.2, aim: -0.06, off: 1, lean: -0.16, crouch: 0.5, step: 0.6, go: -0.06 }], [STRIKE, { arm: 1.02, aim: -0.03, off: 1, lean: 0.36, crouch: 0.4, step: 1.45, go: 1 }], [0.74, { arm: 1.02, aim: -0.03, off: 1, lean: 0.34, crouch: 0.4, step: 1.45, go: 1 }]]),
+  // ── 拳腳：貼身；拳、掌、指、爪、腿各不相同 ──
+  punch: F(44, [[0.3, { arm: -0.35, off: 1, lean: -0.12, crouch: 0.35, step: 0.4, go: 0.25 }], [STRIKE, { arm: 1.04, off: -0.4, lean: 0.36, crouch: 0.25, step: 1.25, go: 1 }], [0.74, { arm: 1.04, off: -0.4, lean: 0.34, crouch: 0.25, step: 1.25, go: 1 }]]),
+  uppercut: F(38, [[0.32, { arm: 0.05, off: 0.9, lean: 0.24, crouch: 0.95, step: 0.7, go: 0.6 }], [STRIKE, { arm: 1.75, off: 0.1, lean: -0.05, hop: 0.24, step: 0.6, go: 1 }], [0.76, { arm: 1.95, off: 0, lean: -0.1, hop: 0.3, step: 0.5, go: 1 }]]),
+  palm: F(96, [[0.34, { arm: 0.1, off: 0.1, lean: -0.1, crouch: 0.6, step: 0.7, go: 0 }], [STRIKE, { arm: 0.98, off: 1.04, lean: 0.3, crouch: 0.35, step: 1.3, go: 1 }], [0.84, { arm: 0.98, off: 1.04, lean: 0.28, crouch: 0.35, step: 1.3, go: 1 }]]),
+  finger: F(230, [[0.36, { arm: 1.7, off: 0.6, lean: -0.1, step: 0.2, go: 0 }], [STRIKE, { arm: 1.03, off: -0.2, lean: 0.12, step: 0.6, go: 1 }], [0.86, { arm: 1.03, off: -0.2, lean: 0.1, step: 0.6, go: 1 }]]),
+  claw: F(40, [[0.32, { arm: 2.4, off: 1.9, lean: -0.1, hop: 0.26, step: 0.8, go: 0.5 }], [STRIKE, { arm: 0.62, off: 0.5, lean: 0.42, crouch: 0.5, step: 1.2, go: 1 }], [0.76, { arm: 0.2, off: 0.1, lean: 0.4, crouch: 0.6, step: 1.2, go: 1 }]]),
+  kick: F(50, [[0.32, { arm: 0.5, off: 0.6, crouch: 0.5, lean: 0.1, step: 0.2, go: 0.5 }], [STRIKE, { arm: 0.1, off: -0.6, kick: 1, lean: -0.38, hop: 0.16, step: 0.2, go: 1 }], [0.76, { arm: 0.1, off: -0.6, kick: 1, lean: -0.36, hop: 0.12, step: 0.2, go: 1 }]]),
+  // ── 術法：不近身。推掌祭出，或指天引落 ──
+  cast: F(0, [[0.34, { arm: 1.5, off: 1.5, lean: -0.1, hop: 0.12, step: 0.1 }], [0.42, { arm: 1.3, off: 1.3, lean: -0.06, hop: 0.14, step: 0.1 }], [STRIKE, { arm: 1, off: 1, lean: 0.18, hop: 0.05, step: 0.5 }], [0.84, { arm: 1, off: 1, lean: 0.14, hop: 0.05, step: 0.5 }]]),
+  call: F(0, [[0.3, { arm: 2.05, off: 0.6, lean: -0.1, hop: 0.2, step: 0.1 }], [0.44, { arm: 2.1, off: 0.7, lean: -0.12, hop: 0.24, step: 0.1 }], [STRIKE, { arm: 0.55, off: 0.5, lean: 0.24, hop: 0.02, crouch: 0.3, step: 0.6 }], [0.84, { arm: 0.55, off: 0.5, lean: 0.22, crouch: 0.3, step: 0.6 }]]),
+  // ── 妖獸與異類 ──
+  pounce: F(66, [[0.28, { crouch: 1.1, lean: -0.25, head: 0.4, go: -0.08 }], [0.46, { hop: 0.46, lean: 0.5, step: 1.5, arm: 1, wing: 1, go: 0.6 }], [STRIKE, { hop: 0.08, lean: 0.3, arm: 1, step: 1.2, head: 0.6, crouch: 0.3, go: 1 }], [0.8, { arm: 1, lean: 0.16, crouch: 0.5, step: 0.9, go: 0.9 }]]),
+  bite: F(66, [[0.32, { head: -0.9, lean: 0.35, crouch: 0.4, step: 0.4, go: 0.3 }], [STRIKE, { head: 0.8, lean: 0.12, arm: 1.2, step: 1.3, crouch: 0.35, go: 1 }], [0.78, { head: 0.2, lean: 0.2, arm: 1.2, step: 1.1, go: 0.94 }]]),
+  tail: F(60, [[0.3, { crouch: 0.6, wing: 0.1, go: 0.7 }], [STRIKE, { turn: 1, wing: 2.1, lean: 0.1, step: 0.9, crouch: 0.4, go: 1 }], [0.8, { turn: 1, wing: 1.4, crouch: 0.3, go: 1 }]]),
+  dive: F(48, [[0.36, { hop: 0.45, wing: 1.2, lean: 0.4, go: 0.2 }], [STRIKE, { hop: -0.12, wing: 0.15, lean: -0.2, step: 1.6, go: 1 }], [0.8, { hop: 0.3, wing: 1.2, step: 1, go: 0.8 }]]),
+  flap: F(0, [[0.24, { wing: 1.3, hop: 0.24, lean: 0.2 }], [0.42, { wing: -0.2, hop: 0.36 }], [STRIKE, { wing: 1.3, hop: 0.3, lean: 0.3, go: 0 }], [0.8, { wing: 0, hop: 0.24 }]]),
+  strike: F(52, [[0.34, { crouch: 0.4, arm: -0.4, lean: 0.4, go: 0.1 }], [STRIKE, { arm: 1.6, lean: 0.7, wing: 1.4, go: 1 }], [0.76, { arm: 1.2, lean: 0.6, go: 0.95 }]]),
+  sting: F(40, [[0.32, { hop: 0.5, wing: 1.6, lean: -0.4, go: 0.3 }], [STRIKE, { hop: 0.1, lean: 0.6, arm: 1.6, wing: 0.6, step: 1, go: 1 }], [0.78, { hop: 0.2, arm: 1, go: 0.9 }]]),
+  slam: F(56, [[0.38, { arm: 2.3, lean: -0.24, hop: 0.2, step: 0.8, go: 0.5 }], [STRIKE, { arm: 0.35, lean: 0.5, crouch: 1, step: 1.3, go: 1 }], [0.84, { arm: 0.3, lean: 0.5, crouch: 1, step: 1.3, go: 1 }]], { heavy: true }),
+  jab: F(60, [[0.34, { arm: -0.1, lean: -0.2, step: 0.6, go: 0.3 }], [STRIKE, { arm: 1.05, lean: 0.36, step: 1.3, go: 1 }], [0.78, { arm: 1.05, lean: 0.34, step: 1.3, go: 1 }]], { heavy: true }),
+  haunt: F(40, [[0.3, { lean: -0.3, arm: 0.2, fade: 0.75, go: 0.1 }], [0.46, { fade: 0.85, hop: 0.2, go: 0.8 }], [STRIKE, { arm: 1.5, lean: 0.4, fade: 0, go: 1 }], [0.78, { arm: 1.2, lean: 0.3, go: 0.95 }]]),
+  breath: F(0, [[0.36, { head: -0.8, lean: 0.4, crouch: 0.1, arm: 0.2, wing: 0.9 }], [STRIKE, { head: 0.5, lean: 0.24, arm: 1.4, step: 0.8, crouch: 0.3, wing: 1.2 }], [0.84, { head: 0.4, lean: 0.2, arm: 1.4, step: 0.8, crouch: 0.3, wing: 1 }]]),
+};
+
+// 招名 → 招式。依序比對，第一個命中為準；cut 是 effects.js 的畫法
+const BY_NAME = {
+  sword: [[/陣|分光|飛劍|千雲|萬劍|分影/, 'command', 'rain'], [/刺|針|穿|貫|指|芒|點|絲/, 'thrust', 'needle'], [/迴|環|旋|舞|輪|捲|絞|盤/, 'whirl', 'cross'], [/斬|劈|斷|嶽|破/, 'slash', 'crescent'], [/挑|撩|沖|升/, 'rise', 'crescent']],
+  blade: [[/劈|斷|岳|嶽|天|山/, 'chop', 'cleft'], [/捲|海|橫|掃|狂|連/, 'cleave', 'wide'], [/追|影|挑|喉|裂/, 'drag', 'crescent']],
+  whip: [[/纏|縛|鎖|困|繞|絲|藤/, 'coil', 'bind']],
+  staff: [[/槍|矛|戟|刺/, 'pierce', 'lance'], [/壓|岳|嶽|崩|砸|杵|鎮|山/, 'smash', 'quake'], [/掃|橫|濤|潮|海/, 'sweep', 'ram']],
+  unarmed: [[/腿|腳|踢|蹴|踏/, 'kick', 'heel'], [/爪|鉗|撕|抓/, 'claw', 'claws'], [/指|劍氣/, 'finger', 'beam'], [/掌|印|手|推/, 'palm', 'palm'], [/拳|擊|崩|撼|碎/, 'punch', 'fist']],
+  spells: [
+    [/符|籙|咒|詛/, 'cast', 'paper'], [/印|山|塔|碑|鼎|鎮|壓/, 'call', 'seal'], [/鐘|鈴|音|琴|曲|吟|嘯|心|魂|神識/, 'cast', 'chime'],
+    [/雷|霄|落|隕|星|日|月|降|天/, 'call', 'sky'], [/針|刺|矢|箭|絲|弧|光/, 'cast', 'beam'], [/刃|斬|劍|刀|羽/, 'cast', 'blades'], [/球|珠|彈/, 'cast', 'orb'], [/扇|風/, 'cast', 'fan'], [/息|焰|焚|火/, 'cast', 'gale'], [/藤|縛|纏|鎖|困|獄|封/, 'cast', 'bind']],
+};
+// 招名看不出來時（多半是普攻）輪著用，連打才不會每一下都一樣
+const CYCLE = {
+  sword: [['slash', 'crescent'], ['thrust', 'needle'], ['rise', 'crescent'], ['whirl', 'cross']],
+  blade: [['chop', 'cleft'], ['cleave', 'wide'], ['drag', 'crescent']],
+  whip: [['lash', 'lash'], ['lash', 'lash'], ['coil', 'bind']],
+  staff: [['sweep', 'ram'], ['smash', 'quake']],
+  unarmed: [['punch', 'fist'], ['kick', 'heel'], ['uppercut', 'fist'], ['palm', 'palm']],
+  spells: [['cast', 'orb'], ['cast', 'paper'], ['cast', 'orb'], ['call', 'sky']],
+};
+const CREATURE = {
+  beast: [['pounce', 'claws'], ['bite', 'fangs'], ['tail', 'wide']],
+  bird: [['dive', 'claws'], ['flap', 'gale'], ['dive', 'claws']],
+  serpent: [['strike', 'fangs'], ['strike', 'fangs'], ['breath', 'orb']],
+  insect: [['sting', 'needle'], ['bite', 'fangs']],
+  golem: [['slam', 'quake'], ['jab', 'fist']],
+  spirit: [['haunt', 'claws'], ['breath', 'orb']],
+};
+const ELEMENT_CUT = { thunder: ['call', 'sky'], wind: ['cast', 'fan'], fire: ['cast', 'gale'], earth: ['call', 'seal'], wood: ['cast', 'bind'], ice: ['cast', 'blades'] };
+
+const isHuman = (shape) => !CREATURE[shape];
+// 手上拿的東西；未知類別當拳腳
+function armOf(cat, skill = '') {
+  if (cat === 'staff') return /槍|矛|戟/.test(skill || '') ? 'spear' : 'staff';
+  return cat === 'magic' ? 'spells' : GUARD[cat] ? cat : 'unarmed';
+}
+
+// 無屬性時各類武功的本色：兵器冷光、鞭影、銅棍、拳勁、靈光
+const TONE = Object.freeze({ sword: '#a9d6f2', blade: '#f0b98a', whip: '#e6a3cf', staff: '#e6c06c', spear: '#b9dfe2', unarmed: '#f5ad7c', spells: '#9fb8ff' });
+// 前手的位置（人形 100 單位，腳底為原點、y 向上為負），讓鞭子與法器接得上手
+const handAt = (p) => { const a = lerp(1.32, -0.06, p.arm), y = -76 + p.crouch * 9 + Math.sin(a) * 27; return [4 + Math.cos(a) * 27 - y * p.lean * 0.9, y - p.hop * 100]; };
+
+// 這一下怎麼打：{ move, cut, arm }。n 是這個人出過幾招，讓普攻輪替
+function moveOf(e, shape = 'human', n = 0) {
+  const arm = armOf(e.cat, e.skill);
+  const cat = arm === 'spear' ? 'staff' : arm;
+  const turn = (list) => list[n % list.length];
+  if (!isHuman(shape)) {
+    const [move, cut] = cat === 'spells' ? ['breath', BY_NAME.spells.find(([re]) => re.test(e.skill || ''))?.[2] || 'orb'] : turn(CREATURE[shape]);
+    return { move, cut, arm: null };
+  }
+  if (e.swords) return { move: 'command', cut: 'rain', arm };
+  if (arm === 'spear') return { move: 'pierce', cut: 'lance', arm };
+  // 武功名每次都一樣，只有大招與同伴的招名才拿來判斷；普攻用武功名挑一半、輪替一半
+  const named = e.skill ? BY_NAME[cat].find(([re]) => re.test(e.skill)) : null;
+  if (named && (e.big || e.ally || n % 2 === 0)) return { move: named[1], cut: named[2], arm };
+  if (cat === 'spells' && ELEMENT_CUT[e.el] && n % 2) { const [move, cut] = ELEMENT_CUT[e.el]; return { move, cut, arm }; }
+  const [move, cut] = turn(CYCLE[cat]);
+  return { move, cut, arm };
+}
+
+const KEYS = [...Object.keys(base), 'go', 'fade'];
+const mixAll = (a, b, t) => { const o = {}; for (const k of KEYS) { const x = a[k] || 0; o[k] = x + ((b[k] || 0) - x) * t; } return o; };
+// 蓄勢漸緩、出手加速、收勢漸緩
+const EASE = { wind: (t) => 1 - (1 - t) ** 2, hit: (t) => t ** 2.2, back: (t) => t * t * (3 - 2 * t) };
+
+// 在時刻 k（0..1）的姿態。from 為起手時的姿態（連招時從上一招接過來），rest 為架式
+function poseAt(move, k, rest, from = rest) {
+  const m = MOVES[move];
+  const last = [1, rest];
+  let prev = [0, from];
+  for (const f of [...m.frames, last]) {
+    if (k <= f[0] || f === last) {
+      const t = clamp((k - prev[0]) / Math.max(1e-6, f[0] - prev[0]), 0, 1);
+      const e = f[0] === STRIKE ? EASE.hit : f[0] < STRIKE ? EASE.wind : EASE.back;
+      const target = f === last ? { ...rest, turn: Math.round(prev[1].turn || 0) % 2 ? 0 : prev[1].turn || 0 } : { ...rest, ...f[1] };
+      return mixAll(f === m.frames[0] ? from : { ...rest, ...prev[1] }, target, e(t));
+    }
+    prev = f;
+  }
+  return rest;
+}
+
+Object.defineProperty(__exports, "STRIKE", { enumerable: true, get: () => STRIKE });
+Object.defineProperty(__exports, "GUARD", { enumerable: true, get: () => GUARD });
+Object.defineProperty(__exports, "MOVES", { enumerable: true, get: () => MOVES });
+Object.defineProperty(__exports, "isHuman", { enumerable: true, get: () => isHuman });
+Object.defineProperty(__exports, "armOf", { enumerable: true, get: () => armOf });
+Object.defineProperty(__exports, "TONE", { enumerable: true, get: () => TONE });
+Object.defineProperty(__exports, "handAt", { enumerable: true, get: () => handAt });
+Object.defineProperty(__exports, "moveOf", { enumerable: true, get: () => moveOf });
+Object.defineProperty(__exports, "poseAt", { enumerable: true, get: () => poseAt });
+};
+__defs["gfx/stage/themes.js"] = function (__exports, __require) {
+// 立繪的題材：每個人身邊飛舞的東西。env 帶著畫布、座標換算、顏色與時間。
+const { mix, rgba } = __require("gfx/stage/util.js");
+
+const TAU = Math.PI * 2, { sin, cos, PI, abs } = Math;
+const lerp = (a, b, t) => a + (b - a) * t;
+function star(ctx, x, y, r, c, a) { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba('#ffffff', a)); g.addColorStop(0.25, rgba(c, a * 0.7)); g.addColorStop(1, rgba(c, 0)); ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+const lit = (ctx, x, y, rot, a, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha *= a; ctx.globalCompositeOperation = 'lighter'; fn(ctx); ctx.restore(); };
+const solid = (ctx, x, y, rot, a, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.globalAlpha *= a; fn(ctx); ctx.restore(); };
+const poly = (c, pts, fill) => { c.beginPath(); pts.forEach((p, i) => (i ? (p.length === 4 ? c.quadraticCurveTo(...p) : p.length === 6 ? c.bezierCurveTo(...p) : c.lineTo(...p)) : c.moveTo(...p))); c.closePath(); c.fillStyle = fill; c.fill(); };
+
+// 羽劍：光凝成的劍
+function plume(ctx, x, y, ang, L, col, hot, a) {
+  lit(ctx, x, y, ang, a, (c) => {
+    const g = c.createLinearGradient(-L * 0.6, 0, L * 0.6, 0); g.addColorStop(0, rgba(col, 0)); g.addColorStop(0.3, rgba(col, 0.55)); g.addColorStop(0.85, rgba(hot, 0.95)); g.addColorStop(1, rgba('#ffffff', 1));
+    poly(c, [[L * 0.6, 0], [L * 0.1, -L * 0.085, -L * 0.42, -L * 0.03], [-L * 0.3, 0], [-L * 0.42, L * 0.03], [L * 0.1, L * 0.085, L * 0.6, 0]], g);
+    c.lineWidth = Math.max(0.6, L * 0.0045); for (let i = 0; i < 34; i++) for (const s of [1, -1]) { const u = i / 33, bx = lerp(-L * 0.38, L * 0.46, u), b = L * (0.105 - 0.06 * u) * (0.8 + 0.2 * sin(i * 2.3)); c.strokeStyle = rgba(i % 4 ? hot : '#ffffff', 0.2 + 0.32 * (1 - u)); c.beginPath(); c.moveTo(bx, 0); c.bezierCurveTo(bx - L * 0.02, s * b * 0.5, bx - L * 0.07, s * b * 0.85, bx - L * 0.17, s * b); c.stroke(); }
+    c.strokeStyle = 'rgba(255,255,255,.95)'; c.lineWidth = Math.max(1, L * 0.012); c.beginPath(); c.moveTo(-L * 0.34, 0); c.lineTo(L * 0.58, 0); c.stroke(); poly(c, [[-L * 0.36, -L * 0.075], [-L * 0.31, 0], [-L * 0.36, L * 0.075], [-L * 0.4, 0]], rgba(hot, 0.9));
+  });
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; star(ctx, x + cos(ang) * L * 0.3, y + sin(ang) * L * 0.3, L * 0.5, col, 0.3 * a); ctx.restore();
+}
+// 長劍與飛刀
+const blade = (ctx, x, y, ang, L, col, hot, a, short) => { lit(ctx, x, y, ang, a, (c) => { const w = L * (short ? 0.07 : 0.035), g = c.createLinearGradient(-L / 2, 0, L / 2, 0); g.addColorStop(0, rgba(col, 0.3)); g.addColorStop(1, rgba('#ffffff', 1)); poly(c, [[L * 0.5, 0], [L * 0.4, -w], [-L * 0.24, -w * 0.9], [-L * 0.24, w * 0.9], [L * 0.4, w]], g); poly(c, [[-L * 0.24, -w * 2.4], [-L * 0.2, 0], [-L * 0.24, w * 2.4], [-L * 0.28, 0]], rgba(hot, 0.95)); c.strokeStyle = rgba(hot, 0.8); c.lineWidth = w * 0.9; c.beginPath(); c.moveTo(-L * 0.28, 0); c.lineTo(-L * 0.44, 0); c.stroke(); const t = c.createLinearGradient(-L * 1.5, 0, -L * 0.3, 0); t.addColorStop(0, rgba(col, 0)); t.addColorStop(1, rgba(col, 0.5)); poly(c, [[-L * 1.5, 0], [-L * 0.3, -w * 1.2], [-L * 0.3, w * 1.2]], t); }); };
+// 蓮花
+function lotus(ctx, x, y, s, col, hot, a, t) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; star(ctx, x, y, s * 1.7, col, 0.35 * a); ctx.restore(); solid(ctx, x, y, 0, a, (c) => { for (const [n, r, L, w, k] of [[9, 1.35, 1.0, 0.34, 0], [7, 0.95, 0.95, 0.32, 0.4], [5, 0.5, 0.9, 0.3, 0.8]]) for (let i = 0; i < n; i++) { const u = (i / (n - 1)) * 2 - 1, an = u * r + sin(t * 0.001) * 0.02; c.save(); c.scale(s, s * 0.86); c.rotate(an); const g = c.createLinearGradient(0, 0, 0, -L); g.addColorStop(0, mix(col, '#fff0d0', 0.5)); g.addColorStop(1, mix(hot, col, 0.35 - k * 0.3)); poly(c, [[0, 0.12], [w, -L * 0.45, 0, -L], [-w, -L * 0.45, 0, 0.12]], g); c.strokeStyle = rgba(hot, 0.5); c.lineWidth = 0.018; c.stroke(); c.restore(); } }); }
+// 火舌
+const tongue = (ctx, x, y, rot, L, col, hot, a) => { for (const [k, q] of [[1, col], [0.68, mix(col, '#ffb040', 0.6)], [0.38, hot]]) lit(ctx, x, y, rot, a * 0.7, (c) => { const l = L * k, w = l * 0.24; const g = c.createLinearGradient(0, 0, 0, -l); g.addColorStop(0, rgba(q, 0.75)); g.addColorStop(1, rgba(q, 0)); poly(c, [[0, 0], [w, -l * 0.1, w * 1.3, -l * 0.45, w * 0.1, -l * 0.62], [w * 0.9, -l * 0.7, 0, -l * 0.86, w * 0.35, -l], [-w * 0.8, -l * 0.8, -w * 0.4, -l * 0.6, -w * 0.7, -l * 0.42], [-w * 1.2, -l * 0.2, -w * 0.6, 0, 0, 0]], g); }); };
+// 冰晶與雪花
+const shard = (ctx, x, y, rot, L, col, hot, a) => { lit(ctx, x, y, rot, a, (c) => { const w = L * 0.17; poly(c, [[0, -L * 0.6], [w, -L * 0.2], [w * 0.7, L * 0.4], [0, L * 0.5]], rgba(hot, 0.5)); poly(c, [[0, -L * 0.6], [-w, -L * 0.2], [-w * 0.7, L * 0.4], [0, L * 0.5]], rgba(col, 0.55)); c.strokeStyle = rgba('#ffffff', 0.85); c.lineWidth = Math.max(0.6, L * 0.012); c.beginPath(); c.moveTo(0, -L * 0.6); c.lineTo(w * 0.15, L * 0.5); c.moveTo(0, -L * 0.6); c.lineTo(w, -L * 0.2); c.lineTo(w * 0.7, L * 0.4); c.stroke(); }); };
+const flake = (ctx, x, y, rot, s, hot, a) => lit(ctx, x, y, rot, a, (c) => { c.strokeStyle = hot; c.lineWidth = Math.max(0.6, s * 0.07); c.beginPath(); for (let i = 0; i < 6; i++) { const q = i * PI / 3, dx = cos(q), dy = sin(q); c.moveTo(0, 0); c.lineTo(dx * s, dy * s); for (const k of [0.45, 0.72]) for (const e of [0.5, -0.5]) { c.moveTo(dx * s * k, dy * s * k); c.lineTo(dx * s * k + cos(q + e) * s * 0.26, dy * s * k + sin(q + e) * s * 0.26); } } c.stroke(); });
+// 蝴蝶
+const moth = (ctx, x, y, rot, s, col, hot, a, t) => { const f = 0.45 + 0.55 * abs(sin(t * 0.006 + x)); lit(ctx, x, y, rot, a, (c) => { for (const e of [1, -1]) { c.save(); c.scale(e * f, 1); const g = c.createRadialGradient(0, 0, 0, 0, 0, s); g.addColorStop(0, rgba('#ffffff', 0.95)); g.addColorStop(0.45, rgba(hot, 0.75)); g.addColorStop(1, rgba(col, 0.2)); poly(c, [[0, 0], [s * 0.2, -s, s * 1.2, -s * 0.9, s * 0.9, -s * 0.2], [s * 0.8, s * 0.05, 0, 0]], g); poly(c, [[0, 0], [s * 0.9, s * 0.05, s * 0.8, s * 0.8, s * 0.35, s * 0.85], [s * 0.1, s * 0.6, 0, 0]], g); c.restore(); } }); };
+// 音波：漣漪與飛舞的弦
+const ripple = (ctx, x, y, r, col, hot, a, t) => lit(ctx, x, y, -0.18, a, (c) => { for (let i = 0; i < 6; i++) { const k = ((i / 6 + t * 0.00012) % 1), q = r * (0.25 + k); c.strokeStyle = rgba(i % 2 ? hot : col, 0.7 * (1 - k)); c.lineWidth = Math.max(0.8, r * 0.018); c.beginPath(); for (let j = 0; j <= 180; j++) { const an = j / 180 * TAU, w = q * (1 + 0.012 * sin(an * 18 + t * 0.003) * sin(an * 2 + i)); const px = cos(an) * w, py = sin(an) * w * 0.34; j ? c.lineTo(px, py) : c.moveTo(px, py); } c.stroke(); } });
+// 太極圖與法輪
+const taiji = (ctx, x, y, r, col, hot, a, t) => solid(ctx, x, y, t * 0.0001 - 0.3, a, (c) => { c.fillStyle = rgba(hot, 0.82); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.fillStyle = rgba('#0b1526', 0.88); c.beginPath(); c.arc(0, 0, r, -PI / 2, PI / 2); c.arc(0, r / 2, r / 2, PI / 2, -PI / 2, true); c.arc(0, -r / 2, r / 2, PI / 2, -PI / 2); c.fill(); for (const [y0, q] of [[-r / 2, '#0b1526'], [r / 2, hot]]) { c.fillStyle = q; c.beginPath(); c.arc(0, y0, r * 0.13, 0, TAU); c.fill(); } c.strokeStyle = rgba(hot, 0.9); c.lineWidth = r * 0.03; c.beginPath(); c.arc(0, 0, r * 1.06, 0, TAU); c.stroke(); for (let i = 0; i < 8; i++) { c.save(); c.rotate(i * PI / 4); for (let j = 0; j < 3; j++) { const yy = -r * (1.18 + j * 0.09); c.beginPath(); if ((i >> j) & 1) { c.moveTo(-r * 0.15, yy); c.lineTo(r * 0.15, yy); } else { c.moveTo(-r * 0.15, yy); c.lineTo(-r * 0.03, yy); c.moveTo(r * 0.03, yy); c.lineTo(r * 0.15, yy); } c.stroke(); } c.restore(); } });
+const wheel = (ctx, x, y, r, col, hot, a, t) => { ctx.save(); ctx.globalCompositeOperation = 'lighter'; star(ctx, x, y, r * 1.8, col, 0.3 * a); ctx.restore(); solid(ctx, x, y, t * 0.0006 + x, a, (c) => { for (const [q, w, z] of [[r, r * 0.17, mix(col, '#5a3a10', 0.35)], [r * 0.97, r * 0.05, hot], [r * 0.74, r * 0.05, col]]) { c.strokeStyle = z; c.lineWidth = w; c.beginPath(); c.arc(0, 0, q, 0, TAU); c.stroke(); } for (let i = 0; i < 12; i++) { c.save(); c.rotate(i * PI / 6); poly(c, [[-r * 0.1, -r * 1.05], [0, -r * 1.36], [r * 0.1, -r * 1.05]], i % 2 ? hot : col); c.restore(); } c.strokeStyle = hot; c.lineWidth = r * 0.05; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(cos(i * PI / 4) * r * 0.74, sin(i * PI / 4) * r * 0.74); c.lineTo(-cos(i * PI / 4) * r * 0.74, -sin(i * PI / 4) * r * 0.74); c.stroke(); } }); };
+// 金錢與符紙
+const coin = (ctx, x, y, rot, r, col, hot, a) => solid(ctx, x, y, rot, a, (c) => { c.scale(1, 0.4 + 0.6 * abs(cos(rot * 3))); c.fillStyle = mix(col, hot, 0.3); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill(); c.strokeStyle = hot; c.lineWidth = r * 0.16; c.beginPath(); c.arc(0, 0, r * 0.88, 0, TAU); c.stroke(); c.fillStyle = '#1a1208'; c.fillRect(-r * 0.28, -r * 0.28, r * 0.56, r * 0.56); });
+const paper = (ctx, x, y, rot, s, col, hot, a) => { ctx.save(); ctx.globalCompositeOperation = 'lighter'; star(ctx, x, y, s * 1.2, col, 0.35 * a); ctx.restore(); solid(ctx, x, y, rot, a, (c) => { poly(c, [[-s * 0.24, -s * 0.6], [s * 0.24, -s * 0.6], [s * 0.3, 0, s * 0.22, s * 0.6], [-s * 0.26, s * 0.6], [-s * 0.18, 0, -s * 0.24, -s * 0.6]], '#f0dc9a'); c.strokeStyle = '#b02a1c'; c.lineWidth = s * 0.05; c.lineCap = 'round'; c.beginPath(); c.moveTo(-s * 0.13, -s * 0.44); c.lineTo(s * 0.13, -s * 0.44); c.moveTo(0, -s * 0.52); c.bezierCurveTo(s * 0.2, -s * 0.2, -s * 0.22, -s * 0.1, 0, s * 0.12); c.bezierCurveTo(s * 0.18, s * 0.26, -s * 0.16, s * 0.34, 0, s * 0.5); c.moveTo(-s * 0.14, s * 0.04); c.lineTo(s * 0.14, -s * 0.04); c.stroke(); }); };
+// 風刃
+const gust = (ctx, x, y, rot, L, col, hot, a) => lit(ctx, x, y, rot, a, (c) => { for (let i = 0; i < 3; i++) { const l = L * (1 - i * 0.24), g = c.createLinearGradient(-l, 0, l, 0); g.addColorStop(0, rgba(col, 0)); g.addColorStop(0.6, rgba(hot, 0.7 - i * 0.18)); g.addColorStop(1, rgba(col, 0)); poly(c, [[-l, i * L * 0.12], [0, -l * 0.5 + i * L * 0.12, l, i * L * 0.12], [0, -l * 0.34 + i * L * 0.12, -l, i * L * 0.12]], g); } });
+// 葉與花瓣
+const leaf = (ctx, x, y, rot, s, fill, a) => solid(ctx, x, y, rot, a, (c) => { poly(c, [[-s, 0], [0, -s * 0.55, s, 0], [0, s * 0.45, -s, 0]], fill); c.strokeStyle = rgba('#ffffff', 0.35); c.lineWidth = Math.max(0.5, s * 0.06); c.beginPath(); c.moveTo(-s, 0); c.quadraticCurveTo(0, -s * 0.08, s, 0); c.stroke(); });
+// 光龍：沿曲線游走的身軀，鱗光、鬃與龍首
+function dragon(ctx, P, k, col, hot, a) {
+  const at = (t) => { const n = P.length - 1, m = Math.min(n - 1e-6, t * n), i = m | 0, f = m - i, p = [P[Math.max(0, i - 1)], P[i], P[i + 1], P[Math.min(n, i + 2)]]; return [0, 1].map((j) => 0.5 * (2 * p[1][j] + (p[2][j] - p[0][j]) * f + (2 * p[0][j] - 5 * p[1][j] + 4 * p[2][j] - p[3][j]) * f * f + (3 * p[1][j] - p[0][j] - 3 * p[2][j] + p[3][j]) * f * f * f)); };
+  const N = 90, pts = []; for (let i = 0; i <= N; i++) { const t = i / N, p = at(t), q = at(Math.min(1, t + 0.01)), L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; pts.push([p[0], p[1], (q[0] - p[0]) / L, (q[1] - p[1]) / L, k * 4.6 * sin(PI * Math.min(1, 0.06 + t * 0.62)) ** 0.8]); }
+  ctx.save(); ctx.globalAlpha *= a; ctx.globalCompositeOperation = 'lighter';
+  for (const [w, c] of [[1.5, rgba(col, 0.22)], [1, rgba(col, 0.6)], [0.55, rgba(hot, 0.55)]]) { ctx.beginPath(); pts.forEach(([x, y, dx, dy, r], i) => { const px = x - dy * r * w, py = y + dx * r * w; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }); for (let i = N; i >= 0; i--) { const [x, y, dx, dy, r] = pts[i]; ctx.lineTo(x + dy * r * w, y - dx * r * w); } ctx.closePath(); ctx.fillStyle = c; ctx.fill(); }
+  ctx.lineWidth = Math.max(0.6, k * 0.22); for (let i = 3; i < N; i += 1) { const [x, y, dx, dy, r] = pts[i]; ctx.strokeStyle = rgba(hot, 0.5); ctx.beginPath(); for (const e of [-0.6, 0, 0.6]) { const cx = x - dy * r * e, cy = y + dx * r * e; ctx.moveTo(cx - dy * r * 0.3, cy + dx * r * 0.3); ctx.quadraticCurveTo(cx - dx * r * 0.55, cy - dy * r * 0.55, cx + dy * r * 0.3, cy - dx * r * 0.3); } ctx.stroke(); if (i % 2) { ctx.fillStyle = rgba(hot, 0.7); const s = dx >= 0 ? 1 : -1; ctx.beginPath(); ctx.moveTo(x + s * dy * r, y - s * dx * r); ctx.lineTo(x + s * dy * r * 1.75 - dx * r * 0.8, y - s * dx * r * 1.75 - dy * r * 0.8); ctx.lineTo(x + s * dy * r - dx * r * 0.6, y - s * dx * r - dy * r * 0.6); ctx.fill(); } }
+  ctx.globalCompositeOperation = 'source-over';
+  const [x, y, dx, dy] = pts[N], s = k * 8.4; ctx.translate(x, y); ctx.rotate(Math.atan2(dy, dx)); if (dx < 0) ctx.scale(1, -1);
+  poly(ctx, [[-s * 0.5, -s * 0.36], [-s * 0.1, -s * 0.62, s * 0.24, -s * 0.36], [s * 0.6, -s * 0.34, s * 0.98, -s * 0.22], [s * 1.06, -s * 0.04, s * 0.86, 0], [s * 0.5, -s * 0.02, s * 0.28, s * 0.1], [s * 0.6, s * 0.16, s * 0.8, s * 0.3], [s * 0.4, s * 0.42, 0, s * 0.34], [-s * 0.4, s * 0.4, -s * 0.5, s * 0.3]], rgba(mix(col, hot, 0.5), 0.95));
+  ctx.strokeStyle = rgba(hot, 0.95); ctx.lineCap = 'round'; ctx.lineWidth = s * 0.075; for (const e of [0, 0.18]) { ctx.beginPath(); ctx.moveTo(-s * 0.05 - e * s, -s * 0.44); ctx.bezierCurveTo(-s * 0.4, -s * 0.9, -s * 0.8, -s * 0.8, -s * 1.15 - e * s, -s * 1.1); ctx.stroke(); } ctx.lineWidth = s * 0.035; for (const e of [-0.2, 0.05]) { ctx.beginPath(); ctx.moveTo(s * 0.9, e * s); ctx.bezierCurveTo(s * 1.3, (e - 0.5) * s, s * 1.1, (e + 0.7) * s, s * 1.7, (e + 0.3) * s); ctx.stroke(); }
+  for (let i = 0; i < 9; i++) { ctx.lineWidth = s * 0.05; ctx.strokeStyle = rgba(i % 2 ? hot : col, 0.6); ctx.beginPath(); ctx.moveTo(-s * 0.3, -s * 0.3 + i * s * 0.08); ctx.quadraticCurveTo(-s * 0.8, -s * 0.5 + i * s * 0.12, -s * (1.1 + (i % 3) * 0.2), -s * 0.3 + i * s * 0.14); ctx.stroke(); }
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(s * 0.2, -s * 0.24, s * 0.09, s * 0.055, 0.2, 0, TAU); ctx.fill();
+  for (const [q, e] of [[0.72, 1], [0.86, 1], [0.6, -1]]) poly(ctx, [[s * q, e > 0 ? -s * 0.03 : s * 0.2], [s * (q + 0.05), e > 0 ? s * 0.12 : s * 0.06], [s * (q + 0.1), e > 0 ? -s * 0.03 : s * 0.22]], '#ffffff');
+  ctx.restore();
+}
+
+// 撒在畫面上的位置：避開臉
+const SPOTS = [[-60, 66, 1], [-44, 110, 0.7], [48, 104, 0.8], [-78, 34, 0.9], [56, 52, 1], [-84, 92, 0.6], [70, 78, 0.6], [30, 122, 0.5], [-34, 26, 0.7], [40, 26, 0.7]];
+// 每個題材：back 在身後、front 在身前；e：{ ctx, X, Y, P, k, T, col, hot, acc, q }
+const many = (e, n, from, fn) => { for (let i = 0; i < n; i++) { const [u, v, s] = SPOTS[(i + from) % SPOTS.length]; fn(e.X(u) + sin(e.T * 0.0007 + i * 2) * e.k * 1.6, e.Y(v) + cos(e.T * 0.0009 + i * 1.7) * e.k * 1.8, s, i); } };
+const THEMES = {
+  sword: { back: (e) => { for (const [u, v, r, s, a] of [[-58, 64, 0.36, 38, 0.95], [46, 104, -0.5, 27, 0.8], [-40, 112, 0.16, 22, 0.65]]) plume(e.ctx, e.X(u), e.Y(v) + sin(e.T * 0.0012 + u) * e.k * 1.6, r, e.k * s, e.col, e.hot, a); }, front: (e) => { for (const [u, v, r, s] of [[54, 50, 2.86, 32], [-74, 34, -0.3, 26]]) plume(e.ctx, e.X(u), e.Y(v) + sin(e.T * 0.0012 + u) * e.k * 1.6, r, e.k * s, e.col, e.hot, 1); } },
+  dagger: { back: (e) => many(e, 4, 0, (x, y, s, i) => blade(e.ctx, x, y, -0.5 + i * 0.35, e.k * 17 * s, e.col, e.hot, 0.9, true)), front: (e) => many(e, 3, 4, (x, y, s, i) => blade(e.ctx, x, y, 2.6 + i * 0.5, e.k * 20 * s, e.col, e.hot, 1, true)) },
+  dragon: { back: (e) => dragon(e.ctx, e.P([[70, 14], [44, 34], [4, 24], [-40, 30], [-62, 60], [-50, 96], [-20, 119], [18, 121], [42, 106], [47, 88]]), e.k, e.col, e.hot, 0.95), front: (e) => many(e, 5, 3, (x, y, s) => { e.ctx.save(); e.ctx.globalCompositeOperation = 'lighter'; star(e.ctx, x, y, e.k * 5 * s, e.col, 0.7); e.ctx.restore(); }) },
+  ember: { back: (e) => { for (let i = 0; i < 15; i++) tongue(e.ctx, e.X(-104 + i * 15), e.Y(8 + (i * 7) % 11), sin(e.T * 0.002 + i) * 0.16, e.k * (34 + (i * 13) % 30), e.col, e.hot, 0.8); many(e, 3, 0, (x, y, s, i) => tongue(e.ctx, x, y, -0.9 + i * 0.7, e.k * 20 * s, e.col, e.hot, 0.9)); }, front: (e) => { for (let i = 0; i < 9; i++) tongue(e.ctx, e.X(-108 + i * 27), e.Y(4), sin(e.T * 0.0024 + i * 2) * 0.2, e.k * (20 + (i * 11) % 18), e.col, e.hot, 0.8); } },
+  ice: { back: (e) => { for (let i = 0; i < 11; i++) shard(e.ctx, e.X(-100 + i * 20), e.Y(26 + (i * 5) % 9), (i - 5) * 0.07, e.k * (34 + (i * 17) % 34), e.col, e.hot, 0.75); many(e, 4, 1, (x, y, s, i) => shard(e.ctx, x, y, 0.6 + i, e.k * 17 * s, e.col, e.hot, 0.9)); }, front: (e) => { many(e, 9, 0, (x, y, s, i) => flake(e.ctx, x, y, e.T * 0.0004 + i, e.k * 4.4 * s, e.hot, 0.85)); shard(e.ctx, e.X(-80), e.Y(22), -0.2, e.k * 36, e.col, e.hot, 0.85); shard(e.ctx, e.X(72), e.Y(20), 0.24, e.k * 30, e.col, e.hot, 0.85); } },
+  lotus: { back: (e) => many(e, 4, 1, (x, y, s) => lotus(e.ctx, x, y, e.k * 10 * s, e.col, e.hot, 0.85, e.T)), front: (e) => { lotus(e.ctx, e.X(-56), e.Y(34), e.k * 13, e.col, e.hot, 1, e.T); lotus(e.ctx, e.X(44), e.Y(38), e.k * 10, e.col, e.hot, 1, e.T); lotus(e.ctx, e.X(-32), e.Y(28), e.k * 7, e.col, e.hot, 0.9, e.T); } },
+  petal: { back: (e) => { for (let i = 0; i < 40; i++) { const u = -110 + (i * 61.8 + e.T * 0.004) % 220, v = 16 + (i * 37.7) % 116; leaf(e.ctx, e.X(u), e.Y(v), i + e.T * 0.0006, e.k * (1.2 + (i % 4) * 0.7), mix(i % 3 ? '#f2a9bf' : '#fbe3ea', e.hot, 0.2), 0.85); } }, front: (e) => { for (let i = 0; i < 16; i++) { const u = -112 + (i * 97.3 + e.T * 0.007) % 224, v = 12 + (i * 53.1) % 120; if (abs(u) < 18 && v > 70) continue; leaf(e.ctx, e.X(u), e.Y(v), i * 2 + e.T * 0.0008, e.k * (2.4 + (i % 3)), i % 2 ? '#f6b9cb' : '#ffe9ef', 0.95); } } },
+  willow: { back: (e) => { for (let i = 0; i < 26; i++) { const u = -110 + (i * 61.8 + e.T * 0.003) % 220, v = 20 + (i * 37.7) % 110; leaf(e.ctx, e.X(u), e.Y(v), 0.6 + sin(i) * 0.6, e.k * (2 + (i % 3) * 0.8), mix('#8fc46a', e.hot, 0.2), 0.8); } }, front: (e) => { for (let i = 0; i < 9; i++) leaf(e.ctx, e.X(-104 + i * 25), e.Y(20 + (i * 41) % 70), 0.4 + i, e.k * 3.4, mix('#a9d47c', e.hot, 0.25), 0.85); } },
+  butterfly: { back: (e) => many(e, 7, 0, (x, y, s, i) => moth(e.ctx, x, y, sin(i) * 0.7, e.k * 6.4 * s, e.col, e.hot, 0.9, e.T + i * 300)), front: (e) => many(e, 4, 3, (x, y, s, i) => moth(e.ctx, x, y, -0.4 + i * 0.4, e.k * 8.4 * s, e.acc, e.hot, 1, e.T + i * 500)) },
+  venom: { back: (e) => { for (let i = 0; i < 9; i++) { e.ctx.save(); e.ctx.globalCompositeOperation = 'lighter'; const x = e.X(-96 + i * 24), y = e.Y(20 + (i * 23) % 40); star(e.ctx, x, y, e.k * (12 + (i % 3) * 5), e.col, 0.35); e.ctx.restore(); } many(e, 4, 0, (x, y, s, i) => moth(e.ctx, x, y, i, e.k * 5 * s, e.col, e.hot, 0.85, e.T + i * 260)); }, front: (e) => many(e, 9, 2, (x, y, s, i) => lit(e.ctx, x, y, 0, 0.9, (c) => { const r = e.k * (1.4 + (i % 4)) * s; c.strokeStyle = rgba(e.hot, 0.8); c.lineWidth = Math.max(0.6, r * 0.12); c.beginPath(); c.arc(0, 0, r, 0, TAU); c.stroke(); star(c, -r * 0.3, -r * 0.3, r * 0.6, e.hot, 0.7); })) },
+  gale: { back: (e) => many(e, 7, 0, (x, y, s, i) => gust(e.ctx, x, y, -0.6 + i * 0.32, e.k * 27 * s, e.col, e.hot, 0.8)), front: (e) => { gust(e.ctx, e.X(-50), e.Y(34), 0.34, e.k * 44, e.col, e.hot, 0.9); gust(e.ctx, e.X(56), e.Y(44), -0.5, e.k * 32, e.col, e.hot, 0.9); } },
+  note: { back: (e) => { ripple(e.ctx, e.X(4), e.Y(72), e.k * 66, e.col, e.hot, 0.9, e.T); ripple(e.ctx, e.X(-20), e.Y(36), e.k * 46, e.acc, e.hot, 0.6, e.T + 900); }, front: (e) => ripple(e.ctx, e.X(0), e.Y(30), e.k * 72, e.col, e.hot, 0.8, e.T + 400) },
+  star: { back: (e) => { many(e, 8, 0, (x, y, s) => { e.ctx.save(); e.ctx.globalCompositeOperation = 'lighter'; star(e.ctx, x, y, e.k * 6 * s, e.hot, 0.95); e.ctx.restore(); }); lit(e.ctx, 0, 0, 0, 0.5, (c) => { c.strokeStyle = rgba(e.hot, 0.9); c.lineWidth = Math.max(0.7, e.k * 0.14); c.beginPath(); SPOTS.slice(0, 8).forEach(([u, v], i) => (i ? c.lineTo(e.X(u), e.Y(v)) : c.moveTo(e.X(u), e.Y(v)))); c.stroke(); }); }, front: (e) => many(e, 4, 3, (x, y, s) => { e.ctx.save(); e.ctx.globalCompositeOperation = 'lighter'; star(e.ctx, x, y, e.k * 8 * s, e.acc, 0.8); e.ctx.restore(); }) },
+  void: { back: (e) => { for (let i = 0; i < 4; i++) { const [u, v, s] = SPOTS[i], x = e.X(u), y = e.Y(v), r = e.k * 9 * s; e.ctx.save(); e.ctx.globalCompositeOperation = 'lighter'; star(e.ctx, x, y, r * 2.4, e.col, 0.7); e.ctx.restore(); e.ctx.fillStyle = '#05030c'; e.ctx.beginPath(); e.ctx.arc(x, y, r * 0.7, 0, TAU); e.ctx.fill(); lit(e.ctx, x, y, 0.4 + i, 0.9, (c) => { c.scale(1, 0.32); c.strokeStyle = rgba(e.hot, 0.9); c.lineWidth = r * 0.14; c.beginPath(); c.arc(0, 0, r * 1.5, 0, TAU); c.stroke(); }); } }, front: (e) => many(e, 4, 5, (x, y, s, i) => gust(e.ctx, x, y, i * 1.4, e.k * 24 * s, e.col, e.hot, 0.7)) },
+  taiji: { back: (e) => taiji(e.ctx, e.X(6), e.Y(80), e.k * 34, e.col, e.hot, 0.55, e.T), front: (e) => many(e, 3, 3, (x, y, s, i) => gust(e.ctx, x, y, 0.3 + i * 2, e.k * 30 * s, e.col, e.hot, 0.6)) },
+  wheel: { back: (e) => many(e, 5, 0, (x, y, s) => wheel(e.ctx, x, y, e.k * 9 * s, e.col, e.hot, 0.95, e.T)), front: (e) => { wheel(e.ctx, e.X(-72), e.Y(30), e.k * 12, e.col, e.hot, 1, e.T); } },
+  coin: { back: (e) => many(e, 9, 0, (x, y, s, i) => coin(e.ctx, x, y, i + e.T * 0.0006, e.k * 4.4 * s, e.col, e.hot, 0.95)), front: (e) => many(e, 5, 3, (x, y, s, i) => coin(e.ctx, x, y - e.k * 6, i * 2 + e.T * 0.0008, e.k * 6 * s, e.col, e.hot, 1)) },
+  thread: { back: (e) => { for (let i = 0; i < 14; i++) lit(e.ctx, 0, 0, 0, 0.8, (c) => { c.strokeStyle = rgba(i % 3 ? '#ff3a48' : e.hot, 0.75); c.lineWidth = Math.max(0.6, e.k * (0.16 + (i % 3) * 0.1)); c.beginPath(); c.moveTo(e.X(-112), e.Y(20 + i * 8)); c.bezierCurveTo(e.X(-50), e.Y(120 - i * 6), e.X(-10), e.Y(30 + i * 5), e.X(20), e.Y(66)); c.bezierCurveTo(e.X(50), e.Y(100 - i * 3), e.X(80), e.Y(30 + i * 7), e.X(112), e.Y(110 - i * 7)); c.stroke(); }); }, front: (e) => many(e, 8, 0, (x, y, s, i) => lit(e.ctx, x, y, -0.4 + i * 0.7, 1, (c) => { const L = e.k * 9 * s, g = c.createLinearGradient(-L, 0, L, 0); g.addColorStop(0, rgba('#ff5a60', 0)); g.addColorStop(1, '#ffffff'); poly(c, [[-L, -L * 0.012], [L, 0], [-L, L * 0.012]], g); star(c, L, 0, L * 0.24, e.hot, 0.8); })) },
+  feather: { back: (e) => many(e, 6, 0, (x, y, s, i) => plume(e.ctx, x, y, 1.9 + sin(i * 2) * 0.8, e.k * 26 * s, mix(e.col, '#8fa0b0', 0.4), e.hot, 0.85)), front: (e) => many(e, 3, 3, (x, y, s, i) => plume(e.ctx, x, y, 2.4 - i * 0.9, e.k * 32 * s, mix(e.col, '#8fa0b0', 0.4), e.hot, 0.95)) },
+  talisman: { back: (e) => many(e, 6, 0, (x, y, s, i) => paper(e.ctx, x, y, sin(i * 2.1) * 0.5, e.k * 11 * s, e.col, e.hot, 0.9)), front: (e) => many(e, 3, 3, (x, y, s, i) => paper(e.ctx, x, y, -0.3 + i * 0.3, e.k * 14 * s, e.col, e.hot, 1)) },
+};
+THEMES.leaf = THEMES.willow;
+
+Object.defineProperty(__exports, "star", { enumerable: true, get: () => star });
+Object.defineProperty(__exports, "plume", { enumerable: true, get: () => plume });
+Object.defineProperty(__exports, "THEMES", { enumerable: true, get: () => THEMES });
 };
 __defs["gfx/solid.js"] = function (__exports, __require) {
 // 沙盤：把同一張區域地圖用 WebGL 畫成可以轉動的立體模型（gfx/art/diorama.js）。
@@ -124534,171 +124926,11 @@ Object.defineProperty(__exports, "MAX_LAG", { enumerable: true, get: () => MAX_L
 Object.defineProperty(__exports, "createBattle", { enumerable: true, get: () => createBattle });
 Object.defineProperty(__exports, "topOf", { enumerable: true, get: () => topOf });
 };
-__defs["gfx/stage/moves.js"] = function (__exports, __require) {
-// 招式編排：依武功類別、招名與體型決定「拿什麼、怎麼站、怎麼打」。只有資料與插值，不碰畫布。
-//  - 每招是一段關鍵影格：蓄勢 → 出手（t = STRIKE，與 effects.js 的命中同時）→ 收勢。
-//  - 姿態參數見 figures.js 的 POSES；另有 go（前衝比例 0..1，1 為剛好打得到）。
-const { clamp, lerp } = __require("gfx/stage/util.js");
-const { POSES } = __require("gfx/stage/figures.js");
-
-const STRIKE = 0.6; // 出手在整段動作中的位置
-
-const base = POSES.idle;
-const P = (o) => ({ ...base, ...o });
-
-// 架式：手上拿什麼就怎麼站
-const GUARD = Object.freeze({
-  sword: P({ arm: 0.62, aim: -0.62, off: 0.35, step: 0.5, crouch: 0.12, lean: 0.04 }), // 劍尖斜指，左手捏訣
-  blade: P({ arm: 0.7, aim: -1.28, off: 0.62, step: 0.8, crouch: 0.3, lean: 0.06 }), // 雙手豎刀在前，身形低沉
-  whip: P({ arm: 0.42, aim: 0.75, off: 0.1, step: 0.35, lean: -0.05 }), // 鞭梢垂地
-  staff: P({ arm: 0.5, aim: -0.85, off: 1, step: 0.7, crouch: 0.18 }), // 雙手斜持
-  spear: P({ arm: 0.42, aim: -0.12, off: 1, step: 0.85, crouch: 0.3, lean: 0.05 }), // 平槍對敵
-  unarmed: P({ arm: 0.98, off: 0.78, step: 0.6, crouch: 0.24, lean: 0.08 }), // 雙拳護胸
-  spells: P({ arm: 0.8, off: 0.42, step: 0.05, hop: 0.05 }), // 離地寸許，法器懸於掌上
-});
-
-// 每格 [時刻, 姿態差異]；未寫的參數回到架式。go 為前衝比例
-const F = (reach, frames, x = {}) => ({ reach, frames, ...x });
-const MOVES = {
-  // ── 劍：輕靈，刺、撩、削、旋身 ──
-  thrust: F(92, [[0.32, { arm: -0.05, aim: -0.04, off: 0.95, lean: -0.14, crouch: 0.45, step: 0.4, go: -0.08 }], [STRIKE, { arm: 1.02, aim: -0.03, off: -0.35, lean: 0.4, crouch: 0.4, step: 1.35, go: 1 }], [0.76, { arm: 1.02, aim: -0.03, off: -0.35, lean: 0.38, crouch: 0.4, step: 1.35, go: 1 }]]),
-  slash: F(72, [[0.3, { arm: 2.35, aim: -2.5, off: 0.6, lean: -0.14, step: 0.5, go: 0.05 }], [STRIKE, { arm: 0.72, aim: 0.42, off: -0.2, lean: 0.3, step: 1.1, crouch: 0.2, go: 1 }], [0.74, { arm: 0.4, aim: 0.95, off: -0.2, lean: 0.3, step: 1.1, crouch: 0.25, go: 1 }]]),
-  rise: F(72, [[0.3, { arm: -0.15, aim: 1.9, off: 0.7, lean: 0.12, crouch: 0.75, step: 0.8, go: 0.1 }], [STRIKE, { arm: 1.35, aim: -0.7, off: 0, lean: 0.1, step: 1, hop: 0.14, go: 1 }], [0.76, { arm: 2, aim: -1.6, off: 0, lean: -0.04, step: 0.8, hop: 0.1, go: 1 }]]),
-  whirl: F(74, [[0.24, { arm: 1.1, aim: -0.4, off: 0.9, crouch: 0.6, lean: 0.1, go: 0.05 }], [0.44, { arm: 1.15, aim: -0.2, off: -0.5, hop: 0.28, turn: 1, step: 1, go: 0.6 }], [STRIKE, { arm: 0.8, aim: 0.3, off: -0.5, hop: 0.12, turn: 2, lean: 0.34, step: 1.3, go: 1 }], [0.76, { arm: 0.5, aim: 0.8, off: -0.3, turn: 2, lean: 0.3, crouch: 0.4, step: 1.3, go: 1 }]]),
-  // 御劍：人不近身，劍指一引，飛劍自去
-  command: F(0, [[0.3, { arm: 2.1, aim: -1.6, off: 0.85, lean: -0.08, hop: 0.06 }], [STRIKE, { arm: 1.02, aim: -0.05, off: 0.5, lean: 0.16, step: 0.7, hop: 0.02 }], [0.8, { arm: 1.02, aim: -0.05, off: 0.5, lean: 0.14, step: 0.7 }]]),
-  // ── 刀：沉猛，力劈、橫斬、拖刀 ──
-  chop: F(74, [[0.36, { arm: 2.45, aim: -2.75, off: 2.1, lean: -0.3, hop: 0.24, step: 0.7, go: 0.45 }], [STRIKE, { arm: 0.5, aim: 0.5, off: 0.6, lean: 0.52, crouch: 0.8, step: 1.4, go: 1 }], [0.82, { arm: 0.42, aim: 0.62, off: 0.6, lean: 0.52, crouch: 0.85, step: 1.4, go: 1 }]], { heavy: true }),
-  cleave: F(76, [[0.34, { arm: -0.7, aim: 3.0, off: 0.9, lean: -0.2, crouch: 0.5, step: 0.9, go: 0.1 }], [STRIKE, { arm: 1, aim: -0.1, off: -0.7, lean: 0.36, crouch: 0.35, step: 1.35, go: 1 }], [0.8, { arm: 1.35, aim: -0.8, off: -0.7, lean: 0.3, crouch: 0.3, step: 1.35, go: 1 }]], { heavy: true }),
-  drag: F(72, [[0.34, { arm: -0.5, aim: 2.25, off: 0.7, lean: 0.34, crouch: 0.6, step: 1.2, go: 0.5 }], [STRIKE, { arm: 1.5, aim: -0.85, off: 0.9, lean: 0.12, hop: 0.16, step: 1.1, go: 1 }], [0.8, { arm: 2.2, aim: -1.7, off: 0.9, lean: -0.1, hop: 0.06, step: 0.9, go: 1 }]], { heavy: true }),
-  // ── 鞭：站在遠處，掄臂甩出 ──
-  lash: F(205, [[0.34, { arm: 2.7, aim: -3, off: 0.2, lean: -0.26, step: 0.6, go: 0 }], [STRIKE, { arm: 1.08, aim: -0.05, off: -0.5, lean: 0.3, step: 1, go: 1 }], [0.8, { arm: 0.9, aim: 0.15, off: -0.4, lean: 0.24, step: 0.9, go: 1 }]]),
-  coil: F(215, [[0.2, { arm: 2.2, aim: -1.6, off: 0.2, lean: -0.1 }], [0.42, { arm: 2.2, aim: -5.4, off: 0.4, lean: -0.05, go: 0.3 }], [STRIKE, { arm: 1.1, aim: -6.3, off: 0.4, lean: 0.18, step: 0.8, go: 1 }], [0.86, { arm: 0.5, aim: -6.1, off: 0.9, lean: -0.26, crouch: 0.3, step: 0.9, go: 0.7 }]]),
-  // ── 棍杖：雙手長兵，掃、砸；槍則平刺 ──
-  sweep: F(92, [[0.34, { arm: 0.2, aim: 2.95, off: 1, lean: -0.18, crouch: 0.4, step: 0.9, go: 0.05 }], [STRIKE, { arm: 0.98, aim: -0.06, off: 1, lean: 0.3, crouch: 0.3, step: 1.25, go: 1 }], [0.8, { arm: 1.3, aim: -0.6, off: 1, lean: 0.22, step: 1.2, go: 1 }]], { heavy: true }),
-  smash: F(84, [[0.38, { arm: 2.2, aim: -2.35, off: 1, lean: -0.2, hop: 0.28, step: 0.8, go: 0.55 }], [STRIKE, { arm: 0.6, aim: 0.4, off: 1, lean: 0.5, crouch: 0.9, step: 1.4, go: 1 }], [0.84, { arm: 0.55, aim: 0.44, off: 1, lean: 0.5, crouch: 0.9, step: 1.4, go: 1 }]], { heavy: true }),
-  pierce: F(108, [[0.34, { arm: -0.2, aim: -0.06, off: 1, lean: -0.16, crouch: 0.5, step: 0.6, go: -0.06 }], [STRIKE, { arm: 1.02, aim: -0.03, off: 1, lean: 0.36, crouch: 0.4, step: 1.45, go: 1 }], [0.74, { arm: 1.02, aim: -0.03, off: 1, lean: 0.34, crouch: 0.4, step: 1.45, go: 1 }]]),
-  // ── 拳腳：貼身；拳、掌、指、爪、腿各不相同 ──
-  punch: F(44, [[0.3, { arm: -0.35, off: 1, lean: -0.12, crouch: 0.35, step: 0.4, go: 0.25 }], [STRIKE, { arm: 1.04, off: -0.4, lean: 0.36, crouch: 0.25, step: 1.25, go: 1 }], [0.74, { arm: 1.04, off: -0.4, lean: 0.34, crouch: 0.25, step: 1.25, go: 1 }]]),
-  uppercut: F(38, [[0.32, { arm: 0.05, off: 0.9, lean: 0.24, crouch: 0.95, step: 0.7, go: 0.6 }], [STRIKE, { arm: 1.75, off: 0.1, lean: -0.05, hop: 0.24, step: 0.6, go: 1 }], [0.76, { arm: 1.95, off: 0, lean: -0.1, hop: 0.3, step: 0.5, go: 1 }]]),
-  palm: F(96, [[0.34, { arm: 0.1, off: 0.1, lean: -0.1, crouch: 0.6, step: 0.7, go: 0 }], [STRIKE, { arm: 0.98, off: 1.04, lean: 0.3, crouch: 0.35, step: 1.3, go: 1 }], [0.84, { arm: 0.98, off: 1.04, lean: 0.28, crouch: 0.35, step: 1.3, go: 1 }]]),
-  finger: F(230, [[0.36, { arm: 1.7, off: 0.6, lean: -0.1, step: 0.2, go: 0 }], [STRIKE, { arm: 1.03, off: -0.2, lean: 0.12, step: 0.6, go: 1 }], [0.86, { arm: 1.03, off: -0.2, lean: 0.1, step: 0.6, go: 1 }]]),
-  claw: F(40, [[0.32, { arm: 2.4, off: 1.9, lean: -0.1, hop: 0.26, step: 0.8, go: 0.5 }], [STRIKE, { arm: 0.62, off: 0.5, lean: 0.42, crouch: 0.5, step: 1.2, go: 1 }], [0.76, { arm: 0.2, off: 0.1, lean: 0.4, crouch: 0.6, step: 1.2, go: 1 }]]),
-  kick: F(50, [[0.32, { arm: 0.5, off: 0.6, crouch: 0.5, lean: 0.1, step: 0.2, go: 0.5 }], [STRIKE, { arm: 0.1, off: -0.6, kick: 1, lean: -0.38, hop: 0.16, step: 0.2, go: 1 }], [0.76, { arm: 0.1, off: -0.6, kick: 1, lean: -0.36, hop: 0.12, step: 0.2, go: 1 }]]),
-  // ── 術法：不近身。推掌祭出，或指天引落 ──
-  cast: F(0, [[0.34, { arm: 1.5, off: 1.5, lean: -0.1, hop: 0.12, step: 0.1 }], [0.42, { arm: 1.3, off: 1.3, lean: -0.06, hop: 0.14, step: 0.1 }], [STRIKE, { arm: 1, off: 1, lean: 0.18, hop: 0.05, step: 0.5 }], [0.84, { arm: 1, off: 1, lean: 0.14, hop: 0.05, step: 0.5 }]]),
-  call: F(0, [[0.3, { arm: 2.05, off: 0.6, lean: -0.1, hop: 0.2, step: 0.1 }], [0.44, { arm: 2.1, off: 0.7, lean: -0.12, hop: 0.24, step: 0.1 }], [STRIKE, { arm: 0.55, off: 0.5, lean: 0.24, hop: 0.02, crouch: 0.3, step: 0.6 }], [0.84, { arm: 0.55, off: 0.5, lean: 0.22, crouch: 0.3, step: 0.6 }]]),
-  // ── 妖獸與異類 ──
-  pounce: F(66, [[0.28, { crouch: 1.1, lean: -0.25, head: 0.4, go: -0.08 }], [0.46, { hop: 0.46, lean: 0.5, step: 1.5, arm: 1, wing: 1, go: 0.6 }], [STRIKE, { hop: 0.08, lean: 0.3, arm: 1, step: 1.2, head: 0.6, crouch: 0.3, go: 1 }], [0.8, { arm: 1, lean: 0.16, crouch: 0.5, step: 0.9, go: 0.9 }]]),
-  bite: F(66, [[0.32, { head: -0.9, lean: 0.35, crouch: 0.4, step: 0.4, go: 0.3 }], [STRIKE, { head: 0.8, lean: 0.12, arm: 1.2, step: 1.3, crouch: 0.35, go: 1 }], [0.78, { head: 0.2, lean: 0.2, arm: 1.2, step: 1.1, go: 0.94 }]]),
-  tail: F(60, [[0.3, { crouch: 0.6, wing: 0.1, go: 0.7 }], [STRIKE, { turn: 1, wing: 2.1, lean: 0.1, step: 0.9, crouch: 0.4, go: 1 }], [0.8, { turn: 1, wing: 1.4, crouch: 0.3, go: 1 }]]),
-  dive: F(48, [[0.36, { hop: 0.45, wing: 1.2, lean: 0.4, go: 0.2 }], [STRIKE, { hop: -0.12, wing: 0.15, lean: -0.2, step: 1.6, go: 1 }], [0.8, { hop: 0.3, wing: 1.2, step: 1, go: 0.8 }]]),
-  flap: F(0, [[0.24, { wing: 1.3, hop: 0.24, lean: 0.2 }], [0.42, { wing: -0.2, hop: 0.36 }], [STRIKE, { wing: 1.3, hop: 0.3, lean: 0.3, go: 0 }], [0.8, { wing: 0, hop: 0.24 }]]),
-  strike: F(52, [[0.34, { crouch: 0.4, arm: -0.4, lean: 0.4, go: 0.1 }], [STRIKE, { arm: 1.6, lean: 0.7, wing: 1.4, go: 1 }], [0.76, { arm: 1.2, lean: 0.6, go: 0.95 }]]),
-  sting: F(40, [[0.32, { hop: 0.5, wing: 1.6, lean: -0.4, go: 0.3 }], [STRIKE, { hop: 0.1, lean: 0.6, arm: 1.6, wing: 0.6, step: 1, go: 1 }], [0.78, { hop: 0.2, arm: 1, go: 0.9 }]]),
-  slam: F(56, [[0.38, { arm: 2.3, lean: -0.24, hop: 0.2, step: 0.8, go: 0.5 }], [STRIKE, { arm: 0.35, lean: 0.5, crouch: 1, step: 1.3, go: 1 }], [0.84, { arm: 0.3, lean: 0.5, crouch: 1, step: 1.3, go: 1 }]], { heavy: true }),
-  jab: F(60, [[0.34, { arm: -0.1, lean: -0.2, step: 0.6, go: 0.3 }], [STRIKE, { arm: 1.05, lean: 0.36, step: 1.3, go: 1 }], [0.78, { arm: 1.05, lean: 0.34, step: 1.3, go: 1 }]], { heavy: true }),
-  haunt: F(40, [[0.3, { lean: -0.3, arm: 0.2, fade: 0.75, go: 0.1 }], [0.46, { fade: 0.85, hop: 0.2, go: 0.8 }], [STRIKE, { arm: 1.5, lean: 0.4, fade: 0, go: 1 }], [0.78, { arm: 1.2, lean: 0.3, go: 0.95 }]]),
-  breath: F(0, [[0.36, { head: -0.8, lean: 0.4, crouch: 0.1, arm: 0.2, wing: 0.9 }], [STRIKE, { head: 0.5, lean: 0.24, arm: 1.4, step: 0.8, crouch: 0.3, wing: 1.2 }], [0.84, { head: 0.4, lean: 0.2, arm: 1.4, step: 0.8, crouch: 0.3, wing: 1 }]]),
-};
-
-// 招名 → 招式。依序比對，第一個命中為準；cut 是 effects.js 的畫法
-const BY_NAME = {
-  sword: [[/陣|分光|飛劍|千雲|萬劍|分影/, 'command', 'rain'], [/刺|針|穿|貫|指|芒|點|絲/, 'thrust', 'needle'], [/迴|環|旋|舞|輪|捲|絞|盤/, 'whirl', 'cross'], [/斬|劈|斷|嶽|破/, 'slash', 'crescent'], [/挑|撩|沖|升/, 'rise', 'crescent']],
-  blade: [[/劈|斷|岳|嶽|天|山/, 'chop', 'cleft'], [/捲|海|橫|掃|狂|連/, 'cleave', 'wide'], [/追|影|挑|喉|裂/, 'drag', 'crescent']],
-  whip: [[/纏|縛|鎖|困|繞|絲|藤/, 'coil', 'bind']],
-  staff: [[/槍|矛|戟|刺/, 'pierce', 'lance'], [/壓|岳|嶽|崩|砸|杵|鎮|山/, 'smash', 'quake'], [/掃|橫|濤|潮|海/, 'sweep', 'ram']],
-  unarmed: [[/腿|腳|踢|蹴|踏/, 'kick', 'heel'], [/爪|鉗|撕|抓/, 'claw', 'claws'], [/指|劍氣/, 'finger', 'beam'], [/掌|印|手|推/, 'palm', 'palm'], [/拳|擊|崩|撼|碎/, 'punch', 'fist']],
-  spells: [
-    [/符|籙|咒|詛/, 'cast', 'paper'], [/印|山|塔|碑|鼎|鎮|壓/, 'call', 'seal'], [/鐘|鈴|音|琴|曲|吟|嘯|心|魂|神識/, 'cast', 'chime'],
-    [/雷|霄|落|隕|星|日|月|降|天/, 'call', 'sky'], [/針|刺|矢|箭|絲|弧|光/, 'cast', 'beam'], [/刃|斬|劍|刀|羽/, 'cast', 'blades'], [/球|珠|彈/, 'cast', 'orb'], [/扇|風/, 'cast', 'fan'], [/息|焰|焚|火/, 'cast', 'gale'], [/藤|縛|纏|鎖|困|獄|封/, 'cast', 'bind']],
-};
-// 招名看不出來時（多半是普攻）輪著用，連打才不會每一下都一樣
-const CYCLE = {
-  sword: [['slash', 'crescent'], ['thrust', 'needle'], ['rise', 'crescent'], ['whirl', 'cross']],
-  blade: [['chop', 'cleft'], ['cleave', 'wide'], ['drag', 'crescent']],
-  whip: [['lash', 'lash'], ['lash', 'lash'], ['coil', 'bind']],
-  staff: [['sweep', 'ram'], ['smash', 'quake']],
-  unarmed: [['punch', 'fist'], ['kick', 'heel'], ['uppercut', 'fist'], ['palm', 'palm']],
-  spells: [['cast', 'orb'], ['cast', 'paper'], ['cast', 'orb'], ['call', 'sky']],
-};
-const CREATURE = {
-  beast: [['pounce', 'claws'], ['bite', 'fangs'], ['tail', 'wide']],
-  bird: [['dive', 'claws'], ['flap', 'gale'], ['dive', 'claws']],
-  serpent: [['strike', 'fangs'], ['strike', 'fangs'], ['breath', 'orb']],
-  insect: [['sting', 'needle'], ['bite', 'fangs']],
-  golem: [['slam', 'quake'], ['jab', 'fist']],
-  spirit: [['haunt', 'claws'], ['breath', 'orb']],
-};
-const ELEMENT_CUT = { thunder: ['call', 'sky'], wind: ['cast', 'fan'], fire: ['cast', 'gale'], earth: ['call', 'seal'], wood: ['cast', 'bind'], ice: ['cast', 'blades'] };
-
-const isHuman = (shape) => !CREATURE[shape];
-// 手上拿的東西；未知類別當拳腳
-function armOf(cat, skill = '') {
-  if (cat === 'staff') return /槍|矛|戟/.test(skill || '') ? 'spear' : 'staff';
-  return cat === 'magic' ? 'spells' : GUARD[cat] ? cat : 'unarmed';
-}
-
-// 無屬性時各類武功的本色：兵器冷光、鞭影、銅棍、拳勁、靈光
-const TONE = Object.freeze({ sword: '#a9d6f2', blade: '#f0b98a', whip: '#e6a3cf', staff: '#e6c06c', spear: '#b9dfe2', unarmed: '#f5ad7c', spells: '#9fb8ff' });
-// 前手的位置（人形 100 單位，腳底為原點、y 向上為負），讓鞭子與法器接得上手
-const handAt = (p) => { const a = lerp(1.32, -0.06, p.arm), y = -76 + p.crouch * 9 + Math.sin(a) * 27; return [4 + Math.cos(a) * 27 - y * p.lean * 0.9, y - p.hop * 100]; };
-
-// 這一下怎麼打：{ move, cut, arm }。n 是這個人出過幾招，讓普攻輪替
-function moveOf(e, shape = 'human', n = 0) {
-  const arm = armOf(e.cat, e.skill);
-  const cat = arm === 'spear' ? 'staff' : arm;
-  const turn = (list) => list[n % list.length];
-  if (!isHuman(shape)) {
-    const [move, cut] = cat === 'spells' ? ['breath', BY_NAME.spells.find(([re]) => re.test(e.skill || ''))?.[2] || 'orb'] : turn(CREATURE[shape]);
-    return { move, cut, arm: null };
-  }
-  if (e.swords) return { move: 'command', cut: 'rain', arm };
-  if (arm === 'spear') return { move: 'pierce', cut: 'lance', arm };
-  // 武功名每次都一樣，只有大招與同伴的招名才拿來判斷；普攻用武功名挑一半、輪替一半
-  const named = e.skill ? BY_NAME[cat].find(([re]) => re.test(e.skill)) : null;
-  if (named && (e.big || e.ally || n % 2 === 0)) return { move: named[1], cut: named[2], arm };
-  if (cat === 'spells' && ELEMENT_CUT[e.el] && n % 2) { const [move, cut] = ELEMENT_CUT[e.el]; return { move, cut, arm }; }
-  const [move, cut] = turn(CYCLE[cat]);
-  return { move, cut, arm };
-}
-
-const KEYS = [...Object.keys(base), 'go', 'fade'];
-const mixAll = (a, b, t) => { const o = {}; for (const k of KEYS) { const x = a[k] || 0; o[k] = x + ((b[k] || 0) - x) * t; } return o; };
-// 蓄勢漸緩、出手加速、收勢漸緩
-const EASE = { wind: (t) => 1 - (1 - t) ** 2, hit: (t) => t ** 2.2, back: (t) => t * t * (3 - 2 * t) };
-
-// 在時刻 k（0..1）的姿態。from 為起手時的姿態（連招時從上一招接過來），rest 為架式
-function poseAt(move, k, rest, from = rest) {
-  const m = MOVES[move];
-  const last = [1, rest];
-  let prev = [0, from];
-  for (const f of [...m.frames, last]) {
-    if (k <= f[0] || f === last) {
-      const t = clamp((k - prev[0]) / Math.max(1e-6, f[0] - prev[0]), 0, 1);
-      const e = f[0] === STRIKE ? EASE.hit : f[0] < STRIKE ? EASE.wind : EASE.back;
-      const target = f === last ? { ...rest, turn: Math.round(prev[1].turn || 0) % 2 ? 0 : prev[1].turn || 0 } : { ...rest, ...f[1] };
-      return mixAll(f === m.frames[0] ? from : { ...rest, ...prev[1] }, target, e(t));
-    }
-    prev = f;
-  }
-  return rest;
-}
-
-Object.defineProperty(__exports, "STRIKE", { enumerable: true, get: () => STRIKE });
-Object.defineProperty(__exports, "GUARD", { enumerable: true, get: () => GUARD });
-Object.defineProperty(__exports, "MOVES", { enumerable: true, get: () => MOVES });
-Object.defineProperty(__exports, "isHuman", { enumerable: true, get: () => isHuman });
-Object.defineProperty(__exports, "armOf", { enumerable: true, get: () => armOf });
-Object.defineProperty(__exports, "TONE", { enumerable: true, get: () => TONE });
-Object.defineProperty(__exports, "handAt", { enumerable: true, get: () => handAt });
-Object.defineProperty(__exports, "moveOf", { enumerable: true, get: () => moveOf });
-Object.defineProperty(__exports, "poseAt", { enumerable: true, get: () => poseAt });
-};
 __defs["gfx/stage/boss.js"] = function (__exports, __require) {
 // 首領登場：舞台轉暗，巨大的身影逼近，題上頭銜與名號，然後切回戰鬥。
 // 演出期間只是把動畫佇列按住，引擎照跑；任意鍵或點擊立即結束。同一名首領這次開頁只完整演一次。
-const { splashCard } = __require("gfx/stage/splash.js");
+const { moodOf, MOODS, splashCard } = __require("gfx/stage/splash.js");
+const { outfitOf } = __require("gfx/stage/wardrobe.js");
 const { artFor } = __require("gfx/stage/gallery.js");
 const { armOf } = __require("gfx/stage/moves.js");
 const { clamp, ease, mix, rgba } = __require("gfx/stage/util.js");
@@ -124732,14 +124964,14 @@ function createBossIntro() {
     step(dt) { if (cur && (cur.t += dt) > INTRO_MS) cur = null; },
     draw(ctx, w, h, P) {
       if (!cur) return;
-      const { a, wash, t } = cur, slim = w < 560;
+      const { a, t } = cur, wash = cur.art && !cur.own ? MOODS[moodOf(outfitOf(a))][2] : cur.wash, slim = w < 560;
       const show = clamp(t / 260, 0, 1), out = clamp((t - INTRO_MS + 320) / 320, 0, 1), reveal = ease(clamp((t - 620) / 420, 0, 1));
       ctx.save();
       ctx.globalAlpha = show * (1 - out);
       ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, w, h);
       // 立繪只畫一次，登場時緩緩推近
       const human = isHuman(a.shape) || a.look, ill = artFor(a), key = `${Math.round(w)}x${Math.round(h)}${ill ? ill.v : ''}`;
-      if (cur.key !== key) { cur.key = key; cur.art = human || ill ? splashCard({ ...a, rank: null, weapon: a.arm ? armOf(a.arm) : null }, w, h, { cx: w * (slim ? 0.72 : 0.7), tall: h * 1.72, foot: h * 1.86, art: ill, tx: slim ? 0.72 : 0.7, ty: 0.36, big: 0.3 }) : null; }
+      if (cur.key !== key) { cur.key = key; cur.own = !!ill; cur.art = human || ill ? splashCard({ ...a, rank: null, weapon: a.arm ? armOf(a.arm) : null }, w, h, { cx: w * (slim ? 0.72 : 0.7), tall: h * 1.72, foot: h * 1.86, art: ill, tx: slim ? 0.72 : 0.7, ty: 0.36, big: 0.3 }) : null; }
       if (cur.art) {
         const z = 1.02 + 0.06 * (t / INTRO_MS), px = w * 0.7;
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.drawImage(cur.art, px - px * z + (1 - ease(clamp(t / 600, 0, 1))) * w * 0.08, h * 0.5 - h * 0.5 * z, w * z, h * z); ctx.restore();
@@ -125039,13 +125271,17 @@ __defs["gfx/stage/brief.js"] = function (__exports, __require) {
 const { CAST } = __require("gfx/stage/cast.js");
 const { outfitOf } = __require("gfx/stage/wardrobe.js");
 const { cleanName } = __require("gfx/stage/gallery.js");
+const { moodOf, themeOf } = __require("gfx/stage/splash.js");
 
 const HAT = { loose: '披散長髮', tail: '高束馬尾、金冠束髮', long: '長髮披背、細金額飾', mane: '蓬亂狂放的長髮', futou: '軟腳幞頭', jade: '小金冠束髮', dragon: '龍紋金冠', phoenix: '羽狀華冠', lotus: '蓮花冠', flower: '挽髻，鬢邊簪紅花', ringlet: '雙髻，金環束髮', turban: '纏頭巾', hood: '兜帽', nun: '尼帽', buddha: '五佛冠', dish: '光頭，頭頂微陷', silver: '銀飾頭冠', pearl: '綴明珠的帽子', horned: '帶角的頭盔', veilhat: '垂紗帷帽', knot: '束髮髻', band: '髮帶束髮', bald: '光頭', bamboo: '斗笠', helmet: '紅纓頭盔', cap: '小帽', official: '烏紗帽', crown: '髮冠', pins: '盤髻，插髮簪', buns: '兩個小髻', scarf: '頭巾' };
 const BUILD = { big: '魁梧', thin: '修長清瘦', round: '圓胖', bent: '年邁微駝', small: '矮小', girl: '八九歲女童的身形' };
 const BEARD = { 1: '短鬚', 2: '長白鬚', 3: '三綹長鬚', 4: '兩撇小鬍子', 5: '濃密虯髯' };
 const ITEM = { sword: '背負長劍', twin: '背負一刀一劍', heavy: '背負無鋒的玄鐵重劍', bow: '背負大弓與箭囊', biggourd: '背著朱紅大葫蘆', chest: '背著藥箱', books: '背著書箱', qin: '背著古琴', wheels: '背後五枚金屬輪', flag: '背插鏢旗', banner: '背插長旗', umbrella: '背著油紙傘', gourd: '腰掛酒葫蘆', flute: '腰插玉簫', keys: '腰掛一串鑰匙', jade: '腰繫玉佩', token: '腰掛令牌', beads: '佛珠', bagua: '腰掛八卦鏡', flame: '腰繫火焰令', snake: '腰纏小蛇', ring: '腰繫金環', pouch: '腰掛藥囊', dagger: '腰插匕首', tassel: '腰垂流蘇', coin: '腰掛銅錢', bell: '腰掛銀鈴',
-  fan: '手持摺扇', featherfan: '手搖鵝毛羽扇', palmfan: '手拿蒲扇', whisk: '手執拂塵', broom: '手握竹掃帚', cane: '拄著拐杖', pole: '抱著長棍', greenstaff: '手持翠綠竹棒', snakestaff: '手持雙蛇纏繞的鐵杖', yoke: '肩挑兩籃貨物', branch: '拿著樹枝', needle: '拈著繡花針與紅線', cup: '拿著酒杯', drumstick: '拿著雞腿', camellia: '拈著茶花', flower: '拈著花', flameblade: '掌中燃著火焰刀', carving: '拿著木雕與小刀', dice: '拋著骰子', brush: '拿著毛筆', book: '捧著書卷', abacus: '拿著算盤', lantern: '提著燈籠', rod: '拿著釣竿', erhu: '拉著胡琴', hammer: '握著鐵錘', hoe: '扛著鋤頭' };
+  jadeflute: '手持玉簫', fan: '手持摺扇', featherfan: '手搖鵝毛羽扇', palmfan: '手拿蒲扇', whisk: '手執拂塵', broom: '手握竹掃帚', cane: '拄著拐杖', pole: '抱著長棍', greenstaff: '手持翠綠竹棒', snakestaff: '手持雙蛇纏繞的鐵杖', yoke: '肩挑兩籃貨物', branch: '拿著樹枝', needle: '拈著繡花針與紅線', cup: '拿著酒杯', drumstick: '拿著雞腿', camellia: '拈著茶花', flower: '拈著花', flameblade: '掌中燃著火焰刀', carving: '拿著木雕與小刀', dice: '拋著骰子', brush: '拿著毛筆', book: '捧著書卷', abacus: '拿著算盤', lantern: '提著燈籠', rod: '拿著釣竿', erhu: '拉著胡琴', hammer: '握著鐵錘', hoe: '扛著鋤頭' };
 const FLAG = [['cape', '披風'], ['fur', '毛皮領'], ['armor', '鎧甲'], ['collar', '高立領'], ['ribbon', '長飄帶'], ['streamer', '白色長綾'], ['patch', '衣服滿是補丁'], ['torn', '衣衫破損'], ['open', '衣襟敞開'], ['onearm', '右袖空垂，獨臂'], ['kirin', '左臂覆滿赤色麒麟鱗'], ['wolf', '胸口狼頭刺青'], ['chain', '腕上斷鍊'], ['scar', '右頰刀疤'], ['blind', '雙目失明、閉著眼'], ['urna', '額間紅色佛印'], ['pale', '膚色蒼白'], ['horn', '頭生雙角'], ['spikes', '內穿軟猬甲']];
+const GUARD = { wing: '上揚的金邊護肩', fang: '尖牙狀的金邊護肩', leaf: '小巧的金邊護肩', feather: '層疊羽片的護肩', beast: '獸首護肩' };
+const THEME = { sword: '羽毛般的光劍', dagger: '飛刀', dragon: '一條光龍', ember: '烈焰', ice: '冰晶與雪花', lotus: '發光的蓮花與佛光', petal: '漫天花瓣', willow: '飄落的柳葉', leaf: '飄落的草葉', butterfly: '光蝶', venom: '毒霧與毒蝶', gale: '風刃', note: '音波漣漪', star: '星辰連線', void: '黑色氣團', taiji: '太極光圖', wheel: '旋轉的金輪', coin: '金錢', thread: '紅線與繡花針', feather: '巨大的羽毛', talisman: '符紙' };
+const MOOD = { azure: '冷藍', jade: '青碧', violet: '紫', crimson: '赤紅', gold: '金', snow: '霜白', venom: '毒綠', ink: '水墨灰' };
 const MASK = { veil: '白綢面幕遮住下半臉', half: '半截面具', ice: '冰晶面具', cloth: '蒙面布' };
 
 // 色碼 → 說得出口的顏色
@@ -125055,7 +125291,7 @@ function colorName(hex) {
   const d = hi - lo, h = 60 * (hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4), tone = l > 0.68 ? '淺' : l < 0.32 ? '深' : '';
   return tone + (h < 16 || h >= 345 ? '紅' : h < 42 ? (l < 0.45 ? '褐' : '橙') : h < 66 ? '金黃' : h < 90 ? '黃綠' : h < 160 ? '綠' : h < 195 ? '青' : h < 250 ? '藍' : h < 295 ? '紫' : '紫紅');
 }
-const STYLE = '風格：東方仙俠遊戲主視覺的插畫，厚塗筆觸、半寫實五官、髮絲與布料細節清楚；冷色夜空或雲海為底，用一道發光的劍氣或靈光帶出動勢，金屬飾物有高光。';
+const STYLE = '風格：東方仙俠遊戲主視覺的插畫，厚塗筆觸、半寫實五官、髮絲與布料細節清楚；夜空或雲海為底，用發光的靈氣帶出動勢，長髮與飄帶迎風，金屬飾物有高光。';
 const RULE = '請畫成原創造型，不要模仿任何現有遊戲、動畫或真人演員的長相，也不要出現文字、標誌或浮水印。';
 const WIDE = '構圖：橫式 16:9，至少 1600×900。人物從頭到膝，臉在畫面上方三分之一、水平位置偏右約六到七成；左側三分之一留暗，之後會疊上名號。也可以只畫人物、背景透明的 PNG，遊戲會自動配上夜空與劍氣。';
 const TALL = '構圖：直式 9:16，至少 1080×1920。人物在畫面上半，臉約在由上往下兩成的位置；下半部留暗，之後會疊上標題與按鈕。';
@@ -125064,8 +125300,8 @@ function look(a) {
   const f = outfitOf(a), out = [];
   out.push(`${a.female ? '女性' : '男性'}${BUILD[f.build] ? `，體型${BUILD[f.build]}` : ''}`);
   out.push(`${f.white ? '白髮，' : f.hair ? `${colorName(f.hair)}色頭髮，` : '黑髮，'}${HAT[f.hat] || '束髮'}${f.beard && !a.female ? `，${BEARD[f.beard]}` : ''}`);
-  out.push(`${colorName(f.silk)}色${f.short ? '短打勁裝' : f.role === 'monk' ? '僧袍' : f.coat ? '戰袍' : '長袍'}，${colorName(f.trim)}色鑲邊`);
-  const more = [...FLAG.filter(([k]) => f[k]).map(([, t]) => t), MASK[f.mask], ITEM[f.back], ITEM[f.waist], ITEM[f.hold]].filter(Boolean);
+  out.push(`${colorName(f.silk)}色${f.short ? '短打勁裝' : f.coat ? '前後開衩的戰袍，內襯百褶長衣' : f.role === 'monk' ? '僧袍' : f.mantle ? '廣袖仙袍，肩披兩層花瓣形雲肩' : '長袍'}，${colorName(f.trim)}色鑲邊`);
+  const more = [GUARD[f.guard], f.kasaya ? '斜披紅底金格袈裟' : '', f.disc ? '圓盤金屬腰飾' : '', ...FLAG.filter(([k]) => f[k]).map(([, t]) => t), MASK[f.mask], ITEM[f.back], ITEM[f.waist], ITEM[f.hold]].filter(Boolean);
   if (more.length) out.push(more.join('、'));
   return out.join('；');
 }
@@ -125073,7 +125309,7 @@ function look(a) {
 function briefOf(a, { title = '', desc = '' } = {}) {
   const who = a.kind === 'player' ? `遊戲主角（${a.female ? '女' : '男'}）${a.realm >= 4 ? '，已臻高深境界' : '，初入江湖的年輕俠客'}` : `${cleanName(a.name)}${title ? `（${cleanName(title)}）` : ''}`;
   const extra = a.kind === 'player' ? '腰間圓形羅盤腰飾，金邊護肩與束袖，內襯白色百褶長衣。' : '';
-  return [`角色：${who}。`, desc ? `遊戲裡的描述：${cleanName(desc)}` : '', `造型要點：${look(a)}。${extra}`, STYLE, WIDE, RULE].filter(Boolean).join('\n');
+  return [`角色：${who}。`, desc ? `遊戲裡的描述：${cleanName(desc)}` : '', `造型要點：${look(a)}。${extra}`, `氛圍：${MOOD[moodOf(outfitOf(a))]}色調，身邊環繞${THEME[themeOf(outfitOf(a), a.female)]}。`, STYLE, WIDE, RULE].filter(Boolean).join('\n');
 }
 const titleBrief = (tall) => [`標題主視覺（${tall ? '直式，手機用' : '橫式，電腦用'}）：武俠單機遊戲《壬申羅盤令》。一名持劍俠客立於夜色山巔，身後巨月，腰間懸著刻滿天干地支的黃銅羅盤，衣袂與長髮迎風。`, STYLE, tall ? TALL : WIDE.replace('從頭到膝', '大半身，姿勢有張力').replace(/也可以只畫.*$/, ''), RULE].join('\n');
 
@@ -125198,7 +125434,7 @@ function shapeOf(l) {
 
 // 身分決定服裝：頭銜比名字準（「大夫」「掌櫃」常寫在頭銜裡）
 const ROLE = [
-  ['child', /童|小孩|小石頭/], ['monk', /僧|和尚|方丈|大師|喇嘛|沙彌/], ['robber', /匪|賊|嘍囉|打手|刺客|殺手|寨主|寨眾/],
+  ['child', /童|小孩|小石頭/], ['monk', /僧|和尚|方丈|大師|喇嘛|沙彌|師太|尼姑/], ['robber', /匪|賊|嘍囉|打手|刺客|殺手|寨主|寨眾/],
   ['guard', /衛|兵(?!器)|卒|將軍|捕快|捕頭|鏢頭|鏢師|教頭|護院/], ['merchant', /掌櫃|老闆|商|販|掌事/], ['clerk', /大夫|郎中|里正|書生|先生|廟祝|師爺/],
   ['boatman', /車夫|老農|農夫|漁|船夫|樵/], ['smith', /鐵匠|匠/], ['demon', /魔|鬼|邪|血|毒/],
 ];
