@@ -12,6 +12,7 @@ import { createAmbience } from './ambience.js';
 import { createLights } from './lights.js';
 import { auraOf, createBossIntro, drawAura } from './boss.js';
 import { paintPortrait } from './portrait.js';
+import { artFor, onArt } from './gallery.js';
 import { outfitOf } from './wardrobe.js';
 import { LOOK_WASH } from './looks.js';
 import { setInterior } from './indoor.js';
@@ -433,6 +434,7 @@ export function createStage({ client, settings, sound = null }) {
   }
 
   // 狀態列的頭像，與場景裡的主角同一身打扮
+  onArt(() => { avatar(); if (battle.on) drawBars(); wake(); });
   function avatar() { if (V.me?.name && client.face) paintPortrait(client.face, player(), WASH.player, narrow() ? 38 : 46); }
   // 進入新地區：題上地名
   const regionEl = el('div', { class: 'gfx-region', 'aria-hidden': 'true' });
@@ -514,7 +516,7 @@ export function createStage({ client, settings, sound = null }) {
       if (d.scene) { V.scene = d.scene; V.actors = d.actors || []; }
       if (moved) { if (battle.on) { battle.on = false; battle.fightId = null; battle.onEnd(); } sparks.clear(); repaint('kept'); } else { layout(); wake(); }
     },
-    setActors(list) { V.actors = list; newFrame(); if (!battle.on) layout(); wake(); },
+    setActors(list) { V.actors = list; for (const a of list) if (a.rank === 'boss') artFor(a); /* 先載好，登場時才來得及 */ newFrame(); if (!battle.on) layout(); wake(); },
     // 換房後緊接著會送來天象：平移過場進行中就沿用已拍好的底，不要重拍而打斷鏡頭
     setSky(d) { V.sky = d; repaint(V.slide && V.fade < 1 ? 'kept' : true); },
     setVitals(d) { V.me = { ...V.me, ...d }; avatar(); if (battle.on) wake(); },

@@ -116498,6 +116498,7 @@ const { createLights } = __require("gfx/stage/lights.js");
 const { drawFigure, figureColors, POSES } = __require("gfx/stage/figures.js");
 const { setInterior } = __require("gfx/stage/indoor.js");
 const { drawSplash } = __require("gfx/stage/splash.js");
+const { artByKey, onArt } = __require("gfx/stage/gallery.js");
 const { sculptReady } = __require("gfx/stage/sculpt/figure.js");
 
 const SCENE = { biome: 'mountain', feature: 'willow', seed: 12, qi: 'thin' };
@@ -116531,21 +116532,27 @@ function createTitleScene(canvas, running) {
   // 有立體能力時改畫主視覺：巨月、羽劍與迎風的主角。畫一張較費工，依裝置速度決定多久更新一次
   let cost = 0, shown = -1e9;
   function splash() {
-    const slim = w < 760, wait = Math.max(60, cost * 3);
+    const slim = w < 760, art = slim ? artByKey('標題直', '標題') : artByKey('標題', '標題直'), wait = Math.max(60, cost * 3);
     if (t - shown < wait && t > 0 && shown > 0) return true;
     const t0 = performance.now();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const ok = drawSplash(ctx, w, h, { name: '沈', kind: 'player', shape: 'human', tier: 4, realm: 4 }, slim ? { t, cx: w * 0.58, tall: h * 0.58, foot: h * 0.68, mood: 'azure', px: dpr } : { t, cx: w * 0.73, tall: h * 1.0, foot: h * 1.13, mood: 'azure', px: dpr });
+    const ok = drawSplash(ctx, w, h, { name: '沈', kind: 'player', shape: 'human', tier: 4, realm: 4 }, slim ? { t, cx: w * 0.58, tall: h * 0.58, foot: h * 0.68, mood: 'azure', px: dpr, art, tx: 0.55, ty: 0.2, big: 0.12 } : { t, cx: w * 0.73, tall: h * 1.0, foot: h * 1.13, mood: 'azure', px: dpr, art, tx: 0.72, ty: 0.26, big: 0.15 });
     if (!ok) return false;
+    credit(art);
     const g = slim ? ctx.createLinearGradient(0, h * 0.24, 0, h * 0.5) : ctx.createLinearGradient(0, 0, w * 0.6, 0);
     g.addColorStop(slim ? 1 : 0, slim ? 'rgba(4,8,20,.9)' : 'rgba(4,8,20,.8)'); g.addColorStop(slim ? 0 : 1, 'rgba(4,8,20,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     shown = t || 1; cost = cost ? cost * 0.7 + (performance.now() - t0) * 0.3 : performance.now() - t0;
     return true;
   }
 
+  // 插畫的作者名
+  let tag = null;
+  function credit(art) { const text = art?.credit ? `插畫：${art.credit}` : ''; if (!tag && text && canvas.parentElement) { tag = document.createElement('small'); tag.className = 'art-credit'; canvas.parentElement.append(tag); } if (tag && tag.textContent !== text) tag.textContent = text; }
+  onArt((k) => { if (k === null || /^標題/.test(k)) { shown = -1e9; if (running()) draw(); } });
+
   function draw() {
     if (!land) return;
-    const rich = sculptReady() && splash();
+    const rich = splash();
     canvas.parentElement?.classList.toggle('splash', rich);
     if (rich) return;
     const P = land.P, slim = w < 760, s = t / 1000;
@@ -121504,6 +121511,7 @@ const { POSES } = __require("gfx/stage/figures.js");
 const { outfitOf } = __require("gfx/stage/wardrobe.js");
 const { sculpt, sculptReady } = __require("gfx/stage/sculpt/figure.js");
 const { rgb } = __require("gfx/stage/sculpt/mesh.js");
+const { coverRect, standRect } = __require("gfx/stage/gallery.js");
 
 const TAU = Math.PI * 2, { sin, cos, PI } = Math;
 // 色調：[夜空頂, 夜空底, 光, 亮光, 襯色]
@@ -121573,7 +121581,7 @@ function night(w, h, mood, cx, seed) {
 
 // 靜態立繪：角色面板、查看人物用。畫不出來（沒有立體能力）時回傳 null，由呼叫端維持原樣
 function splashCard(a, w, h, o = {}) {
-  if (typeof document === 'undefined' || !sculptReady()) return null;
+  if (typeof document === 'undefined' || (!o.art && !sculptReady())) return null;
   const cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -121582,8 +121590,14 @@ function splashCard(a, w, h, o = {}) {
 
 let layer, soft;
 // 在 w×h 的畫面上畫主視覺；cx 為人物中心、tall 為人物全身高（可大於 h，取大半身）
-function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot = h * 1.2, mood, stance, px = 1, still = false, back = true } = {}) {
-  if (!sculptReady()) return false;
+function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot = h * 1.2, mood, stance, px = 1, still = false, back = true, art = null, tx = 0.62, ty = 0.36, big = 0.26 } = {}) {
+  if (!art && !sculptReady()) return false;
+  // 有插畫：滿版圖直接鋪；去背圖取代人物，放進同一個夜空構圖
+  if (art && !art.cutout) {
+    const z = still ? 1 : 1.02 + 0.02 * sin(t * 0.00022), q = coverRect(art, w, h, { tx, ty, big: big * 0.8 });
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.translate(w * tx, h * ty); ctx.scale(z, z); ctx.translate(-w * tx, -h * ty); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.img, q.x, q.y, q.w, q.h); ctx.restore();
+    return true;
+  }
   const fit = outfitOf(a), M = mood || moodOf(fit), [, low, col, hot, acc] = MOODS[M], q = rng((fit.h || 7) + 11), k = tall / 100, T = still ? 900 : t;
   const pose = STANCES[stance || (a.weapon ? 'draw' : fit.hold ? 'hold' : a.female ? 'grace' : 'seal')];
   if (back) ctx.drawImage(night(Math.round(w * px), Math.round(h * px), M, cx * px, (fit.h || 7) + 3), 0, 0, w, h);
@@ -121593,16 +121607,21 @@ function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot =
   flow(ctx, P([[-104, 104], [-60, 92], [-26, 112], [22, 124], [60, 104], [96, 116]]), k * 4.4, acc, hot, 0.6, q, 40);
   const bob = (i) => sin(T * 0.0012 + i * 1.9) * k * 1.6;
   plume(ctx, X(-58), Y(64) + bob(0), 0.36, k * 38, col, hot, 0.95); plume(ctx, X(46), Y(104) + bob(1), -0.5, k * 27, col, hot, 0.8); plume(ctx, X(-40), Y(112) + bob(2), 0.16, k * 22, col, hot, 0.65);
-  // 人物：月光在背、劍氣在側
-  const B = [-104, 10, 78, 142], scale = Math.min(2040 / (B[2] - B[0]), k * px), v3 = (c, s) => rgb(c).map((z) => z * s);
-  const light = { dir: [-0.55, 0.5, 0.72], key: v3(mix(hot, '#fff0dc', 0.72), 0.86), amb: v3(mix(low, '#9fb0d4', 0.55), 0.62), rim: v3(mix(hot, col, 0.3), 1.7), ink: v3('#070a14', 1), flash: 0 };
-  const r = sculpt({ ...a, weapon: a.weapon || null }, { ...fit, gesture: pose.rig.gesture || null }, { pose, dir: 1, scale, t: T, env: { stage: light }, box: B });
-  const iw = (B[2] - B[0]) * scale, ih = (B[3] - B[1]) * scale;
-  layer ||= document.createElement('canvas'); layer.width = Math.ceil(iw); layer.height = Math.ceil(ih); const L = layer.getContext('2d'); L.drawImage(r.canvas, 0, 0, iw, ih, 0, 0, iw, ih);
-  // 筆觸：冷暖罩色與下方沉入夜色
-  L.globalCompositeOperation = 'source-atop'; let g = L.createLinearGradient(0, ih * 0.5, 0, ih); g.addColorStop(0, rgba(low, 0)); g.addColorStop(1, rgba(mix(low, '#04060e', 0.3), 0.78)); L.fillStyle = g; L.fillRect(0, 0, iw, ih);
-  g = L.createLinearGradient(iw, 0, iw * 0.35, 0); g.addColorStop(0, rgba(col, 0.26)); g.addColorStop(1, rgba(col, 0)); L.globalCompositeOperation = 'source-atop'; L.fillStyle = g; L.fillRect(0, 0, iw, ih); L.globalCompositeOperation = 'source-over';
-  ctx.drawImage(layer, X(B[0]), Y(B[3]), (B[2] - B[0]) * k, (B[3] - B[1]) * k);
+  if (art) {
+    const q = standRect(art, w, h, { tx, ty, big });
+    ctx.save(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.img, q.x, q.y + (still ? 0 : sin(T * 0.0009) * k * 0.4), q.w, q.h); ctx.restore();
+  } else {
+    // 人物：月光在背、劍氣在側
+    const B = [-104, 10, 78, 142], scale = Math.min(2040 / (B[2] - B[0]), k * px), v3 = (c, s) => rgb(c).map((z) => z * s);
+    const light = { dir: [-0.55, 0.5, 0.72], key: v3(mix(hot, '#fff0dc', 0.72), 0.86), amb: v3(mix(low, '#9fb0d4', 0.55), 0.62), rim: v3(mix(hot, col, 0.3), 1.7), ink: v3('#070a14', 1), flash: 0 };
+    const r = sculpt({ ...a, weapon: a.weapon || null }, { ...fit, gesture: pose.rig.gesture || null }, { pose, dir: 1, scale, t: T, env: { stage: light }, box: B });
+    const iw = (B[2] - B[0]) * scale, ih = (B[3] - B[1]) * scale;
+    layer ||= document.createElement('canvas'); layer.width = Math.ceil(iw); layer.height = Math.ceil(ih); const L = layer.getContext('2d'); L.drawImage(r.canvas, 0, 0, iw, ih, 0, 0, iw, ih);
+    // 筆觸：冷暖罩色與下方沉入夜色
+    L.globalCompositeOperation = 'source-atop'; let g = L.createLinearGradient(0, ih * 0.5, 0, ih); g.addColorStop(0, rgba(low, 0)); g.addColorStop(1, rgba(mix(low, '#04060e', 0.3), 0.78)); L.fillStyle = g; L.fillRect(0, 0, iw, ih);
+    g = L.createLinearGradient(iw, 0, iw * 0.35, 0); g.addColorStop(0, rgba(col, 0.26)); g.addColorStop(1, rgba(col, 0)); L.globalCompositeOperation = 'source-atop'; L.fillStyle = g; L.fillRect(0, 0, iw, ih); L.globalCompositeOperation = 'source-over';
+    ctx.drawImage(layer, X(B[0]), Y(B[3]), (B[2] - B[0]) * k, (B[3] - B[1]) * k);
+  }
   // 身前
   flow(ctx, P([[-100, 24], [-50, 40], [-14, 22], [26, 34], [62, 20], [104, 44]]), k * 4.6, col, hot, 0.8, q, 44);
   plume(ctx, X(54), Y(50) + bob(3), 2.86, k * 32, col, hot, 1); plume(ctx, X(-74), Y(34) + bob(4), -0.3, k * 26, col, hot, 0.85);
@@ -121612,7 +121631,7 @@ function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot =
   // 柔光：縮小再放大，只留亮部
   const bw = Math.max(8, Math.round(w / 7)), bh = Math.max(8, Math.round(h / 7)); soft ||= document.createElement('canvas'); soft.width = bw; soft.height = bh; const s = soft.getContext('2d'); s.imageSmoothingQuality = 'high'; const m = ctx.getTransform(); s.drawImage(ctx.canvas, m.e, m.f, w * m.a, h * m.d, 0, 0, bw, bh); s.globalCompositeOperation = 'multiply'; s.drawImage(soft, 0, 0); s.drawImage(soft, 0, 0);
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.34; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(soft, 0, 0, w, h); ctx.restore();
-  g = ctx.createRadialGradient(cx, h * 0.42, h * 0.4, cx, h * 0.5, Math.max(w, h) * 0.85); g.addColorStop(0, 'rgba(2,4,12,0)'); g.addColorStop(1, 'rgba(2,4,12,.72)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  const g = ctx.createRadialGradient(cx, h * 0.42, h * 0.4, cx, h * 0.5, Math.max(w, h) * 0.85); g.addColorStop(0, 'rgba(2,4,12,0)'); g.addColorStop(1, 'rgba(2,4,12,.72)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   return true;
 }
 
@@ -121621,6 +121640,197 @@ Object.defineProperty(__exports, "moodOf", { enumerable: true, get: () => moodOf
 Object.defineProperty(__exports, "STANCES", { enumerable: true, get: () => STANCES });
 Object.defineProperty(__exports, "splashCard", { enumerable: true, get: () => splashCard });
 Object.defineProperty(__exports, "drawSplash", { enumerable: true, get: () => drawSplash });
+};
+__defs["gfx/stage/gallery.js"] = function (__exports, __require) {
+// 插畫欄位：有圖就用圖，沒有就照舊由程式畫。
+//   來源一：玩家在遊戲裡選的圖，存在這個瀏覽器（IndexedDB）
+//   來源二：網站 art/ 資料夾裡的圖，清單是打包時產生的 art/art.json
+// 同一個欄位兩邊都有時，以玩家自己選的為準。圖用到才載入。
+const { PREFIX } = __require("gfx/edition.js");
+
+const DEFAULT = Object.freeze({ fx: 0.5, fy: 0.28, face: 0.16 }); // 臉的中心（占寬、占高）與臉高（占圖高）
+const KEY_OK = /^[\p{L}\p{N}・·\-（）() ]{1,30}$/u;
+const TYPES = /^image\/(?:webp|png|jpeg|avif)$/;
+const LONG = 2000; // 存檔前把長邊縮到這麼大
+const clamp = (v, a, b) => Math.max(a, Math.min(b, Number.isFinite(+v) ? +v : a));
+const cleanName = (s) => String(s ?? '').replace(/\{[A-Z]{3}\}/g, '').trim();
+
+// 一個人可以用哪些欄位，前面的優先
+function slotKeys(a) {
+  if (!a) return [];
+  if (a.kind === 'player') { const base = a.female ? '主角女' : '主角男'; return (a.realm || 0) >= 4 ? [`${base}-5`, base] : [base]; }
+  return [cleanName(a.name)];
+}
+
+const files = new Map(), mine = new Map(); // key → 設定；圖另外載入
+const live = new Map(); // key → { state, img, … }
+const ears = new Set();
+let version = 0;
+const tell = (key) => { version++; for (const f of ears) f(key); };
+const onArt = (f) => { ears.add(f); return () => ears.delete(f); };
+const artVersion = () => version;
+const metaOf = (m = {}) => ({ fx: clamp(m.fx ?? DEFAULT.fx, 0, 1), fy: clamp(m.fy ?? DEFAULT.fy, 0, 1), face: clamp(m.face ?? DEFAULT.face, 0.03, 0.9), credit: String(m.credit || '').slice(0, 60) });
+
+// ---------- 瀏覽器裡的倉庫 ----------
+const DB = `${PREFIX}art`;
+let opening;
+function store(mode) {
+  opening ||= new Promise((ok, no) => {
+    const r = globalThis.indexedDB?.open(DB, 1);
+    if (!r) { no(new Error('這個瀏覽器不能存圖片')); return; }
+    r.onupgradeneeded = () => r.result.createObjectStore('art', { keyPath: 'key' });
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error || new Error('打不開圖片倉庫'));
+  });
+  return opening.then((db) => db.transaction('art', mode).objectStore('art'));
+}
+const done = (req) => new Promise((ok, no) => { req.onsuccess = () => ok(req.result); req.onerror = () => no(req.error || new Error('圖片存取失敗')); });
+
+async function initArt() {
+  await Promise.all([
+    store('readonly').then((s) => done(s.getAll())).then((rows) => { for (const r of rows) mine.set(r.key, { ...metaOf(r), blob: r.blob }); }).catch(() => {}),
+    // 直接用檔案開啟（file:）時讀不到清單，就只有瀏覽器裡的圖
+    /^https?:$/.test(globalThis.location?.protocol || '') ? fetch('art/art.json').then((r) => (r.ok ? r.json() : null)).then((j) => { for (const [k, m] of Object.entries(j?.items || {})) if (KEY_OK.test(k) && typeof m?.file === 'string' && !/[\\/]|^\./.test(m.file)) files.set(k, { ...metaOf(m), file: m.file }); }).catch(() => {}) : null,
+  ]);
+  if (mine.size || files.size) tell(null);
+}
+
+// ---------- 取圖 ----------
+const source = (key) => mine.get(key) || files.get(key) || null;
+function load(key) {
+  const src = source(key), img = new Image(), e = { key, state: 'loading', img, stamp: src };
+  live.set(key, e);
+  const url = src.blob ? URL.createObjectURL(src.blob) : `art/${encodeURIComponent(src.file)}`;
+  img.onload = () => {
+    if (live.get(key) !== e) return;
+    Object.assign(e, { state: 'ready', w: img.naturalWidth, h: img.naturalHeight, cutout: seeThrough(img), v: ++version });
+    if (src.blob) URL.revokeObjectURL(url);
+    tell(key);
+  };
+  img.onerror = () => { e.state = 'bad'; if (src.blob) URL.revokeObjectURL(url); };
+  img.src = url;
+  // 同時留在記憶體裡的圖有上限
+  if (live.size > 14) for (const [k, o] of live) if (k !== key && o.state !== 'loading' && !/^(?:標題|主角)/.test(k)) { live.delete(k); break; }
+  return e;
+}
+// 四周有一成以上是透明的，就當作去背圖
+function seeThrough(img) {
+  try {
+    const n = 24, c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, n, n);
+    const d = g.getImageData(0, 0, n, n).data; let k = 0;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 24) k++;
+    return k > n * n * 0.1;
+  } catch { return false; } // 讀不到像素（本機檔案）時當成滿版圖
+}
+function artByKey(...keys) {
+  for (const key of keys) {
+    const src = source(key);
+    if (!src) continue;
+    let e = live.get(key);
+    if (!e || e.stamp !== src) e = load(key);
+    if (e.state === 'ready') return { ...e, fx: src.fx, fy: src.fy, face: src.face, credit: src.credit, own: !!src.blob };
+    if (e.state === 'loading') return null; // 等它載完，不要先閃一下別張
+  }
+  return null;
+}
+const artFor = (a) => (mine.size || files.size ? artByKey(...slotKeys(a)) : null);
+const slotState = (key) => { const s = source(key); return s ? { own: !!s.blob, fx: s.fx, fy: s.fy, face: s.face, credit: s.credit } : null; };
+const filled = () => [...new Set([...mine.keys(), ...files.keys()])];
+const ownCount = () => mine.size;
+
+// ---------- 放圖、改設定、拿掉 ----------
+async function shrink(file) {
+  if (!TYPES.test(file.type)) throw new Error('只收 WebP、PNG、JPG、AVIF 圖檔。');
+  if (file.size > 30e6) throw new Error('圖檔太大了，請先縮到 30 MB 以內。');
+  const url = URL.createObjectURL(file), img = new Image();
+  try {
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('這張圖打不開，可能已經損壞。')); img.src = url; });
+    const k = Math.min(1, LONG / Math.max(img.naturalWidth, img.naturalHeight)), w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+    if (w < 200 || h < 200) throw new Error('圖太小了，至少要 200 像素。');
+    if (k === 1 && file.size < 900e3) return file;
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, w, h);
+    const make = (type, q) => new Promise((ok) => c.toBlob(ok, type, q));
+    let out = await make('image/webp', 0.88);
+    if (out?.type !== 'image/webp') out = seeThrough(img) ? out : await make('image/jpeg', 0.88); // 有的瀏覽器不會寫 WebP
+    return out && out.size < file.size ? out : file;
+  } finally { URL.revokeObjectURL(url); }
+}
+async function save(key, blob, meta) {
+  if (!KEY_OK.test(key)) throw new Error(`欄位名稱不合用：${key}`);
+  const m = metaOf(meta);
+  await done((await store('readwrite')).put({ key, blob, ...m }));
+  mine.set(key, { ...m, blob }); live.delete(key); tell(key);
+}
+const putArt = async (key, file, meta) => save(key, await shrink(file), meta);
+async function tuneArt(key, meta) {
+  const cur = source(key);
+  if (!cur) return;
+  const m = metaOf({ ...cur, ...meta }), blob = cur.blob || await fetch(`art/${encodeURIComponent(cur.file)}`).then((r) => r.blob());
+  await done((await store('readwrite')).put({ key, blob, ...m }));
+  const next = { ...m, blob }, e = live.get(key); mine.set(key, next); if (e) e.stamp = next; // 圖沒換，不必重新載入
+  tell(key);
+}
+async function dropArt(key) { await done((await store('readwrite')).delete(key)); mine.delete(key); live.delete(key); tell(key); }
+
+// ---------- 插畫包：一個 JSON 檔，換裝置或交給別人用 ----------
+const toData = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+async function exportPack() {
+  const items = {};
+  for (const [key, m] of mine) items[key] = { fx: m.fx, fy: m.fy, face: m.face, credit: m.credit, data: await toData(m.blob) };
+  return new Blob([JSON.stringify({ kind: 'fss-art', v: 1, items })], { type: 'application/json' });
+}
+// 檢查內容再收；回傳可以存的項目
+function readPack(text) {
+  let j;
+  try { j = JSON.parse(text); } catch { throw new Error('這不是插畫包。'); }
+  if (j?.kind !== 'fss-art' || !j.items || typeof j.items !== 'object') throw new Error('這不是插畫包。');
+  const good = [];
+  for (const [key, m] of Object.entries(j.items)) {
+    const hit = KEY_OK.test(key) && /^data:(image\/(?:webp|png|jpeg|avif));base64,([A-Za-z0-9+/=]+)$/.exec(m?.data || '');
+    if (hit) good.push({ key, type: hit[1], base64: hit[2], meta: metaOf(m) });
+  }
+  if (!good.length) throw new Error('插畫包裡沒有可以用的圖。');
+  return good;
+}
+async function importPack(file) {
+  const list = readPack(await file.text());
+  for (const it of list) await save(it.key, new Blob([Uint8Array.from(atob(it.base64), (c) => c.charCodeAt(0))], { type: it.type }), it.meta);
+  return list.length;
+}
+
+// ---------- 擺放 ----------
+// 滿版圖：蓋滿畫面，臉盡量落在 (tx, ty)，太小的臉放大到 big（占畫面高）
+function coverRect(art, w, h, { tx, ty, big = 0.2 }) {
+  const cover = Math.max(w / art.w, h / art.h), k = Math.max(cover, Math.min(cover * 2.4, (big * h) / (art.face * art.h))), iw = art.w * k, ih = art.h * k;
+  return { x: clamp(tx * w - art.fx * iw, w - iw, 0), y: clamp(ty * h - art.fy * ih, h - ih, 0), w: iw, h: ih };
+}
+// 去背圖：臉放在 (tx, ty)，臉高為 big
+function standRect(art, w, h, { tx, ty, big = 0.26 }) {
+  const k = (big * h) / (art.face * art.h);
+  return { x: tx * w - art.fx * art.w * k, y: ty * h - art.fy * art.h * k, w: art.w * k, h: art.h * k };
+}
+
+Object.defineProperty(__exports, "DEFAULT", { enumerable: true, get: () => DEFAULT });
+Object.defineProperty(__exports, "KEY_OK", { enumerable: true, get: () => KEY_OK });
+Object.defineProperty(__exports, "cleanName", { enumerable: true, get: () => cleanName });
+Object.defineProperty(__exports, "slotKeys", { enumerable: true, get: () => slotKeys });
+Object.defineProperty(__exports, "onArt", { enumerable: true, get: () => onArt });
+Object.defineProperty(__exports, "artVersion", { enumerable: true, get: () => artVersion });
+Object.defineProperty(__exports, "initArt", { enumerable: true, get: () => initArt });
+Object.defineProperty(__exports, "artByKey", { enumerable: true, get: () => artByKey });
+Object.defineProperty(__exports, "artFor", { enumerable: true, get: () => artFor });
+Object.defineProperty(__exports, "slotState", { enumerable: true, get: () => slotState });
+Object.defineProperty(__exports, "filled", { enumerable: true, get: () => filled });
+Object.defineProperty(__exports, "ownCount", { enumerable: true, get: () => ownCount });
+Object.defineProperty(__exports, "shrink", { enumerable: true, get: () => shrink });
+Object.defineProperty(__exports, "putArt", { enumerable: true, get: () => putArt });
+Object.defineProperty(__exports, "tuneArt", { enumerable: true, get: () => tuneArt });
+Object.defineProperty(__exports, "dropArt", { enumerable: true, get: () => dropArt });
+Object.defineProperty(__exports, "exportPack", { enumerable: true, get: () => exportPack });
+Object.defineProperty(__exports, "readPack", { enumerable: true, get: () => readPack });
+Object.defineProperty(__exports, "importPack", { enumerable: true, get: () => importPack });
+Object.defineProperty(__exports, "coverRect", { enumerable: true, get: () => coverRect });
+Object.defineProperty(__exports, "standRect", { enumerable: true, get: () => standRect });
 };
 __defs["gfx/solid.js"] = function (__exports, __require) {
 // 沙盤：把同一張區域地圖用 WebGL 畫成可以轉動的立體模型（gfx/art/diorama.js）。
@@ -122085,6 +122295,8 @@ const { createSound } = __require("gfx/stage/sound.js");
 const { createStage } = __require("gfx/stage/stage.js");
 const { createFightLog } = __require("gfx/stage/fightlog.js");
 const { splashCard } = __require("gfx/stage/splash.js");
+const { artFor, initArt, onArt, slotKeys } = __require("gfx/stage/gallery.js");
+const { ArtRoom } = __require("gfx/artroom.js");
 const { armOf } = __require("gfx/stage/moves.js");
 const { actorData, actorsData, actorsSignature, exitsData, FightFeed, playerData, sceneData, skyData } = __require("gfx/stage/data.js");
 const { Battle } = __require("gfx/battle.js");
@@ -122124,15 +122336,26 @@ class Jianghu {
     ui.stageSettings = (body) => this.settingsRows(body);
     ui.faceless = true;
     // 角色面板與查看人物：頂端掛一張立繪
+    this.room = new ArtRoom(ui, game);
     ui.art = (body, l) => {
-      const p = game.player, w = Math.min(760, body.clientWidth || 560), h = Math.round(Math.min(330, w * 0.52)), base = actorData(game.world, p, l);
-      if (base.shape !== 'human') return;
+      const p = game.player, base = actorData(game.world, p, l), human = base.shape === 'human';
       const a = l === p ? { ...base, ...playerData(game.world, p), shape: 'human', kind: 'player', cast: undefined, sect: undefined } : base;
-      const cv = splashCard({ ...a, rank: null, weapon: l !== p && a.arm && a.arm !== 'unarmed' && a.hostile ? armOf(a.arm) : null }, w, h, { cx: w * 0.62, tall: h * 1.62, foot: h * 1.78 });
-      if (!cv) return;
-      cv.className = 'hero-art'; cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `${a.name}的立繪`);
-      body.prepend(cv);
+      const box = make('div', 'hero-art'), info = { title: strip(l.title || ''), desc: typeof l.desc === 'string' ? strip(l.desc) : '' }, kind = ui.modalKind;
+      const paint = () => {
+        const art = artFor(a), w = Math.min(760, body.clientWidth || 560), h = Math.round(Math.min(330, w * 0.52));
+        const cv = human || art ? splashCard({ ...a, rank: null, weapon: l !== p && a.arm && a.arm !== 'unarmed' && a.hostile ? armOf(a.arm) : null }, w, h, { cx: w * 0.62, tall: h * 1.62, foot: h * 1.78, art }) : null;
+        const b = make('button', 'art-change', art?.own ? '換插畫' : '放上插畫'); b.type = 'button';
+        b.addEventListener('click', () => this.room.forActor(a, info, () => (l === p ? ui.open('character') : ui.openLook(l))));
+        box.classList.toggle('bare', !cv);
+        box.replaceChildren(...(cv ? [cv] : []), b);
+        if (cv) { cv.setAttribute('role', 'img'); cv.setAttribute('aria-label', `${a.name}的立繪`); }
+        if (art?.credit) box.append(make('small', 'art-credit', `插畫：${esc(art.credit)}`));
+      };
+      body.prepend(box);
+      paint();
+      const off = onArt((key) => { if (!box.isConnected || ui.modalKind !== kind) off(); else if (key === null || slotKeys(a).includes(key)) paint(); });
     };
+    initArt();
     this.watchFrames();
   }
 
@@ -122438,6 +122661,8 @@ class Jianghu {
     body.insertAdjacentHTML('beforeend', '<h3 class="sec">畫面與聲音</h3>');
     choice('場景', '上方的場景與戰鬥舞台；也可以按場景右下角的按鈕收合', 'open', onOff);
     choice('畫質', '純文字會完全關閉場景；華麗多了視差與更多粒子', 'quality', [['auto', '自動'], ['text', '純文字'], ['standard', '標準'], ['rich', '華麗']]);
+    const studio = make('button', '', '打開插畫室'); studio.type = 'button'; studio.addEventListener('click', () => this.room.open());
+    row('插畫', '替標題、主角與人物換上自己的插畫', studio);
     choice('人物', '立體人物會依場景的燈光打光；自動＝裝置有顯示卡加速時使用', 'figure', [['auto', '自動'], ['solid', '立體'], ['flat', '平面剪影']]);
     choice('收合普通攻防文字', '每回合收成一行「交手」，可點開看細節', 'merge', onOff);
     choice('首領登場', '隨時可按任意鍵跳過', 'rite', [['auto', '播放'], ['off', '關閉']]);
@@ -122666,6 +122891,7 @@ const { createAmbience } = __require("gfx/stage/ambience.js");
 const { createLights } = __require("gfx/stage/lights.js");
 const { auraOf, createBossIntro, drawAura } = __require("gfx/stage/boss.js");
 const { paintPortrait } = __require("gfx/stage/portrait.js");
+const { artFor, onArt } = __require("gfx/stage/gallery.js");
 const { outfitOf } = __require("gfx/stage/wardrobe.js");
 const { LOOK_WASH } = __require("gfx/stage/looks.js");
 const { setInterior } = __require("gfx/stage/indoor.js");
@@ -123087,6 +123313,7 @@ function createStage({ client, settings, sound = null }) {
   }
 
   // 狀態列的頭像，與場景裡的主角同一身打扮
+  onArt(() => { avatar(); if (battle.on) drawBars(); wake(); });
   function avatar() { if (V.me?.name && client.face) paintPortrait(client.face, player(), WASH.player, narrow() ? 38 : 46); }
   // 進入新地區：題上地名
   const regionEl = el('div', { class: 'gfx-region', 'aria-hidden': 'true' });
@@ -123168,7 +123395,7 @@ function createStage({ client, settings, sound = null }) {
       if (d.scene) { V.scene = d.scene; V.actors = d.actors || []; }
       if (moved) { if (battle.on) { battle.on = false; battle.fightId = null; battle.onEnd(); } sparks.clear(); repaint('kept'); } else { layout(); wake(); }
     },
-    setActors(list) { V.actors = list; newFrame(); if (!battle.on) layout(); wake(); },
+    setActors(list) { V.actors = list; for (const a of list) if (a.rank === 'boss') artFor(a); /* 先載好，登場時才來得及 */ newFrame(); if (!battle.on) layout(); wake(); },
     // 換房後緊接著會送來天象：平移過場進行中就沿用已拍好的底，不要重拍而打斷鏡頭
     setSky(d) { V.sky = d; repaint(V.slide && V.fade < 1 ? 'kept' : true); },
     setVitals(d) { V.me = { ...V.me, ...d }; avatar(); if (battle.on) wake(); },
@@ -124472,6 +124699,7 @@ __defs["gfx/stage/boss.js"] = function (__exports, __require) {
 // 首領登場：舞台轉暗，巨大的身影逼近，題上頭銜與名號，然後切回戰鬥。
 // 演出期間只是把動畫佇列按住，引擎照跑；任意鍵或點擊立即結束。同一名首領這次開頁只完整演一次。
 const { splashCard } = __require("gfx/stage/splash.js");
+const { artFor } = __require("gfx/stage/gallery.js");
 const { armOf } = __require("gfx/stage/moves.js");
 const { clamp, ease, mix, rgba } = __require("gfx/stage/util.js");
 const { drawFigure, figureColors, POSES } = __require("gfx/stage/figures.js");
@@ -124510,8 +124738,8 @@ function createBossIntro() {
       ctx.globalAlpha = show * (1 - out);
       ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, w, h);
       // 立繪只畫一次，登場時緩緩推近
-      const human = isHuman(a.shape) || a.look, key = `${Math.round(w)}x${Math.round(h)}`;
-      if (human && cur.art === undefined || cur.key !== key) { cur.key = key; cur.art = human ? splashCard({ ...a, rank: null, weapon: a.arm ? armOf(a.arm) : null }, w, h, { cx: w * (slim ? 0.72 : 0.7), tall: h * 1.72, foot: h * 1.86 }) : null; }
+      const human = isHuman(a.shape) || a.look, ill = artFor(a), key = `${Math.round(w)}x${Math.round(h)}${ill ? ill.v : ''}`;
+      if (cur.key !== key) { cur.key = key; cur.art = human || ill ? splashCard({ ...a, rank: null, weapon: a.arm ? armOf(a.arm) : null }, w, h, { cx: w * (slim ? 0.72 : 0.7), tall: h * 1.72, foot: h * 1.86, art: ill, tx: slim ? 0.72 : 0.7, ty: 0.36, big: 0.3 }) : null; }
       if (cur.art) {
         const z = 1.02 + 0.06 * (t / INTRO_MS), px = w * 0.7;
         ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.drawImage(cur.art, px - px * z + (1 - ease(clamp(t / 600, 0, 1))) * w * 0.08, h * 0.5 - h * 0.5 * z, w * z, h * z); ctx.restore();
@@ -124576,6 +124804,7 @@ __defs["gfx/stage/portrait.js"] = function (__exports, __require) {
 // 頭像：把同一個人物的繪圖放大到胸像，圓框襯底。側欄與戰鬥血條共用，外觀永遠與場景一致。
 const { drawFigure, figureColors, isSculpted, POSES } = __require("gfx/stage/figures.js");
 const { topOf } = __require("gfx/stage/battle.js");
+const { artFor } = __require("gfx/stage/gallery.js");
 const { skyPalette } = __require("gfx/stage/palette.js");
 const { mix, rgba } = __require("gfx/stage/util.js");
 
@@ -124584,17 +124813,25 @@ const pose = { ...POSES.idle, arm: 0.05 };
 function paintPortrait(canvas, a, wash, px) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), n = Math.round(px * dpr);
   const key = JSON.stringify([a.name, a.shape, a.look, a.female, a.tier, a.realm, a.cast, a.sect, a.traits?.id, a.hostile, wash, n]);
-  const solid = isSculpted(a);
-  if (canvas.dataset.k === key + solid) return;
-  canvas.dataset.k = key + solid; canvas.width = canvas.height = n; canvas.style.width = canvas.style.height = `${px}px`;
+  const solid = isSculpted(a), art = artFor(a), seal = `${key}${solid}${art ? `${art.v}|${art.fx}|${art.fy}|${art.face}` : ''}`;
+  if (canvas.dataset.k === seal) return;
+  canvas.dataset.k = seal; canvas.width = canvas.height = n; canvas.style.width = canvas.style.height = `${px}px`;
   const x = canvas.getContext('2d'), r = n / 2;
   x.beginPath(); x.arc(r, r, r - dpr, 0, Math.PI * 2); x.save(); x.clip();
   const g = x.createRadialGradient(r, r * 0.8, 0, r, r, r * 1.2); g.addColorStop(0, mix(wash, '#1a2a2a', 0.45)); g.addColorStop(1, '#0c1413'); x.fillStyle = g; x.fillRect(0, 0, n, n);
+  if (art) { // 有插畫：裁臉
+    const side = art.face * art.h * 1.75; x.imageSmoothingQuality = 'high';
+    x.drawImage(art.img, art.fx * art.w - side / 2, art.fy * art.h - side * 0.48, side, side, 0, 0, n, n);
+    x.restore(); ringOf(x, a, r, dpr); return;
+  }
   const human = (a.shape || 'human') === 'human' || a.look, tall = topOf({ ...a, rank: null });
   // 人像取頭肩，妖獸取全身
   const size = human ? n * (a.look ? 2 : solid ? 3.7 : 2.7) : (n * 0.72) / Math.max(0.72, tall), y = human ? n * 0.55 + size * (solid ? 0.95 : 0.81) : r + (size * tall) / 2;
   drawFigure(x, { ...a, uid: `臉${a.uid ?? a.name}`, realm: 0, rank: null, weapon: null, arm: null }, { x: r - (human ? n * 0.02 : n * 0.06), y, size, pose, colors: figureColors(DAY, wash, { hostile: a.hostile }), t: 0, shadow: false });
   x.restore();
+  ringOf(x, a, r, dpr);
+}
+function ringOf(x, a, r, dpr) {
   x.strokeStyle = a.hostile ? '#c26a52' : '#c9a75c'; x.lineWidth = 1.6 * dpr; x.stroke();
   x.beginPath(); x.arc(r, r, r - 3.4 * dpr, 0, Math.PI * 2); x.strokeStyle = rgba('#f4e3b4', 0.25); x.lineWidth = dpr * 0.8; x.stroke();
 }
@@ -124664,6 +124901,202 @@ function createFightLog({ client, settings, out }) {
 }
 
 Object.defineProperty(__exports, "createFightLog", { enumerable: true, get: () => createFightLog });
+};
+__defs["gfx/artroom.js"] = function (__exports, __require) {
+// 插畫室：替標題、主角與任何人物換上自己的插畫。圖存在這個瀏覽器，也可以打包帶走。
+const { $, esc } = __require("gfx/dom.js");
+const { artByKey, DEFAULT, dropArt, exportPack, filled, importPack, onArt, ownCount, putArt, slotState, tuneArt } = __require("gfx/stage/gallery.js");
+const { briefOf, fixedSlots } = __require("gfx/stage/brief.js");
+const { splashCard } = __require("gfx/stage/splash.js");
+
+const make = (tag, cls = '', html = '') => { const n = document.createElement(tag); if (cls) n.className = cls; if (html) n.innerHTML = html; return n; };
+const button = (label, fn, cls = '') => { const b = make('button', cls, esc(label)); b.type = 'button'; b.addEventListener('click', fn); return b; };
+const ACCEPT = 'image/webp,image/png,image/jpeg,image/avif';
+const pickFile = (accept, fn) => { const i = make('input'); i.type = 'file'; i.accept = accept; i.addEventListener('change', () => i.files[0] && fn(i.files[0])); i.click(); };
+
+class ArtRoom {
+  constructor(ui, game) { this.ui = ui; this.game = game; this.find = ''; this.only = false; }
+
+  slots() {
+    this.fixed ||= fixedSlots((id) => this.game.world.protos.get(id));
+    const known = new Set(this.fixed.map((s) => s.key));
+    return [...this.fixed, ...filled().filter((k) => !known.has(k)).map((key) => ({ key, group: '其他人物', note: '', actor: { name: key, shape: 'human', kind: 'npc' }, brief: '' }))];
+  }
+
+  async run(fn, ok) {
+    try { const v = await fn(); if (ok) this.ui.toast(typeof ok === 'function' ? ok(v) : ok, 'good'); return true; } catch (e) { this.ui.toast(e?.name === 'QuotaExceededError' ? '瀏覽器的空間不夠了，請先拿掉幾張圖。' : e?.message || '圖片存不進去。', 'warn'); return false; }
+  }
+
+  // ---------- 總覽 ----------
+  open() {
+    const body = this.ui.showModal('插畫室', 'art');
+    $('.modal-box').classList.add('wide');
+    this.off?.(); this.off = null;
+    body.append(make('p', 'art-help', '替標題、主角或人物放上自己的插畫，遊戲會用在標題、首領登場、立繪與頭像；沒放的照舊由遊戲繪製。圖存在這個瀏覽器裡，清除瀏覽資料會一起消失，請記得匯出備份。'));
+    const bar = make('div', 'btnrow art-bar'), find = make('input');
+    Object.assign(find, { type: 'search', placeholder: '找人物', value: this.find }); find.setAttribute('aria-label', '找人物');
+    const only = button('只看已放圖的', () => { this.only = !this.only; paint(); });
+    bar.append(find, only, button('匯出插畫包', () => this.export()), button('匯入插畫包', () => pickFile('.json,application/json', async (f) => { if (await this.run(() => importPack(f), (n) => `收進 ${n} 張插畫。`)) this.open(); })));
+    const list = make('div', 'art-list');
+    const paint = () => {
+      only.setAttribute('aria-pressed', String(this.only)); only.classList.toggle('primary', this.only);
+      list.replaceChildren();
+      let group = '';
+      for (const s of this.slots()) {
+        const st = slotState(s.key);
+        if ((this.only && !st) || (this.find && !`${s.key}${s.note}`.includes(this.find))) continue;
+        if (s.group !== group) { group = s.group; list.append(make('h3', 'sec', esc(group))); }
+        const b = button('', () => this.edit(s, () => this.open()), `art-slot${st ? ' on' : ''}`);
+        b.innerHTML = `<span class="art-thumb"></span><b>${esc(s.key)}</b><small>${esc(st ? (st.own ? '自己放的' : '網站內建') : s.note || '未放圖')}</small>`;
+        const art = st && artByKey(s.key); if (art) $('.art-thumb', b).append(thumb(art));
+        list.append(b);
+      }
+      if (!list.children.length) list.append(make('p', 'muted', this.only ? '還沒有放任何插畫。' : '找不到這個人物。'));
+    };
+    find.addEventListener('input', () => { this.find = find.value.trim(); paint(); });
+    body.append(bar, list);
+    paint();
+    this.off = onArt(() => { if (list.isConnected) paint(); else { this.off?.(); this.off = null; } });
+  }
+
+  async export() {
+    if (!ownCount()) { this.ui.toast('還沒有自己放的插畫可以匯出。', 'warn'); return; }
+    await this.run(async () => {
+      const url = URL.createObjectURL(await exportPack()), a = make('a'); a.href = url; a.download = '壬申羅盤令-插畫包.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }, '已匯出插畫包。');
+  }
+
+  // 從人物身上打開：不在固定名單裡的也可以放
+  forActor(a, info, back) {
+    const s = this.slots().find((x) => x.key === a.name || (a.kind === 'player' && x.key === `主角${a.female ? '女' : '男'}`));
+    this.edit(s && (s.group !== '其他人物') ? s : { key: a.name, note: info.title || '', actor: a, brief: briefOf(a, info) }, back);
+  }
+
+  // ---------- 單一欄位 ----------
+  edit(slot, back) {
+    const body = this.ui.showModal(slot.key, 'art-edit'), st = slotState(slot.key);
+    $('.modal-box').classList.add('wide');
+    this.off?.(); this.off = null;
+    const top = make('div', 'btnrow'); top.append(button('← 返回', () => back?.()));
+    body.append(top);
+    const take = async (f) => { if (await this.run(() => putArt(slot.key, f, st || DEFAULT), '插畫放好了。')) this.edit(slot, back); };
+    const cols = make('div', 'art-cols'), left = make('div'), right = make('div');
+    const drop = make('div', 'art-drop'); drop.tabIndex = 0; drop.setAttribute('role', 'group'); drop.setAttribute('aria-label', '插畫放置區');
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); }); drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer?.files?.[0]; if (f) take(f); });
+    body.onpaste = (e) => { const f = this.ui.modalKind === 'art-edit' && [...(e.clipboardData?.files || [])].find((x) => x.type.startsWith('image/')); if (f) { e.preventDefault(); take(f); } };
+    left.append(drop);
+    const acts = make('div', 'btnrow'); acts.append(button(st ? '換一張圖' : '選擇圖檔', () => pickFile(ACCEPT, take), 'primary'));
+    if (st?.own) acts.append(button('拿掉這張圖', async () => { if (await this.run(() => dropArt(slot.key), '已恢復原本的樣子。')) this.edit(slot, back); }));
+    left.append(acts);
+    if (!st) drop.append(make('p', '', '把圖拖進來、貼上，或按下方按鈕選擇<br><small>WebP、PNG、JPG、AVIF；去背的 PNG 會自動配上夜空與劍氣</small>'));
+    else this.tuner(slot, st, drop, left, right);
+    if (slot.brief) {
+      const t = make('textarea', 'art-brief'); t.readOnly = true; t.rows = 9; t.value = slot.brief; t.setAttribute('aria-label', '繪圖說明');
+      right.append(make('h3', 'sec', '繪圖說明'), make('p', 'muted', '交給畫師，或貼進繪圖工具。'), t, button('複製說明', async () => { try { await navigator.clipboard.writeText(t.value); } catch { t.select(); document.execCommand('copy'); } this.ui.toast('已複製。', 'good'); }));
+    }
+    cols.append(left, right); body.append(cols);
+  }
+
+  // 圈出臉的位置與大小，旁邊即時看到各處的裁切
+  tuner(slot, st, drop, left, right) {
+    const cur = { fx: st.fx, fy: st.fy, face: st.face, credit: st.credit }, stage = make('div', 'art-stage'), ring = make('div', 'art-ring'), views = make('div', 'art-views');
+    ring.tabIndex = 0; ring.setAttribute('role', 'slider'); ring.setAttribute('aria-label', '臉的位置，用方向鍵微調');
+    drop.append(stage); let art = null;
+    const place = () => { if (!art) return; const r = stage.getBoundingClientRect(), d = cur.face * r.height * 1.25; Object.assign(ring.style, { left: `${cur.fx * 100}%`, top: `${cur.fy * 100}%`, width: `${d}px`, height: `${d}px` }); ring.setAttribute('aria-valuetext', `橫 ${Math.round(cur.fx * 100)}%，直 ${Math.round(cur.fy * 100)}%`); };
+    const preview = () => {
+      if (!art) return;
+      const a = { ...art, ...cur }, who = slot.actor || { name: '沈', kind: 'player', shape: 'human', tier: 4, realm: 4 }, tall = slot.key === '標題直', title = /^標題/.test(slot.key);
+      const shots = title ? [[tall ? '手機標題' : '電腦標題', tall ? 180 : 420, tall ? 390 : 263, tall ? { tx: 0.55, ty: 0.2, big: 0.12 } : { tx: 0.72, ty: 0.26, big: 0.15 }]] : [['立繪', 420, 218, {}], ['登場', 420, 178, { tx: 0.7, ty: 0.36, big: 0.3 }]];
+      views.replaceChildren(...shots.map(([label, w, h, o]) => { const f = make('figure'), cv = splashCard({ ...who, rank: null, weapon: null }, w, h, { cx: w * 0.62, tall: h * 1.62, foot: h * 1.78, ...o, art: a }); if (cv) f.append(cv); f.append(make('figcaption', '', label)); return f; }));
+      if (!title) { const f = make('figure', 'art-face'); f.append(thumb(a, 72), make('figcaption', '', '頭像')); views.append(f); }
+    };
+    let timer = 0; const changed = (keep = true) => { place(); clearTimeout(timer); timer = setTimeout(() => { preview(); if (keep) this.run(() => tuneArt(slot.key, cur)); }, 160); };
+    const show = () => { if (art) return true; art = artByKey(slot.key); if (!art) return false; const cv = make('canvas'); const k = Math.min(1, 900 / Math.max(art.w, art.h)); cv.width = art.w * k; cv.height = art.h * k; cv.getContext('2d').drawImage(art.img, 0, 0, cv.width, cv.height); stage.style.aspectRatio = `${art.w} / ${art.h}`; stage.append(cv, ring); requestAnimationFrame(() => { place(); preview(); }); return true; };
+    if (!show()) { stage.append(make('p', '', '載入中…')); this.off = onArt((k) => { if (k === slot.key && !art) { stage.replaceChildren(); show(); } }); }
+    const move = (e) => { const r = stage.getBoundingClientRect(); cur.fx = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); cur.fy = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)); changed(); };
+    stage.addEventListener('pointerdown', (e) => { if (!art) return; e.preventDefault(); try { stage.setPointerCapture(e.pointerId); } catch { /* 有的裝置不支援 */ } move(e); stage.onpointermove = move; });
+    for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, () => { stage.onpointermove = null; });
+    ring.addEventListener('keydown', (e) => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (!d) return; e.preventDefault(); e.stopPropagation(); cur.fx = Math.max(0, Math.min(1, cur.fx + d[0] * 0.01)); cur.fy = Math.max(0, Math.min(1, cur.fy + d[1] * 0.01)); changed(); });
+    const size = make('input'); Object.assign(size, { type: 'range', min: 3, max: 60, step: 0.5, value: cur.face * 100 }); size.addEventListener('input', () => { cur.face = size.value / 100; changed(); });
+    const by = make('input'); Object.assign(by, { type: 'text', maxLength: 60, value: cur.credit, placeholder: '例如畫師名字' }); by.addEventListener('input', () => { cur.credit = by.value.trim(); changed(); });
+    const field = (label, input) => { const l = make('label', 'art-field', `<span>${esc(label)}</span>`); l.append(input); return l; };
+    left.append(make('p', 'muted', '拖動圓圈對準臉，再調整大小，讓圓圈剛好框住整張臉。'), field('臉的大小', size), field('作者（會顯示在圖上）', by));
+    right.append(make('h3', 'sec', '遊戲裡的樣子'), views);
+  }
+}
+
+function thumb(art, px = 56) {
+  const c = make('canvas'), n = px * 2; c.width = c.height = n; const side = art.face * art.h * 1.75, x = c.getContext('2d');
+  x.fillStyle = '#12232c'; x.fillRect(0, 0, n, n); x.imageSmoothingQuality = 'high'; x.drawImage(art.img, art.fx * art.w - side / 2, art.fy * art.h - side * 0.48, side, side, 0, 0, n, n);
+  return c;
+}
+
+Object.defineProperty(__exports, "ArtRoom", { enumerable: true, get: () => ArtRoom });
+};
+__defs["gfx/stage/brief.js"] = function (__exports, __require) {
+// 繪圖說明：把遊戲裡的外貌描述與選角設計寫成一段話，交給畫師或繪圖工具。
+const { CAST } = __require("gfx/stage/cast.js");
+const { outfitOf } = __require("gfx/stage/wardrobe.js");
+const { cleanName } = __require("gfx/stage/gallery.js");
+
+const HAT = { loose: '披散長髮', tail: '高束馬尾、金冠束髮', long: '長髮披背、細金額飾', mane: '蓬亂狂放的長髮', futou: '軟腳幞頭', jade: '小金冠束髮', dragon: '龍紋金冠', phoenix: '羽狀華冠', lotus: '蓮花冠', flower: '挽髻，鬢邊簪紅花', ringlet: '雙髻，金環束髮', turban: '纏頭巾', hood: '兜帽', nun: '尼帽', buddha: '五佛冠', dish: '光頭，頭頂微陷', silver: '銀飾頭冠', pearl: '綴明珠的帽子', horned: '帶角的頭盔', veilhat: '垂紗帷帽', knot: '束髮髻', band: '髮帶束髮', bald: '光頭', bamboo: '斗笠', helmet: '紅纓頭盔', cap: '小帽', official: '烏紗帽', crown: '髮冠', pins: '盤髻，插髮簪', buns: '兩個小髻', scarf: '頭巾' };
+const BUILD = { big: '魁梧', thin: '修長清瘦', round: '圓胖', bent: '年邁微駝', small: '矮小', girl: '八九歲女童的身形' };
+const BEARD = { 1: '短鬚', 2: '長白鬚', 3: '三綹長鬚', 4: '兩撇小鬍子', 5: '濃密虯髯' };
+const ITEM = { sword: '背負長劍', twin: '背負一刀一劍', heavy: '背負無鋒的玄鐵重劍', bow: '背負大弓與箭囊', biggourd: '背著朱紅大葫蘆', chest: '背著藥箱', books: '背著書箱', qin: '背著古琴', wheels: '背後五枚金屬輪', flag: '背插鏢旗', banner: '背插長旗', umbrella: '背著油紙傘', gourd: '腰掛酒葫蘆', flute: '腰插玉簫', keys: '腰掛一串鑰匙', jade: '腰繫玉佩', token: '腰掛令牌', beads: '佛珠', bagua: '腰掛八卦鏡', flame: '腰繫火焰令', snake: '腰纏小蛇', ring: '腰繫金環', pouch: '腰掛藥囊', dagger: '腰插匕首', tassel: '腰垂流蘇', coin: '腰掛銅錢', bell: '腰掛銀鈴',
+  fan: '手持摺扇', featherfan: '手搖鵝毛羽扇', palmfan: '手拿蒲扇', whisk: '手執拂塵', broom: '手握竹掃帚', cane: '拄著拐杖', pole: '抱著長棍', greenstaff: '手持翠綠竹棒', snakestaff: '手持雙蛇纏繞的鐵杖', yoke: '肩挑兩籃貨物', branch: '拿著樹枝', needle: '拈著繡花針與紅線', cup: '拿著酒杯', drumstick: '拿著雞腿', camellia: '拈著茶花', flower: '拈著花', flameblade: '掌中燃著火焰刀', carving: '拿著木雕與小刀', dice: '拋著骰子', brush: '拿著毛筆', book: '捧著書卷', abacus: '拿著算盤', lantern: '提著燈籠', rod: '拿著釣竿', erhu: '拉著胡琴', hammer: '握著鐵錘', hoe: '扛著鋤頭' };
+const FLAG = [['cape', '披風'], ['fur', '毛皮領'], ['armor', '鎧甲'], ['collar', '高立領'], ['ribbon', '長飄帶'], ['streamer', '白色長綾'], ['patch', '衣服滿是補丁'], ['torn', '衣衫破損'], ['open', '衣襟敞開'], ['onearm', '右袖空垂，獨臂'], ['kirin', '左臂覆滿赤色麒麟鱗'], ['wolf', '胸口狼頭刺青'], ['chain', '腕上斷鍊'], ['scar', '右頰刀疤'], ['blind', '雙目失明、閉著眼'], ['urna', '額間紅色佛印'], ['pale', '膚色蒼白'], ['horn', '頭生雙角'], ['spikes', '內穿軟猬甲']];
+const MASK = { veil: '白綢面幕遮住下半臉', half: '半截面具', ice: '冰晶面具', cloth: '蒙面布' };
+
+// 色碼 → 說得出口的顏色
+function colorName(hex) {
+  const n = parseInt(String(hex).slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, hi = Math.max(r, g, b), lo = Math.min(r, g, b), l = (hi + lo) / 510, s = hi === lo ? 0 : (hi - lo) / (255 - Math.abs(hi + lo - 255));
+  if (l > 0.86) return s < 0.35 ? '白' : '極淺的素色'; if (l < 0.14) return '玄黑'; if (s < 0.13) return l > 0.6 ? '淺灰' : '深灰';
+  const d = hi - lo, h = 60 * (hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4), tone = l > 0.68 ? '淺' : l < 0.32 ? '深' : '';
+  return tone + (h < 16 || h >= 345 ? '紅' : h < 42 ? (l < 0.45 ? '褐' : '橙') : h < 66 ? '金黃' : h < 90 ? '黃綠' : h < 160 ? '綠' : h < 195 ? '青' : h < 250 ? '藍' : h < 295 ? '紫' : '紫紅');
+}
+const STYLE = '風格：東方仙俠遊戲主視覺的插畫，厚塗筆觸、半寫實五官、髮絲與布料細節清楚；冷色夜空或雲海為底，用一道發光的劍氣或靈光帶出動勢，金屬飾物有高光。';
+const RULE = '請畫成原創造型，不要模仿任何現有遊戲、動畫或真人演員的長相，也不要出現文字、標誌或浮水印。';
+const WIDE = '構圖：橫式 16:9，至少 1600×900。人物從頭到膝，臉在畫面上方三分之一、水平位置偏右約六到七成；左側三分之一留暗，之後會疊上名號。也可以只畫人物、背景透明的 PNG，遊戲會自動配上夜空與劍氣。';
+const TALL = '構圖：直式 9:16，至少 1080×1920。人物在畫面上半，臉約在由上往下兩成的位置；下半部留暗，之後會疊上標題與按鈕。';
+
+function look(a) {
+  const f = outfitOf(a), out = [];
+  out.push(`${a.female ? '女性' : '男性'}${BUILD[f.build] ? `，體型${BUILD[f.build]}` : ''}`);
+  out.push(`${f.white ? '白髮，' : f.hair ? `${colorName(f.hair)}色頭髮，` : '黑髮，'}${HAT[f.hat] || '束髮'}${f.beard && !a.female ? `，${BEARD[f.beard]}` : ''}`);
+  out.push(`${colorName(f.silk)}色${f.short ? '短打勁裝' : f.role === 'monk' ? '僧袍' : f.coat ? '戰袍' : '長袍'}，${colorName(f.trim)}色鑲邊`);
+  const more = [...FLAG.filter(([k]) => f[k]).map(([, t]) => t), MASK[f.mask], ITEM[f.back], ITEM[f.waist], ITEM[f.hold]].filter(Boolean);
+  if (more.length) out.push(more.join('、'));
+  return out.join('；');
+}
+// a：舞台用的人物資料；info：{ title, desc }
+function briefOf(a, { title = '', desc = '' } = {}) {
+  const who = a.kind === 'player' ? `遊戲主角（${a.female ? '女' : '男'}）${a.realm >= 4 ? '，已臻高深境界' : '，初入江湖的年輕俠客'}` : `${cleanName(a.name)}${title ? `（${cleanName(title)}）` : ''}`;
+  const extra = a.kind === 'player' ? '腰間圓形羅盤腰飾，金邊護肩與束袖，內襯白色百褶長衣。' : '';
+  return [`角色：${who}。`, desc ? `遊戲裡的描述：${cleanName(desc)}` : '', `造型要點：${look(a)}。${extra}`, STYLE, WIDE, RULE].filter(Boolean).join('\n');
+}
+const titleBrief = (tall) => [`標題主視覺（${tall ? '直式，手機用' : '橫式，電腦用'}）：武俠單機遊戲《壬申羅盤令》。一名持劍俠客立於夜色山巔，身後巨月，腰間懸著刻滿天干地支的黃銅羅盤，衣袂與長髮迎風。`, STYLE, tall ? TALL : WIDE.replace('從頭到膝', '大半身，姿勢有張力').replace(/也可以只畫.*$/, ''), RULE].join('\n');
+
+// 固定欄位：標題、主角、六十位要角。get(id) 回傳 { name, title, desc, gender }
+function fixedSlots(get) {
+  const hero = (female, realm) => ({ kind: 'player', name: '柳無名', shape: 'human', female, realm, tier: Math.min(4, realm) });
+  const list = [
+    { key: '標題', group: '標題與主角', note: '橫式，電腦標題畫面', brief: titleBrief(false) }, { key: '標題直', group: '標題與主角', note: '直式，手機標題畫面', brief: titleBrief(true) },
+    ...[['主角男', false, 0, '第一到第四境'], ['主角女', true, 0, '第一到第四境'], ['主角男-5', false, 4, '第五境起；沒放就沿用上面那張'], ['主角女-5', true, 4, '第五境起；沒放就沿用上面那張']].map(([key, f, r, note]) => ({ key, group: '標題與主角', note, actor: hero(f, r), brief: briefOf(hero(f, r)) })),
+  ];
+  for (const id of Object.keys(CAST)) {
+    const p = get(id);
+    if (!p) continue;
+    const actor = { name: cleanName(p.name), shape: 'human', kind: 'npc', female: p.gender === 'female', cast: id };
+    list.push({ key: actor.name, group: '要角', note: cleanName(p.title), actor, brief: briefOf(actor, p) });
+  }
+  return list;
+}
+
+Object.defineProperty(__exports, "colorName", { enumerable: true, get: () => colorName });
+Object.defineProperty(__exports, "briefOf", { enumerable: true, get: () => briefOf });
+Object.defineProperty(__exports, "titleBrief", { enumerable: true, get: () => titleBrief });
+Object.defineProperty(__exports, "fixedSlots", { enumerable: true, get: () => fixedSlots });
 };
 __defs["gfx/stage/data.js"] = function (__exports, __require) {
 // 江湖資料轉接：把文字版核心的房間、人物、天象與出招，整理成舞台看得懂的資料。

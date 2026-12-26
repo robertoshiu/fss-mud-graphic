@@ -242,7 +242,45 @@
 @media (max-width: 760px) { .wuxia .combat-bar .bt-actions { max-height: none; } }
 
 /* 立繪 */
-.wuxia .hero-art { display: block; width: calc(100% + 32px); margin: -14px -16px 12px; border-bottom: 1px solid var(--gold2); }
+.wuxia .hero-art { position: relative; margin: -14px -16px 12px; }
+.wuxia .hero-art canvas { display: block; width: 100%; height: auto; border-bottom: 1px solid var(--gold2); }
+.wuxia .hero-art .art-change { position: absolute; right: 10px; bottom: 10px; background: rgba(8, 14, 22, 0.72); }
+.wuxia .hero-art.bare { margin: 0 0 10px; text-align: right; }
+.wuxia .hero-art.bare .art-change { position: static; }
+.wuxia .art-credit { position: absolute; left: 12px; bottom: 12px; z-index: 1; padding: 2px 8px; border-radius: 4px; background: rgba(8, 14, 22, 0.6); color: #dfe6e6; font-size: 13px; }
+.wuxia .title-screen > .art-credit { position: fixed; left: auto; right: 14px; }
+
+/* 插畫室 */
+.wuxia .art-help { margin: 0 0 12px; max-width: 46em; line-height: 1.7; }
+.wuxia .art-bar { align-items: center; margin-bottom: 8px; }
+.wuxia .art-bar input { flex: 1 1 160px; max-width: 260px; }
+.wuxia .art-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.wuxia .art-list .sec, .wuxia .art-list > p { grid-column: 1 / -1; margin: 10px 0 2px; }
+.wuxia .art-slot { display: grid; grid-template-columns: 56px minmax(0, 1fr); grid-template-rows: auto auto; align-content: center; gap: 0 10px; padding: 8px; text-align: left; }
+.wuxia .art-slot b, .wuxia .art-slot small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wuxia .art-slot small { color: var(--dim); font-size: 13px; }
+.wuxia .art-slot.on { border-color: var(--gold2); }
+.wuxia .art-thumb { grid-row: 1 / 3; width: 56px; height: 56px; border-radius: 6px; overflow: hidden; background: rgba(255, 255, 255, 0.05); }
+.wuxia .art-thumb canvas, .wuxia .art-face canvas { display: block; width: 100%; height: 100%; }
+.wuxia .art-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 10px; align-items: start; }
+.wuxia .art-drop { display: grid; place-items: center; min-height: 220px; padding: 10px; border: 1.5px dashed var(--line); border-radius: 10px; text-align: center; line-height: 1.8; margin-bottom: 10px; }
+.wuxia .art-drop.over { border-color: var(--gold); background: rgba(230, 195, 106, 0.08); }
+.wuxia .art-stage { position: relative; max-width: 100%; max-height: 52vh; touch-action: none; cursor: crosshair; background: repeating-conic-gradient(#22323a 0 25%, #1a272e 0 50%) 0 0 / 20px 20px; }
+.wuxia .art-stage canvas { display: block; width: 100%; height: 100%; max-height: 52vh; object-fit: contain; }
+.wuxia .art-ring { position: absolute; transform: translate(-50%, -50%); border: 2px solid #ffd98a; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, 0.6), 0 0 0 9999px rgba(0, 0, 0, 0.28); clip-path: none; pointer-events: none; }
+.wuxia .art-stage { overflow: hidden; }
+.wuxia .art-field { display: grid; grid-template-columns: 11em minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 8px; min-height: 40px; }
+.wuxia .art-views { display: flex; flex-wrap: wrap; gap: 12px; }
+.wuxia .art-views figure { margin: 0; flex: 0 1 auto; }
+.wuxia .art-views canvas { display: block; max-width: 100%; height: auto; border-radius: 6px; width: 420px; }
+.wuxia .art-views .art-face canvas { width: 72px; height: 72px; border-radius: 50%; }
+.wuxia .art-views figcaption { color: var(--dim); font-size: 13px; margin-top: 4px; }
+.wuxia .art-brief { width: 100%; resize: vertical; font: 14px/1.7 var(--sans); margin-bottom: 8px; }
+@media (max-width: 759px) {
+  .wuxia .title-screen > .art-credit { top: 10px; bottom: auto; }
+  .wuxia .art-cols { grid-template-columns: minmax(0, 1fr); }
+  .wuxia .art-field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
 /* 直式標題：主角在上，文字與按鈕靠下 */
 @media (max-width: 759px) {
   .wuxia .title-screen.splash { place-items: end center; padding-bottom: 26px; }

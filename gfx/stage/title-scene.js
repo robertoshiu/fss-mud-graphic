@@ -7,6 +7,7 @@ import { createLights } from './lights.js';
 import { drawFigure, figureColors, POSES } from './figures.js';
 import { setInterior } from './indoor.js';
 import { drawSplash } from './splash.js';
+import { artByKey, onArt } from './gallery.js';
 import { sculptReady } from './sculpt/figure.js';
 
 const SCENE = { biome: 'mountain', feature: 'willow', seed: 12, qi: 'thin' };
@@ -40,21 +41,27 @@ export function createTitleScene(canvas, running) {
   // 有立體能力時改畫主視覺：巨月、羽劍與迎風的主角。畫一張較費工，依裝置速度決定多久更新一次
   let cost = 0, shown = -1e9;
   function splash() {
-    const slim = w < 760, wait = Math.max(60, cost * 3);
+    const slim = w < 760, art = slim ? artByKey('標題直', '標題') : artByKey('標題', '標題直'), wait = Math.max(60, cost * 3);
     if (t - shown < wait && t > 0 && shown > 0) return true;
     const t0 = performance.now();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const ok = drawSplash(ctx, w, h, { name: '沈', kind: 'player', shape: 'human', tier: 4, realm: 4 }, slim ? { t, cx: w * 0.58, tall: h * 0.58, foot: h * 0.68, mood: 'azure', px: dpr } : { t, cx: w * 0.73, tall: h * 1.0, foot: h * 1.13, mood: 'azure', px: dpr });
+    const ok = drawSplash(ctx, w, h, { name: '沈', kind: 'player', shape: 'human', tier: 4, realm: 4 }, slim ? { t, cx: w * 0.58, tall: h * 0.58, foot: h * 0.68, mood: 'azure', px: dpr, art, tx: 0.55, ty: 0.2, big: 0.12 } : { t, cx: w * 0.73, tall: h * 1.0, foot: h * 1.13, mood: 'azure', px: dpr, art, tx: 0.72, ty: 0.26, big: 0.15 });
     if (!ok) return false;
+    credit(art);
     const g = slim ? ctx.createLinearGradient(0, h * 0.24, 0, h * 0.5) : ctx.createLinearGradient(0, 0, w * 0.6, 0);
     g.addColorStop(slim ? 1 : 0, slim ? 'rgba(4,8,20,.9)' : 'rgba(4,8,20,.8)'); g.addColorStop(slim ? 0 : 1, 'rgba(4,8,20,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
     shown = t || 1; cost = cost ? cost * 0.7 + (performance.now() - t0) * 0.3 : performance.now() - t0;
     return true;
   }
 
+  // 插畫的作者名
+  let tag = null;
+  function credit(art) { const text = art?.credit ? `插畫：${art.credit}` : ''; if (!tag && text && canvas.parentElement) { tag = document.createElement('small'); tag.className = 'art-credit'; canvas.parentElement.append(tag); } if (tag && tag.textContent !== text) tag.textContent = text; }
+  onArt((k) => { if (k === null || /^標題/.test(k)) { shown = -1e9; if (running()) draw(); } });
+
   function draw() {
     if (!land) return;
-    const rich = sculptReady() && splash();
+    const rich = splash();
     canvas.parentElement?.classList.toggle('splash', rich);
     if (rich) return;
     const P = land.P, slim = w < 760, s = t / 1000;

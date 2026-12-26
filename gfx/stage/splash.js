@@ -5,6 +5,7 @@ import { POSES } from './figures.js';
 import { outfitOf } from './wardrobe.js';
 import { sculpt, sculptReady } from './sculpt/figure.js';
 import { rgb } from './sculpt/mesh.js';
+import { coverRect, standRect } from './gallery.js';
 
 const TAU = Math.PI * 2, { sin, cos, PI } = Math;
 // 色調：[夜空頂, 夜空底, 光, 亮光, 襯色]
@@ -74,7 +75,7 @@ function night(w, h, mood, cx, seed) {
 
 // 靜態立繪：角色面板、查看人物用。畫不出來（沒有立體能力）時回傳 null，由呼叫端維持原樣
 export function splashCard(a, w, h, o = {}) {
-  if (typeof document === 'undefined' || !sculptReady()) return null;
+  if (typeof document === 'undefined' || (!o.art && !sculptReady())) return null;
   const cv = document.createElement('canvas'), dpr = Math.min(2, window.devicePixelRatio || 1);
   cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
   const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -83,8 +84,14 @@ export function splashCard(a, w, h, o = {}) {
 
 let layer, soft;
 // 在 w×h 的畫面上畫主視覺；cx 為人物中心、tall 為人物全身高（可大於 h，取大半身）
-export function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot = h * 1.2, mood, stance, px = 1, still = false, back = true } = {}) {
-  if (!sculptReady()) return false;
+export function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32, foot = h * 1.2, mood, stance, px = 1, still = false, back = true, art = null, tx = 0.62, ty = 0.36, big = 0.26 } = {}) {
+  if (!art && !sculptReady()) return false;
+  // 有插畫：滿版圖直接鋪；去背圖取代人物，放進同一個夜空構圖
+  if (art && !art.cutout) {
+    const z = still ? 1 : 1.02 + 0.02 * sin(t * 0.00022), q = coverRect(art, w, h, { tx, ty, big: big * 0.8 });
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.clip(); ctx.translate(w * tx, h * ty); ctx.scale(z, z); ctx.translate(-w * tx, -h * ty); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.img, q.x, q.y, q.w, q.h); ctx.restore();
+    return true;
+  }
   const fit = outfitOf(a), M = mood || moodOf(fit), [, low, col, hot, acc] = MOODS[M], q = rng((fit.h || 7) + 11), k = tall / 100, T = still ? 900 : t;
   const pose = STANCES[stance || (a.weapon ? 'draw' : fit.hold ? 'hold' : a.female ? 'grace' : 'seal')];
   if (back) ctx.drawImage(night(Math.round(w * px), Math.round(h * px), M, cx * px, (fit.h || 7) + 3), 0, 0, w, h);
@@ -94,16 +101,21 @@ export function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32,
   flow(ctx, P([[-104, 104], [-60, 92], [-26, 112], [22, 124], [60, 104], [96, 116]]), k * 4.4, acc, hot, 0.6, q, 40);
   const bob = (i) => sin(T * 0.0012 + i * 1.9) * k * 1.6;
   plume(ctx, X(-58), Y(64) + bob(0), 0.36, k * 38, col, hot, 0.95); plume(ctx, X(46), Y(104) + bob(1), -0.5, k * 27, col, hot, 0.8); plume(ctx, X(-40), Y(112) + bob(2), 0.16, k * 22, col, hot, 0.65);
-  // 人物：月光在背、劍氣在側
-  const B = [-104, 10, 78, 142], scale = Math.min(2040 / (B[2] - B[0]), k * px), v3 = (c, s) => rgb(c).map((z) => z * s);
-  const light = { dir: [-0.55, 0.5, 0.72], key: v3(mix(hot, '#fff0dc', 0.72), 0.86), amb: v3(mix(low, '#9fb0d4', 0.55), 0.62), rim: v3(mix(hot, col, 0.3), 1.7), ink: v3('#070a14', 1), flash: 0 };
-  const r = sculpt({ ...a, weapon: a.weapon || null }, { ...fit, gesture: pose.rig.gesture || null }, { pose, dir: 1, scale, t: T, env: { stage: light }, box: B });
-  const iw = (B[2] - B[0]) * scale, ih = (B[3] - B[1]) * scale;
-  layer ||= document.createElement('canvas'); layer.width = Math.ceil(iw); layer.height = Math.ceil(ih); const L = layer.getContext('2d'); L.drawImage(r.canvas, 0, 0, iw, ih, 0, 0, iw, ih);
-  // 筆觸：冷暖罩色與下方沉入夜色
-  L.globalCompositeOperation = 'source-atop'; let g = L.createLinearGradient(0, ih * 0.5, 0, ih); g.addColorStop(0, rgba(low, 0)); g.addColorStop(1, rgba(mix(low, '#04060e', 0.3), 0.78)); L.fillStyle = g; L.fillRect(0, 0, iw, ih);
-  g = L.createLinearGradient(iw, 0, iw * 0.35, 0); g.addColorStop(0, rgba(col, 0.26)); g.addColorStop(1, rgba(col, 0)); L.globalCompositeOperation = 'source-atop'; L.fillStyle = g; L.fillRect(0, 0, iw, ih); L.globalCompositeOperation = 'source-over';
-  ctx.drawImage(layer, X(B[0]), Y(B[3]), (B[2] - B[0]) * k, (B[3] - B[1]) * k);
+  if (art) {
+    const q = standRect(art, w, h, { tx, ty, big });
+    ctx.save(); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(art.img, q.x, q.y + (still ? 0 : sin(T * 0.0009) * k * 0.4), q.w, q.h); ctx.restore();
+  } else {
+    // 人物：月光在背、劍氣在側
+    const B = [-104, 10, 78, 142], scale = Math.min(2040 / (B[2] - B[0]), k * px), v3 = (c, s) => rgb(c).map((z) => z * s);
+    const light = { dir: [-0.55, 0.5, 0.72], key: v3(mix(hot, '#fff0dc', 0.72), 0.86), amb: v3(mix(low, '#9fb0d4', 0.55), 0.62), rim: v3(mix(hot, col, 0.3), 1.7), ink: v3('#070a14', 1), flash: 0 };
+    const r = sculpt({ ...a, weapon: a.weapon || null }, { ...fit, gesture: pose.rig.gesture || null }, { pose, dir: 1, scale, t: T, env: { stage: light }, box: B });
+    const iw = (B[2] - B[0]) * scale, ih = (B[3] - B[1]) * scale;
+    layer ||= document.createElement('canvas'); layer.width = Math.ceil(iw); layer.height = Math.ceil(ih); const L = layer.getContext('2d'); L.drawImage(r.canvas, 0, 0, iw, ih, 0, 0, iw, ih);
+    // 筆觸：冷暖罩色與下方沉入夜色
+    L.globalCompositeOperation = 'source-atop'; let g = L.createLinearGradient(0, ih * 0.5, 0, ih); g.addColorStop(0, rgba(low, 0)); g.addColorStop(1, rgba(mix(low, '#04060e', 0.3), 0.78)); L.fillStyle = g; L.fillRect(0, 0, iw, ih);
+    g = L.createLinearGradient(iw, 0, iw * 0.35, 0); g.addColorStop(0, rgba(col, 0.26)); g.addColorStop(1, rgba(col, 0)); L.globalCompositeOperation = 'source-atop'; L.fillStyle = g; L.fillRect(0, 0, iw, ih); L.globalCompositeOperation = 'source-over';
+    ctx.drawImage(layer, X(B[0]), Y(B[3]), (B[2] - B[0]) * k, (B[3] - B[1]) * k);
+  }
   // 身前
   flow(ctx, P([[-100, 24], [-50, 40], [-14, 22], [26, 34], [62, 20], [104, 44]]), k * 4.6, col, hot, 0.8, q, 44);
   plume(ctx, X(54), Y(50) + bob(3), 2.86, k * 32, col, hot, 1); plume(ctx, X(-74), Y(34) + bob(4), -0.3, k * 26, col, hot, 0.85);
@@ -113,6 +125,6 @@ export function drawSplash(ctx, w, h, a, { t = 0, cx = w * 0.6, tall = h * 1.32,
   // 柔光：縮小再放大，只留亮部
   const bw = Math.max(8, Math.round(w / 7)), bh = Math.max(8, Math.round(h / 7)); soft ||= document.createElement('canvas'); soft.width = bw; soft.height = bh; const s = soft.getContext('2d'); s.imageSmoothingQuality = 'high'; const m = ctx.getTransform(); s.drawImage(ctx.canvas, m.e, m.f, w * m.a, h * m.d, 0, 0, bw, bh); s.globalCompositeOperation = 'multiply'; s.drawImage(soft, 0, 0); s.drawImage(soft, 0, 0);
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.34; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(soft, 0, 0, w, h); ctx.restore();
-  g = ctx.createRadialGradient(cx, h * 0.42, h * 0.4, cx, h * 0.5, Math.max(w, h) * 0.85); g.addColorStop(0, 'rgba(2,4,12,0)'); g.addColorStop(1, 'rgba(2,4,12,.72)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+  const g = ctx.createRadialGradient(cx, h * 0.42, h * 0.4, cx, h * 0.5, Math.max(w, h) * 0.85); g.addColorStop(0, 'rgba(2,4,12,0)'); g.addColorStop(1, 'rgba(2,4,12,.72)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   return true;
 }
