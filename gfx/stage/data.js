@@ -124,7 +124,7 @@ export function actorData(world, p, l, marks = {}) {
   const rank = l.rank === 'boss' || l.rank === 'elite' ? l.rank : null;
   const human = shape === 'human';
   return {
-    ref: `@${l.uid}`, uid: l.uid, name: plain(l.name).replace(/\([^)]*\)$/, ''), shape, female: l.gender === 'female',
+    ref: `@${l.uid}`, uid: l.uid, name: plain(l.name).replace(/\([^)]*\)$/, ''), shape, female: l.gender === 'female' || /師太|尼姑|比丘尼/.test(plain(l.name)),
     ...(human ? { arm: armCat(world, l), role: roleOf(l), ...(CAST[l.protoId] ? { cast: l.protoId } : { sect: sectOf(familyOf(l), plain(l.title)), traits: l.isPlayer ? null : traitsFor(l) }) } : {}),
     ...((rank || (human && LORD.test(plain(l.title)))) && l.title ? { title: plain(l.title).slice(0, 24) } : {}),
     rank, level: fightable && l.level ? l.level : null,

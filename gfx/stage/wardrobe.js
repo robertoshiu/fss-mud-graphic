@@ -69,6 +69,7 @@ export function outfitOf(a) {
     if (seen.white && !a.female && !o.beard && h % 2) o.beard = 2;
     if (seen.young) { o.white = false; o.beard = seen.beard || 0; if (o.build === 'bent') o.build = ''; }
   } else if (role === 'child' && seen.silk) o.silk = seen.silk;
+  if (o.hat === 'nun') o.beard = 0;
   if (a.female) {
     o.beard = 0;
     if (!['corpse', 'guard', 'robber', 'child'].includes(role) && MALE_HAT.includes(o.hat) && !(seen.hat === 'bald' || seen.hat === 'scarf')) o.hat = o.role === 'monk' ? 'nun' : HAIR_F[h % HAIR_F.length];

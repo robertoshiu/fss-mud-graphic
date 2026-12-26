@@ -116839,6 +116839,7 @@ Object.defineProperty(__exports, "createTitleScene", { enumerable: true, get: ()
 };
 __defs["gfx/stage/landscape.js"] = function (__exports, __require) {
 // 把一間房畫成多層離屏圖：0 天空、1 遠景、2 中景＋地標、3 近景。人物與粒子由 stage.js 疊在中近景之間。
+const { emboss } = __require("gfx/stage/sculpt/figure.js");
 const { rng, noise1 } = __require("gfx/stage/util.js");
 const { skyPalette } = __require("gfx/stage/palette.js");
 const { collectLights, ground, luminary, mist, paperTile, ridge, ridgeLine, sky: paintSky } = __require("gfx/stage/ink.js");
@@ -116867,25 +116868,27 @@ function paintLandscape({ w, h, dpr, scene, sky }) {
   const kit = (salt) => { const R = rng(seed + salt); return { P, R, noise: noise1(rng(seed + salt + 1)), gy, glow: P.night ? 1 : 0.18, biome: scene?.biome, pool: scene?.pool }; };
   paper ||= paperTile(rng(20261223));
 
+  // 山石、屋舍、樹木推出起伏，和立體人物同一盞燈；屋內由 indoor.js 只處理擺設
+  const solid = (x, rad, deep, fn) => (scene?.indoor && scene.biome === 'indoor' ? fn(x) : emboss(x, W, h, fn, { rad, deep, env: P, side: -0.5 }));
   let layers;
   const raw = collectLights(() => { layers = [
     make((x) => { const k = kit(1); paintSky(x, W, h, P); if (!scene?.indoor) luminary(x, W, h, P, sky?.shichen ?? 6, k.R); }),
-    make((x) => {
+    make((x) => solid(x, h * 0.03, 0.55, (x) => {
       const k = kit(2);
       if (FAR[scene?.biome]) { FAR[scene.biome](x, W, h, k); return; }
       ridge(x, W, h, ridgeLine(W, gy - h * 0.06, h * 0.62, k.R, k.noise, { peaks: 6, sharp: 1.3 }), P.depth(0.88), { fade: 0.72 });
       mist(x, W, gy - h * 0.24, h * 0.16, P.low, P.night ? 0.14 : 0.36, k.R, 6);
       ridge(x, W, h, ridgeLine(W, gy, h * 0.5, k.R, k.noise, { peaks: 5, sharp: 1.15 }), P.depth(0.7), { fade: 0.8, cun: Math.round(W * 0.16), R: k.R });
       mist(x, W, gy - h * 0.08, h * 0.14, P.low, P.night ? 0.18 : 0.44, k.R, 6);
-    }),
-    make((x) => {
+    })),
+    make((x) => solid(x, h * 0.02, 0.8, (x) => {
       const k = kit(3);
       painterOf(scene?.biome)(x, W, h, k);
       if (FLOOR[scene?.biome]) FLOOR[scene.biome](x, W, h, k);
       else ground(x, W, h, gy, P, k.R, k.noise);
       const f = FEATURES[scene?.feature];
       if (f) f(x, W, h, k, k.R() < 0.5 ? 0.13 : 0.87);
-    }),
+    })),
     make((x) => (FRONT[scene?.biome] || foreground)(x, W, h, kit(4))),
   ]; });
   // 換成畫面座標
@@ -116908,6 +116911,785 @@ Object.defineProperty(__exports, "PARALLAX", { enumerable: true, get: () => PARA
 Object.defineProperty(__exports, "MARGIN", { enumerable: true, get: () => MARGIN });
 Object.defineProperty(__exports, "GROUND", { enumerable: true, get: () => GROUND });
 Object.defineProperty(__exports, "paintLandscape", { enumerable: true, get: () => paintLandscape });
+};
+__defs["gfx/stage/sculpt/figure.js"] = function (__exports, __require) {
+// 立體人物：把選角資料（wardrobe.js 的 outfit）、姿態與光，變成一張打好光的圖。
+const { Clay, rgb } = __require("gfx/stage/sculpt/mesh.js");
+const { createKiln } = __require("gfx/stage/sculpt/render.js");
+const { head, pose3, scalp, wear } = __require("gfx/stage/sculpt/body.js");
+const { hairAndHat, holdings, carryings } = __require("gfx/stage/sculpt/gear.js");
+const { mix } = __require("gfx/stage/util.js");
+
+// 使用方式：auto 有顯示卡加速才用，solid 一律用，flat 一律畫平面
+let kiln, clay, mode = 'auto', slow = 0, fired = 0;
+function setSculpt(m) { if (m === mode) return; mode = m; kiln = undefined; slow = fired = 0; }
+const sculptMode = () => mode;
+// 量每一張花多久（前幾張含編譯，不算）。先降精細度，仍然太慢才退回平面（只在 auto 時）
+function sculptCost(ms) { if (++fired < 8) return; slow = slow ? slow * 0.92 + ms * 0.08 : ms; if (mode === 'auto' && fired > 60 && slow > 20) kiln = null; }
+// 站著不動的人多久更新一次：越慢的裝置間隔越長，六個人同時在場也只占用一小部分時間
+const idleGap = () => Math.max(130, Math.min(900, slow * 26));
+const finesse = () => (slow > 9 ? 0.7 : 1);
+function sculptReady() {
+  if (mode === 'flat' || typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (kiln === undefined) { try { kiln = createKiln(mode === 'auto'); clay ||= new Clay(); } catch (e) { console.warn('立體人物無法啟動，改用平面', e); kiln = null; } }
+  return !!kiln && kiln.ready;
+}
+
+const RICH = new Set(['lord', 'elder', 'demon', 'fairy', 'hero']);
+function paints(fit, o) {
+  const silk = fit.silk, trim = fit.trim, old = fit.white;
+  return {
+    silk, trim, rich: !fit.short && !fit.patch && !fit.torn && (RICH.has(fit.role) ? fit.role !== 'hero' || fit.tier > 0 : !!fit.cast || fit.collar || fit.cape),
+    under: mix(silk, '#2a2622', 0.62), inner: mix(mix(silk, trim, 0.35), '#efe6d2', 0.3), shirt: fit.role === 'demon' ? '#2a2430' : '#cbbfa6', belt: mix(trim, '#3a2618', 0.62), jade: fit.role === 'hero' ? '#6fb59a' : '#c2963f',
+    skin: fit.skin || (fit.role === 'corpse' ? '#8fa08e' : fit.pale ? '#e3c9b8' : o.female ? '#e8c4a6' : old ? '#d9b18c' : fit.build === 'big' ? '#c08a62' : '#d9ab83'),
+    hair: fit.hair || (old ? '#d9dcdd' : '#16141a'), plate: mix('#8b949c', silk, 0.28), gold: '#cf9f45', steel: '#cfd8de',
+  };
+}
+const v3 = (c, k) => rgb(c).map((x) => x * k);
+// env 由 figureColors 帶進來：天色與最近的燈
+function lightOf(env = {}, dir) {
+  const night = !!env.night, lit = env.lit, side = env.side || (lit ? 0 : -0.5);
+  const key = lit ? mix(night ? '#9fb4dc' : '#fff1d8', lit.color, Math.min(0.75, lit.k)) : night ? '#a9bce4' : '#fff0d4';
+  return { dir: [Math.max(-0.9, Math.min(0.9, side)) || -0.45, 0.62, 0.62], key: v3(key, night ? 0.84 + (lit ? lit.k * 0.42 : 0) : 0.88), amb: v3(mix(env.mid || '#8fa2b4', night ? '#3a4a78' : '#c4cedb', 0.5), night ? 0.62 : 0.47), rim: v3(night ? '#9fc0ff' : env.low || '#ffe9c4', night ? 0.7 : 0.5), ink: v3('#0b0d14', 1), flash: (env.flash || 0) * 0.8 };
+}
+
+const BOX = [-92, -12, 92, 138];
+// 轉身角度：平時四分之三側面對著鏡頭，出手時轉正側面，招式才看得清楚
+const yawOf = (p) => { const act = Math.min(1, Math.max(p.step - 0.1, Math.abs(p.arm - 0.12) * 0.9, Math.abs(p.lean) * 1.6)); return 0.98 - 0.5 * act; };
+
+// 捏塑與打光分開：前半段不需要 WebGL，測試也用得到
+const figureOf = (a, fit, pose, dir, t) => { const o = { female: a.female, weapon: a.weapon && a.weapon !== 'unarmed' ? a.weapon : null, out: a.out, t, kick: pose.kick, flip: dir < 0, hero: fit.role === 'hero' && fit.realm > 0 ? 1 : 0 }; o.hold = !o.weapon ? fit.hold || null : null; return o; };
+const shapeUp = (o, a, fit, pose) => ({ C: paints(fit, o), J: pose3(pose, fit, o) });
+function model(clay, o, fit, C, J) {
+  const on = wear(clay, J, fit, C, o), H = head(clay, J, fit, C, o);
+  hairAndHat(clay, J, fit, C, o, H, scalp);
+  holdings(clay, J, fit, C, o); carryings(clay, J, fit, C, o, on);
+}
+function mold(clay, a, fit, pose, { dir = 1, t = 0, q = 1 } = {}) { const o = figureOf(a, fit, pose, dir, t), { C, J } = shapeUp(o, a, fit, pose); clay.reset(q); model(clay, o, fit, C, J); return J; }
+
+function sculpt(a, fit, { pose, dir, scale, t = 0, env, box = BOX, still = false }) {
+  const o = figureOf(a, fit, pose, dir, t), { C, J } = shapeUp(o, a, fit, pose);
+  clay.reset((scale < 1.4 ? 0.46 : scale < 2.6 ? 0.6 : scale < 4.4 ? 0.8 : 1) * (scale < 4.4 ? finesse() : 1));
+  model(clay, o, fit, C, J);
+  const yaw = yawOf(pose) + (pose.turn || 0) * Math.PI;
+  kiln.fire(clay, { box, scale, yaw, dir, light: lightOf(env, dir), face: { female: a.female, old: fit.white, shut: fit.blind || (still ? false : (t + (fit.h % 4000)) % 4300 < 120), glow: fit.role === 'demon' || fit.glare, frown: fit.frown || fit.role === 'demon' || a.hostile, brow: v3(fit.white ? '#c9ccce' : fit.hair && !/^#[ef]/.test(fit.hair) ? fit.hair : '#1a171c', 1), lip: a.female ? [0.74, 0.2, 0.2] : [0.62, 0.32, 0.27] } });
+  // 揮擊殘影要的兩個點：踢腿看腳，兵器看刃的中段到尖端
+  const L = { sword: 62, blade: 58, staff: 62, spear: 76 }[o.weapon] || 0, along = (k) => [J.W1[0] + J.aim[0] * k, J.W1[1] + J.aim[1] * k, J.W1[2] + J.aim[2] * k];
+  const tip = pose.kick > 0.5 ? [[J.A1[0] * 0.6, J.A1[1], J.A1[2]], J.A1] : L ? [along(L * 0.35), along(L)] : null;
+  return { canvas: kiln.canvas, J, yaw, tip, verts: clay.n };
+}
+// 人物座標 → 圖上的單位座標（x 往前、y 往上）
+function project([f, u, r], yaw, tilt = 0.13) { const x = f * Math.cos(yaw) - r * Math.sin(yaw), z = f * Math.sin(yaw) + r * Math.cos(yaw); return [x, u * Math.cos(tilt) - z * Math.sin(tilt)]; }
+
+// 把一段平面的畫做成浮雕再貼回去。畫法 fn 照原本的座標畫；沒有立體能力時就直接畫
+let pad;
+function emboss(ctx, w, h, fn, { rad, deep, env = {}, side } = {}) {
+  if (!ctx.canvas || !sculptReady()) { fn(ctx); return; }
+  const m = ctx.getTransform(), W = Math.min(4096, Math.ceil(w * m.a)), H = Math.min(4096, Math.ceil(h * m.d));
+  pad ||= document.createElement('canvas');
+  pad.width = W; pad.height = H;
+  const g = pad.getContext('2d'); g.setTransform(m.a, 0, 0, m.d, 0, 0); fn(g);
+  const L = lightOf({ ...env, side }, 1), out = kiln.relief(pad, W, H, { rad: rad * m.a, deep, light: L });
+  if (out) ctx.drawImage(out, 0, 0, W, H, 0, 0, W / m.a, H / m.d); else fn(ctx);
+}
+
+Object.defineProperty(__exports, "setSculpt", { enumerable: true, get: () => setSculpt });
+Object.defineProperty(__exports, "sculptMode", { enumerable: true, get: () => sculptMode });
+Object.defineProperty(__exports, "sculptCost", { enumerable: true, get: () => sculptCost });
+Object.defineProperty(__exports, "idleGap", { enumerable: true, get: () => idleGap });
+Object.defineProperty(__exports, "sculptReady", { enumerable: true, get: () => sculptReady });
+Object.defineProperty(__exports, "lightOf", { enumerable: true, get: () => lightOf });
+Object.defineProperty(__exports, "BOX", { enumerable: true, get: () => BOX });
+Object.defineProperty(__exports, "mold", { enumerable: true, get: () => mold });
+Object.defineProperty(__exports, "sculpt", { enumerable: true, get: () => sculpt });
+Object.defineProperty(__exports, "project", { enumerable: true, get: () => project });
+Object.defineProperty(__exports, "emboss", { enumerable: true, get: () => emboss });
+};
+__defs["gfx/stage/sculpt/mesh.js"] = function (__exports, __require) {
+// 捏塑：即時產生曲面。每個零件都是一張 (u, v) 網格，座標為人物自己的軸：
+//   f 往前、u 往上、r 往鏡頭這一側；一個人約 100 單位高。
+const MAT = Object.freeze({ cloth: 0, skin: 1, metal: 2, hair: 3, face: 4, fur: 5, glow: 6, wood: 7, sheer: 8 });
+const PAT = Object.freeze({ none: 0, brocade: 1, scale: 2, linen: 3, border: 4 });
+const STRIDE = 14; // 位置 3、法線 3、顏色 3、uv 2、材質、遮蔽、紋樣
+const MAX = 60000;
+
+const rgbCache = new Map();
+function rgb(c) {
+  let v = rgbCache.get(c);
+  if (!v) {
+    if (c[0] === '#') { const n = parseInt(c.slice(1), 16); v = [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; } else { const m = c.match(/[\d.]+/g).map(Number); v = [m[0] / 255, m[1] / 255, m[2] / 255]; }
+    if (rgbCache.size > 3000) rgbCache.clear();
+    rgbCache.set(c, v);
+  }
+  return v;
+}
+
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mixv = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// 座標架：原點 o 與三軸 x（前）、y（上）、z（近側）
+const frame = (o = [0, 0, 0], x = [1, 0, 0], y = [0, 1, 0]) => { const X = norm(x), Z = norm(cross(X, y)), Y = cross(Z, X); return { o, x: X, y: Y, z: Z }; };
+const spot = (F, x, y, z) => [F.o[0] + F.x[0] * x + F.y[0] * y + F.z[0] * z, F.o[1] + F.x[1] * x + F.y[1] * y + F.z[1] * z, F.o[2] + F.x[2] * x + F.y[2] * y + F.z[2] * z];
+const dirOf = (F, x, y, z) => [F.x[0] * x + F.y[0] * y + F.z[0] * z, F.x[1] * x + F.y[1] * y + F.z[1] * z, F.x[2] * x + F.y[2] * y + F.z[2] * z];
+// 在架子裡再轉一個架子：先平移，再依序繞 z（俯仰）、y（左右）、x（側傾）
+function turn(F, [x, y, z], pitch = 0, yaw = 0, roll = 0) {
+  let X = F.x, Y = F.y, Z = F.z;
+  const rot = (A, B, a) => { const c = Math.cos(a), s = Math.sin(a); return [[A[0] * c + B[0] * s, A[1] * c + B[1] * s, A[2] * c + B[2] * s], [B[0] * c - A[0] * s, B[1] * c - A[1] * s, B[2] * c - A[2] * s]]; };
+  const o = spot(F, x, y, z);
+  if (pitch) [X, Y] = rot(X, Y, pitch);
+  if (yaw) [X, Z] = rot(X, Z, yaw);
+  if (roll) [Y, Z] = rot(Y, Z, roll);
+  return { o, x: X, y: Y, z: Z };
+}
+
+class Clay {
+  constructor() { this.v = new Float32Array(MAX * STRIDE); this.i = new Uint16Array(MAX * 6); this.reset(); }
+  // q：精細度。遠看時大張的曲面少切幾格
+  reset(q = 1) { this.q = q; this.n = 0; this.k = 0; this.F = frame(); this.p = [0, 0, 0]; }
+  // 一張曲面。fn(u, v, out) 把位置寫進 out；wrap 表示 u 方向首尾相接
+  sheet(nu, nv, fn, { color = '#888', mat = 0, wrap = false, F = null, ao = 1, pat = 0, uv = null, tint = null } = {}) {
+    if (this.q < 1) { if (nu >= 16) nu = Math.max(10, Math.round(nu * this.q)); if (nv >= 14) nv = Math.max(8, Math.round(nv * this.q)); }
+    const V = this.v, base = this.n, cols = nu + 1, rows = nv + 1;
+    if (base + cols * rows > MAX) return;
+    const c0 = rgb(color), out = [0, 0, 0], uvo = [0, 0], mc = typeof mat === 'function', ma = typeof ao === 'function', q0 = F && [F.o[0], F.x[0], F.y[0], F.z[0], F.o[1], F.x[1], F.y[1], F.z[1], F.o[2], F.x[2], F.y[2], F.z[2]];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const u = i / nu, v = j / nv, q = (base + j * cols + i) * STRIDE;
+      fn(u, v, out);
+      if (q0) { const x = out[0], y = out[1], z = out[2]; V[q] = q0[0] + q0[1] * x + q0[2] * y + q0[3] * z; V[q + 1] = q0[4] + q0[5] * x + q0[6] * y + q0[7] * z; V[q + 2] = q0[8] + q0[9] * x + q0[10] * y + q0[11] * z; } else { V[q] = out[0]; V[q + 1] = out[1]; V[q + 2] = out[2]; }
+      const c = tint ? tint(u, v) || c0 : c0;
+      V[q + 6] = c[0]; V[q + 7] = c[1]; V[q + 8] = c[2];
+      if (uv) { uv(u, v, uvo); V[q + 9] = uvo[0]; V[q + 10] = uvo[1]; } else { V[q + 9] = u; V[q + 10] = v; }
+      V[q + 11] = mc ? mat(u, v) : mat; V[q + 12] = ma ? ao(u, v) : ao; V[q + 13] = pat;
+    }
+    // 法線：相鄰點差分
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const row = base + j * cols, q = (row + i) * STRIDE, l = (row + (i > 0 ? i - 1 : wrap ? nu - 1 : 0)) * STRIDE, r = (row + (i < nu ? i + 1 : wrap ? 1 : nu)) * STRIDE, t = j > 0 ? q - cols * STRIDE : q, b = j < nv ? q + cols * STRIDE : q;
+      const ax = V[r] - V[l], ay = V[r + 1] - V[l + 1], az = V[r + 2] - V[l + 2], bx = V[b] - V[t], by = V[b + 1] - V[t + 1], bz = V[b + 2] - V[t + 2];
+      let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+      const L = Math.sqrt(x * x + y * y + z * z);
+      if (L > 1e-7) { x /= L; y /= L; z /= L; } else { x = 0; y = 1; z = 0; }
+      V[q + 3] = x; V[q + 4] = y; V[q + 5] = z;
+    }
+    const I = this.i; let k = this.k;
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * cols + i, b = a + 1, c = a + cols, d = c + 1; I[k++] = a; I[k++] = b; I[k++] = c; I[k++] = b; I[k++] = d; I[k++] = c; }
+    this.n += cols * rows; this.k = k;
+  }
+  // 橢球
+  ball(F, [x, y, z], [rx, ry, rz], o = {}) {
+    const n = o.seg || 12;
+    this.sheet(n, Math.max(6, n >> 1), (u, v, p) => { const a = u * Math.PI * 2, b = v * Math.PI, s = Math.sin(b); p[0] = x + Math.cos(a) * s * rx; p[1] = y + Math.cos(b) * ry; p[2] = z + Math.sin(a) * s * rz; }, { ...o, F, wrap: true });
+  }
+  // 車旋：輪廓 [[半徑, 高度], …]，繞 F 的 y 軸
+  lathe(F, prof, o = {}) {
+    const n = prof.length - 1, sq = o.flat || 1;
+    this.sheet(o.seg || 16, n, (u, v, p) => { const q = prof[Math.round(v * n)], a = u * Math.PI * 2; p[0] = Math.cos(a) * q[0]; p[1] = q[1]; p[2] = Math.sin(a) * q[0] * sq; }, { ...o, F, wrap: true });
+  }
+  // 沿曲線的管：pts 為控制點，rad(v) 回傳半徑或 [兩軸半徑]
+  tube(pts, rad, o = {}) {
+    const n = o.rows || Math.max(6, pts.length * 4), seg = o.seg || 8, path = curve(pts, n), up0 = o.up || [0, 0, 1];
+    let side = up0;
+    const fr = path.map((c, i) => { const t = norm(sub(path[Math.min(n, i + 1)], path[Math.max(0, i - 1)])); let s = sub(side, [t[0] * dot(side, t), t[1] * dot(side, t), t[2] * dot(side, t)]); if (Math.hypot(...s) < 0.05) s = cross(t, [0.3, 1, 0.2]); s = norm(s); side = s; return [c, s, cross(t, s)]; });
+    this.sheet(seg, n, (u, v, p) => { const [c, s, w] = fr[Math.round(v * n)], a = u * Math.PI * 2, q = rad(v, a), ra = Array.isArray(q) ? q[0] : q, rb = Array.isArray(q) ? q[1] : q, x = Math.cos(a) * ra, y = Math.sin(a) * rb; p[0] = c[0] + s[0] * x + w[0] * y; p[1] = c[1] + s[1] * x + w[1] * y; p[2] = c[2] + s[2] * x + w[2] * y; }, { ...o, F: null, wrap: true });
+  }
+  // 平面圖形推出厚度；中央鼓起 dome，刀劍就有劍脊
+  slab(F, pts, depth, o = {}) {
+    const n = pts.length, cx = pts.reduce((s, p) => s + p[0], 0) / n, cy = pts.reduce((s, p) => s + p[1], 0) / n, dome = o.dome || 0, [mx, my] = o.mid || [cx, cy];
+    for (const s of [1, -1]) this.sheet(n, 1, (u, v, p) => { const q = pts[Math.round(u * n) % n]; p[0] = v ? q[0] : o.ridge ? o.ridge(q)[0] : mx; p[1] = v ? q[1] : o.ridge ? o.ridge(q)[1] : my; p[2] = s * (v ? depth / 2 : depth / 2 + dome); }, { ...o, F });
+    this.sheet(n, 1, (u, v, p) => { const q = pts[Math.round(u * n) % n]; p[0] = q[0]; p[1] = q[1]; p[2] = (v - 0.5) * depth; }, { ...o, F });
+  }
+  box(F, [x, y, z], [a, b, c], o = {}) { this.slab(turn(F, [x, y, z]), [[-a, -b], [a, -b], [a, b], [-a, b]], c * 2, o); }
+  // 布條：沿曲線的薄片，wide(v) 為半寬，axis 為展開方向
+  strip(pts, wide, axis, o = {}) {
+    const n = o.rows || pts.length * 4, path = curve(pts, n);
+    this.sheet(o.cols || 2, n, (u, v, p) => { const c = path[Math.round(v * n)], w = (u - 0.5) * 2 * (typeof wide === 'function' ? wide(v) : wide), A = typeof axis === 'function' ? axis(v) : axis; p[0] = c[0] + A[0] * w; p[1] = c[1] + A[1] * w; p[2] = c[2] + A[2] * w; }, { ...o, F: null });
+  }
+}
+
+// 通過所有控制點的平滑曲線
+function curve(pts, n) {
+  const m = pts.length - 1, out = [];
+  if (m === 1) { for (let i = 0; i <= n; i++) out.push(mixv(pts[0], pts[1], i / n)); return out; }
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * m, k = Math.min(m - 1, Math.floor(t)), f = t - k, a = pts[Math.max(0, k - 1)], b = pts[k], c = pts[k + 1], d = pts[Math.min(m, k + 2)], f2 = f * f, f3 = f2 * f;
+    out.push([0, 1, 2].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * f + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * f2 + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * f3)));
+  }
+  return out;
+}
+
+
+Object.defineProperty(__exports, "MAT", { enumerable: true, get: () => MAT });
+Object.defineProperty(__exports, "PAT", { enumerable: true, get: () => PAT });
+Object.defineProperty(__exports, "rgb", { enumerable: true, get: () => rgb });
+Object.defineProperty(__exports, "add", { enumerable: true, get: () => add });
+Object.defineProperty(__exports, "sub", { enumerable: true, get: () => sub });
+Object.defineProperty(__exports, "dot", { enumerable: true, get: () => dot });
+Object.defineProperty(__exports, "cross", { enumerable: true, get: () => cross });
+Object.defineProperty(__exports, "norm", { enumerable: true, get: () => norm });
+Object.defineProperty(__exports, "mixv", { enumerable: true, get: () => mixv });
+Object.defineProperty(__exports, "smooth", { enumerable: true, get: () => smooth });
+Object.defineProperty(__exports, "frame", { enumerable: true, get: () => frame });
+Object.defineProperty(__exports, "spot", { enumerable: true, get: () => spot });
+Object.defineProperty(__exports, "dirOf", { enumerable: true, get: () => dirOf });
+Object.defineProperty(__exports, "turn", { enumerable: true, get: () => turn });
+Object.defineProperty(__exports, "Clay", { enumerable: true, get: () => Clay });
+Object.defineProperty(__exports, "curve", { enumerable: true, get: () => curve });
+Object.defineProperty(__exports, "STRIDE", { enumerable: true, get: () => STRIDE });
+};
+__defs["gfx/stage/sculpt/render.js"] = function (__exports, __require) {
+// 打光：把捏好的人物用 WebGL 算成一張圖，貼進水墨場景。
+// 光分三路：主光（隨場景的燈與天色）、環境光、背側的輪廓光；邊緣留一道墨線，暗部帶筆觸。
+const { STRIDE } = __require("gfx/stage/sculpt/mesh.js");
+
+const VS = `attribute vec3 p,n,c;attribute vec2 t;attribute vec3 m;uniform vec4 view;uniform vec4 cam;uniform float dir;varying vec3 N,C,W;varying vec2 T;varying vec3 M;
+vec3 look(vec3 q){float x=q.x*cam.x-q.z*cam.y,z=q.x*cam.y+q.z*cam.x;return vec3(x*dir,q.y*cam.z-z*cam.w,q.y*cam.w+z*cam.z);}
+void main(){vec3 w=look(p);N=look(n);C=c;T=t;M=m;W=p;gl_Position=vec4(w.x*view.x+view.z,w.y*view.y+view.w,-w.z*.004,1.);}`;
+const FS = `precision highp float;varying vec3 N,C,W;varying vec2 T;varying vec3 M;
+uniform vec3 key,keyC,amb,rimC,ink;uniform float rimS,flash,age,fem,px;uniform vec4 eye;uniform vec3 lip,brow;
+float h2(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y);}
+float seg(vec2 p,vec2 a,vec2 b){vec2 q=b-a;return length(p-a-q*clamp(dot(p-a,q)/dot(q,q),0.,1.));}
+void main(){
+ float mat=floor(M.x+.5),pat=floor(M.z+.5),alpha=1.;vec3 n=normalize(N);if(n.z<0.)n=-n;vec3 col=C;float ao=M.y,spec=0.,gloss=20.;
+ float grain=vn(W.xy*1.1+W.z*.7)*.6+vn(vec2(W.x+W.z,W.y*.35)*3.1)*.4;
+ if(mat<.5){ // 布：細褶、織紋、暗花
+  float w=vn(vec2((W.x-W.z)*.36+vn(W.xy*.1)*2.6,W.y*.1+3.)*1.5)-.5;n=normalize(n+vec3(w*.7,w*.2,0.));
+  if(pat>.5&&pat<1.5){vec2 g=vec2(T.x*5.,T.y*5.5);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-.5;q.x*=1.1;float r=length(q),an=atan(q.y,q.x);float f=smoothstep(.022,.008,abs(r-.3))+smoothstep(.02,.004,abs(r-.17-.06*cos(an*5.)))+smoothstep(.06,.04,r);col=mix(col,col*1.22+.035,clamp(f,0.,1.)*.5);}
+  if(pat>2.5&&pat<3.5){col*=.92+.16*step(.5,fract(W.y*1.5))*step(.5,fract((W.x+W.z)*1.5));}
+  if(pat>3.5){vec2 g=vec2(T.x*26.,T.y*3.);float f=smoothstep(.2,.1,abs(abs(fract(g.x)-.5)-.25*abs(sin(g.y*3.1))));col=mix(col,col*1.35+.06,f*.55);}
+  if(pat>1.5&&pat<2.5){vec2 g=vec2(T.x*26.,T.y*13.);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-vec2(.5,.95);float r=length(q*vec2(1.,.85));col*=mix(.45,1.1,smoothstep(.82,.55,r));n=normalize(n+vec3((fract(g.x)-.5)*.7,(.5-fract(g.y))*.8,0.));spec=.55;gloss=26.;}
+ }else if(mat<1.5){spec=.08;gloss=12.;col=mix(col,col*vec3(1.05,.88,.82),1.-ao);}
+ else if(mat<2.5){spec=1.;gloss=38.;if(pat>1.5){vec2 g=vec2(T.x*22.,T.y*9.);g.x+=mod(floor(g.y),2.)*.5;vec2 q=fract(g)-vec2(.5,.95);col*=mix(.4,1.1,smoothstep(.85,.55,length(q*vec2(1.,.85))));n=normalize(n+vec3((fract(g.x)-.5)*.6,(.5-fract(g.y))*.9,0.));}}
+ else if(mat<3.5){float s=vn(vec2(T.x*70.,T.y*3.))-.5;n=normalize(n+vec3(s*.8,0.,0.));col*=.86+.4*vn(vec2(T.x*46.,T.y*2.));spec=.42;gloss=14.;}
+ else if(mat<4.5){ // 臉：T 為臉上的座標（x 左右、y 上下，±1）
+  vec2 q=vec2(abs(T.x),T.y);float s=1.;
+  col=mix(col,col*vec3(1.06,.82,.76),.38*smoothstep(.34,.0,length((q-vec2(.44,-.2))*vec2(1.,1.3)))*(.5+fem*.7));
+  float sock=smoothstep(.3,.02,length((q-vec2(.34,.1))*vec2(.9,1.6)));col*=1.-.2*sock*(1.-fem*.3);
+  float lid=seg(q,vec2(.17,.055),vec2(.36,.105))*1.;lid=min(lid,seg(q,vec2(.36,.105),vec2(.55,.09+eye.y)));col*=.93+.1*smoothstep(-.5,.7,T.y);
+  float open=smoothstep(.012,.0,length((q-vec2(.355,.06))/vec2(.185,.062*eye.x+.0001))-1.);
+  if(eye.x>.1){col=mix(col,vec3(.93,.91,.87),open);float ir=length((q-vec2(.36,.065))/vec2(.078,.085));col=mix(col,eye.z>.5?vec3(1.,.62,.2):vec3(.1,.07,.07),open*smoothstep(1.05,.85,ir));col=mix(col,vec3(1.),open*smoothstep(.028,.012,length(q-vec2(.33,.09)))*.9);}
+  col=mix(col,vec3(.09,.06,.07),smoothstep(.034+fem*.008,.012,lid));
+  float br=min(seg(q,vec2(.15,.235-eye.w),vec2(.42,.31)),seg(q,vec2(.42,.31),vec2(.64,.235)));col=mix(col,brow,smoothstep(mix(.05,.032,fem),.016,br)*.92);
+  float m=seg(q,vec2(0.,-.475),vec2(.17,-.462));col=mix(col,lip,smoothstep(.075,.03,length((q-vec2(0.,-.475))*vec2(.36,1.)))*(.35+fem*.6));col=mix(col,vec3(.28,.1,.1),smoothstep(.022,.006,m)*.85);
+  col*=1.-.35*smoothstep(.05,.0,length((q-vec2(.075,-.23))*vec2(1.,1.5)));
+  if(age>.5){float wr=min(seg(q,vec2(.2,-.2),vec2(.33,-.46)),min(seg(vec2(q.x,abs(q.y-.52)),vec2(.0,.05),vec2(.36,.03)),seg(q,vec2(.24,-.04),vec2(.5,-.06))));col*=1.-.3*smoothstep(.03,.0,wr);}
+  spec=.1;gloss=14.;}
+ else if(mat<5.5){float s=vn(vec2(T.x*90.,T.y*16.));n=normalize(n+vec3(s-.5,s*.5-.2,0.));col*=.62+.62*s;}
+ else if(mat<6.5){gl_FragColor=vec4(C*(1.+.3*n.z),1.);return;}
+ else if(mat<7.5){col*=.82+.36*vn(vec2(T.x*5.,T.y*34.));spec=.2;gloss=20.;}
+ else{alpha=.5+.4*(1.-n.z);}
+ float d=dot(n,key),wrap=d*.5+.5;
+ float ramp=smoothstep(.34,.98,wrap+(grain-.5)*.12);ramp=mix(ramp,smoothstep(.5,.64,wrap+(grain-.5)*.14)*.86,.42); // 半寫實半筆觸
+ vec3 sh=amb*(.62+.38*(n.y*.5+.5));vec3 L=sh*ao+keyC*ramp*(.35+.65*ao);
+ vec3 o=col*L;vec3 H=normalize(key+vec3(0.,0.,1.));o+=keyC*spec*pow(max(dot(n,H),0.),gloss)*ao*(mat>1.5&&mat<2.5?1.2:.5);
+ if(mat>1.5&&mat<2.5)o+=col*.35*smoothstep(.2,.9,n.y)*amb;
+ float e=1.-n.z;o+=rimC*pow(e,2.6)*smoothstep(-.1,.8,n.x*rimS+n.y*.35)*ao*.95;
+ float line=smoothstep(.17,.05,n.z)*(mat>5.5&&mat<6.5?0.:1.);o=mix(o,ink,line*.72*alpha);
+ o=o/(1.+max(vec3(0.),o-.62)*.9);float lum=dot(o,vec3(.3,.59,.11));o=mix(vec3(lum),o,.86);o*=mix(.6,1.,smoothstep(-4.,34.,W.y)); // 腳邊沉進地面
+ o=mix(o,o*1.7+vec3(.3,.26,.2),flash);gl_FragColor=vec4(o*alpha,alpha);}`;
+
+// 浮雕：平面的畫（野獸、擺設、地標）依輪廓與明暗推出起伏，再用同一盞燈打光
+const RVS = `attribute vec3 p;varying vec2 T;void main(){T=p.xy*.5+.5;gl_Position=vec4(p.xy,0.,1.);}`;
+const RFS = `precision highp float;varying vec2 T;uniform sampler2D s;uniform vec2 px,part;uniform vec3 key,keyC,rimC;uniform float rad,deep;
+vec4 at(vec2 o){return texture2D(s,(T+o*px)*part);}
+float ht(vec2 o){vec4 c=at(o);return c.a*.72+dot(c.rgb,vec3(.3,.59,.11))*.55;}
+void main(){vec4 c=at(vec2(0.));if(c.a<.004){gl_FragColor=vec4(0.);return;}
+ vec2 g=vec2(0.);float near=0.;for(int i=0;i<14;i++){float a=float(i)*.4488;vec2 d=vec2(cos(a),sin(a));g+=d*ht(d*rad*.16)*1.1;g+=d*ht(d*rad*.45);g+=d*ht(d*rad)*.8;near+=at(d*rad*.8).a;}
+ vec3 n=normalize(vec3(-g*deep,1.6));float w=dot(n,key)*.5+.5;float r=mix(smoothstep(.36,.95,w),smoothstep(.52,.66,w),.35);
+ vec3 L=mix(vec3(.55,.58,.66),keyC*1.2,r);vec3 o=c.rgb*L*(.72+.28*near/14.);
+ o+=rimC*c.a*pow(1.-n.z,2.)*smoothstep(0.,.8,-n.x*sign(key.x)+n.y*.4)*.4;gl_FragColor=vec4(o,c.a);}`;
+
+// strict：只接受有硬體加速的環境
+function createKiln(strict = false) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  const gl = cv.getContext('webgl', { alpha: true, antialias: true, premultipliedAlpha: true, preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: strict });
+  if (!gl) return null;
+  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(o)); return o; };
+  let U, vb, ib, main, flat, FU, quad, tex, ok = false;
+  const init = () => {
+    const P = main = gl.createProgram(); gl.attachShader(P, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(P, sh(gl.FRAGMENT_SHADER, FS));
+    ['p', 'n', 'c', 't', 'm'].forEach((k, i) => gl.bindAttribLocation(P, i, k)); gl.linkProgram(P);
+    if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(P));
+    gl.useProgram(P); U = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (o[k] = gl.getUniformLocation(P, k))) });
+    vb = gl.createBuffer(); ib = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 2, 9], [4, 3, 11]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, o * 4); });
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); flat = null; ok = true;
+  };
+  const layout = () => { [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 2, 9], [4, 3, 11]].forEach(([i, n, o]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, gl.FLOAT, false, STRIDE * 4, o * 4); }); };
+  const initFlat = () => {
+    flat = gl.createProgram(); gl.attachShader(flat, sh(gl.VERTEX_SHADER, RVS)); gl.attachShader(flat, sh(gl.FRAGMENT_SHADER, RFS)); gl.bindAttribLocation(flat, 0, 'p'); gl.linkProgram(flat);
+    if (!gl.getProgramParameter(flat, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(flat));
+    const P = flat; FU = new Proxy({}, { get: (o, k) => (k in o ? o[k] : (o[k] = gl.getUniformLocation(P, k))) });
+    quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), gl.STATIC_DRAW);
+    tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR);
+  };
+  init();
+  cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ok = false; });
+  cv.addEventListener('webglcontextrestored', init);
+  return {
+    canvas: cv,
+    get ready() { return ok; },
+    // 把一張透明底的畫做成浮雕；src 的左上 w×h 為畫的範圍
+    relief(src, w, h, { rad, deep = 0.9, light }) {
+      if (w > 4096 || h > 4096) return null;
+      if (!flat) initFlat();
+      if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
+      gl.useProgram(flat); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+      gl.viewport(0, cv.height - h, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, cv.height - h, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      const L = Math.hypot(...light.dir); gl.uniform3f(FU.key, light.dir[0] / L, light.dir[1] / L, light.dir[2] / L); gl.uniform3fv(FU.keyC, light.tone || [1, 0.97, 0.9]); gl.uniform3fv(FU.rimC, light.rim);
+      gl.uniform2f(FU.px, 1 / w, 1 / h); gl.uniform2f(FU.part, 1, 1); gl.uniform1f(FU.rad, rad); gl.uniform1f(FU.deep, deep);
+      gl.bindBuffer(gl.ARRAY_BUFFER, quad); for (let i = 1; i < 5; i++) gl.disableVertexAttribArray(i); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      gl.useProgram(main); gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); layout();
+      return cv;
+    },
+    // box：圖要涵蓋的範圍（單位）；scale：每單位幾像素
+    fire(clay, { box, scale, yaw, tilt = 0.13, dir = 1, light, face = {} }) {
+      const w = Math.min(2048, Math.ceil((box[2] - box[0]) * scale)), h = Math.min(2048, Math.ceil((box[3] - box[1]) * scale));
+      if (cv.width < w || cv.height < h) { cv.width = Math.max(cv.width, w); cv.height = Math.max(cv.height, h); }
+      gl.viewport(0, cv.height - h, w, h); gl.enable(gl.SCISSOR_TEST); gl.scissor(0, cv.height - h, w, h);
+      gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      const sx = 2 / (box[2] - box[0]), sy = 2 / (box[3] - box[1]);
+      gl.uniform4f(U.view, sx, sy, -1 - box[0] * sx, -1 - box[1] * sy); gl.uniform4f(U.cam, Math.cos(yaw), Math.sin(yaw), Math.cos(tilt), Math.sin(tilt)); gl.uniform1f(U.dir, dir);
+      const L = Math.hypot(...light.dir); gl.uniform3f(U.key, light.dir[0] / L, light.dir[1] / L, light.dir[2] / L);
+      gl.uniform3fv(U.keyC, light.key); gl.uniform3fv(U.amb, light.amb); gl.uniform3fv(U.rimC, light.rim); gl.uniform3fv(U.ink, light.ink); gl.uniform1f(U.rimS, light.dir[0] > 0 ? -1 : 1);
+      gl.uniform1f(U.flash, light.flash || 0); gl.uniform1f(U.age, face.old ? 1 : 0); gl.uniform1f(U.fem, face.female ? 1 : 0);
+      gl.uniform4f(U.eye, face.shut ? 0 : 1, face.female ? 0.03 : 0.005, face.glow ? 1 : 0, face.frown ? 0.07 : 0); gl.uniform3fv(U.lip, face.lip || [0.72, 0.36, 0.32]); gl.uniform3fv(U.brow, face.brow || [0.08, 0.07, 0.09]);
+      gl.bufferData(gl.ARRAY_BUFFER, clay.v.subarray(0, clay.n * STRIDE), gl.DYNAMIC_DRAW); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, clay.i.subarray(0, clay.k), gl.DYNAMIC_DRAW);
+      gl.drawElements(gl.TRIANGLES, clay.k, gl.UNSIGNED_SHORT, 0);
+      return { w, h };
+    },
+  };
+}
+
+Object.defineProperty(__exports, "createKiln", { enumerable: true, get: () => createKiln });
+};
+__defs["gfx/stage/sculpt/body.js"] = function (__exports, __require) {
+// 骨架與衣袍：由姿態參數解出關節，再把布、甲、頭臉一層層捏上去。
+const { add, cross, curve: curveOf, dirOf, dot, frame, MAT, mixv, norm, PAT, rgb, smooth, spot, sub, turn } = __require("gfx/stage/sculpt/mesh.js");
+const { mix } = __require("gfx/stage/util.js");
+
+const { sin, cos, PI, max, min, abs, hypot } = Math;
+const lerp = (a, b, t) => a + (b - a) * t;
+const TAU = PI * 2;
+
+// 體型：肩 s、腰 b、下襬 h、四肢粗細 m、頭 k、駝背 hunch
+const BODY = Object.freeze({
+  '': { s: 1, b: 1, h: 1, m: 1, k: 1, hunch: 0 }, big: { s: 1.3, b: 1.18, h: 1.1, m: 1.28, k: 1.02, hunch: 0 }, thin: { s: 0.93, b: 0.86, h: 0.86, m: 0.88, k: 0.97, hunch: 0 },
+  round: { s: 1.12, b: 1.55, h: 1.24, m: 1.16, k: 1.06, hunch: 0 }, bent: { s: 0.98, b: 1.04, h: 0.96, m: 0.94, k: 1.03, hunch: 1 }, small: { s: 0.95, b: 0.95, h: 0.95, m: 0.95, k: 1.1, hunch: 0 },
+  girl: { s: 0.8, b: 0.88, h: 0.95, m: 0.85, k: 1.24, hunch: 0 }, child: { s: 0.82, b: 0.95, h: 0.9, m: 0.88, k: 1.34, hunch: 0 },
+});
+
+// 兩節肢體：肩、手與肘的方向
+function joint(S, T, a, b, pole) {
+  const d = sub(T, S); let L = hypot(...d); const m = (a + b) * 0.985;
+  const t = norm(d); if (L > m) { T = add(S, t, m); L = m; }
+  const c = (a * a + L * L - b * b) / (2 * L), h = Math.sqrt(max(0, a * a - c * c)), p = norm(sub(pole, [t[0] * dot(pole, t), t[1] * dot(pole, t), t[2] * dot(pole, t)]));
+  return [add(add(S, t, c), p, h), T];
+}
+
+function pose3(p, fit, o) {
+  const B = BODY[fit.role === 'child' ? 'child' : fit.build] || BODY[''], fem = o.female;
+  const step = max(0, p.step), lean = p.lean, lift = p.crouch * 11 + step * 2.4;
+  const hip = [lean * 7 - p.crouch * 1.5, 51 - lift, 0];
+  const tilt = lean * 0.92 + p.crouch * 0.1;
+  const spineAt = (s) => { // s：髖以上的高度
+    const a = tilt + (B.hunch ? smooth(14, 36, s) * 0.62 : 0) - (B.hunch ? 0 : 0.03 * sin(s * 0.1));
+    return [hip[0] + sin(tilt) * min(s, 16) + (s > 16 ? sin((tilt + a) / 2) * (s - 16) : 0), hip[1] + cos(tilt) * min(s, 16) + (s > 16 ? cos((tilt + a) / 2) * (s - 16) : 0), 0, a];
+  };
+  const chest = spineAt(30.5), neck = spineAt(36.5), sw = (fem ? 8.2 : 9.6) * B.s;
+  const S1 = [chest[0], chest[1], sw], S0 = [chest[0], chest[1], -sw];
+  // 平時單手在身前；holding 時前臂抬起
+  const a = lerp(1.32, -0.06, p.arm), rest = 1 - smooth(0.1, 0.45, p.step + abs(p.arm - 0.12));
+  let H1 = [S1[0] + cos(a) * 28, S1[1] - sin(a) * 28, sw + 1.5 - 5 * smooth(0.5, 1, p.arm)];
+  if (o.hold) H1 = mixv(H1, [chest[0] + 15.5, chest[1] - 17, sw + 2], rest);
+  else H1 = mixv(H1, [chest[0] + 7.5, chest[1] - 24.5, sw + 2.4], rest * 0.85);
+  const b = lerp(1.9, -0.06, p.off);
+  let H0 = [S0[0] + cos(b) * 27, S0[1] - sin(b) * 27, -sw - 1.5 + 6 * smooth(0.5, 1, p.off)];
+  H0 = mixv(H0, o.weapon || o.hold ? [chest[0] + 1, chest[1] - 26.5, -sw - 2.6] : [chest[0] + 11, chest[1] - 19, -sw * 0.35], rest * (p.off < 0.2 ? 0.9 : 0.4));
+  const aim = [cos(p.aim), -sin(p.aim), 0.06];
+  if (o.weapon === 'staff' || o.weapon === 'spear') H0 = add(H1, aim, -17);
+  const la = 15.5, lb = 14.5;
+  const [E1, W1] = joint(S1, H1, la, lb, [-0.75, -0.75, 0.55]), [E0, W0] = joint(S0, H0, la, lb, [-0.75, -0.75, -0.55]);
+  // 腿
+  const K1h = [hip[0] - 0.5, hip[1] - 1, 4.4 * B.b], K0h = [hip[0] - 0.5, hip[1] - 1, -4.4 * B.b];
+  let F1 = [3.4 + step * 15, 3.6, 5.2 + step], F0 = [-3.4 - step * 13.5, 3.6, -5 - step];
+  if (p.kick > 0.02) { const k = lerp(1.35, -0.22, p.kick); F1 = mixv(F1, [hip[0] + cos(k) * 45, hip[1] - sin(k) * 45, 3], p.kick); }
+  const [N1, A1] = joint(K1h, F1, 24.5, 24, [1, 0.1, 0.12]), [N0, A0] = joint(K0h, F0, 24.5, 24, [1, 0.1, -0.12]);
+  const na = neck[3] * 0.55 + p.head * 0.35 - (B.hunch ? 0.2 : 0), nd = [sin(neck[3] * 0.8 + 0.12), cos(neck[3] * 0.8 + 0.12), 0];
+  const head = add([neck[0], neck[1], 0], nd, 8.4 * B.k + 0.6);
+  const HF = frame(head, [cos(na), -sin(na), 0.16 * rest], [sin(na), cos(na), 0]);
+  return { B, fem, hip, tilt, spineAt, neck, chest, sw, S1, S0, E1, E0, W1, W0, aim, K1h, K0h, N1, N0, A1, A0, HF, step, rest, lift };
+}
+
+// 身軀表面：s 為髖以上高度（36.5 到 0），th 為環繞角（0 正前、π/2 近側）
+function trunk(J, fit) {
+  const { B, fem } = J, bu = fem ? 1.1 : 0, W = [[38, 3.3, 3.5], [36.2, 4.4, 4.4], [34.4, 7 * B.s, 5.2], [32, 9.8 * B.s, 6.2], [28, 11 * B.s, 7.6 + bu * 0.6], [22, (fem ? 9.6 : 10.8) * B.s, 7.6 * lerp(1, B.b, 0.5) + bu], [14, (fem ? 7.3 : 8.6) * lerp(B.b, 1, 0.1), (fem ? 6 : 6.9) * B.b], [9, (fem ? 6.9 : 8.4) * B.b, (fem ? 5.8 : 6.7) * B.b], [3, 9.2 * B.b, 7.4 * B.b], [0, 10 * B.b, 8 * B.b]];
+  const size = (s) => { let i = 0; while (i < W.length - 2 && s < W[i + 1][0]) i++; const [a, w0, d0] = W[i], [b, w1, d1] = W[i + 1], t = smooth(0, 1, (a - s) / (a - b)); return [lerp(w0, w1, t), lerp(d0, d1, t)]; };
+  // 同一高度的截面會被問很多次，算過就記住
+  const memo = new Map();
+  const slice = (s) => { const k = Math.round(s * 16); let q = memo.get(k); if (!q) { const [w, d] = size(s), [cx, cy, , a] = J.spineAt(s); memo.set(k, (q = [w, d, cx, cy, cos(a), sin(a) * 0.9, (B.b - 1) * 7 * smooth(24, 12, s) * smooth(-6, 4, s), B.hunch ? 4 * smooth(16, 30, s) * smooth(38, 33, s) : 0])); } return q; };
+  return (s, th, off, out) => {
+    const q = slice(s), c = cos(th), f = c * (q[1] + off) + (c > 0 ? c * q[6] : c * q[7]);
+    out[0] = q[2] + f * q[4]; out[1] = q[3] - f * q[5]; out[2] = sin(th) * (q[0] + off);
+    return out;
+  };
+}
+
+function wear(clay, J, fit, C, o) {
+  const { B, fem } = J, t = o.t || 0, seed = (fit.h || 7) % 97, short = fit.short, on = trunk(J, fit);
+  const silk = C.silk, trim = C.trim, deep = mix(silk, '#0a0c12', 0.42), under = C.under, inner = C.inner;
+  const cloth = { mat: MAT.cloth }, trimD = mix(trim, silk, 0.22);
+  const hemY = short ? 27 - J.lift * 0.35 : 5.6, mid = [(J.A1[0] + J.A0[0]) / 2, 0, 0], reach = max(0, (J.A1[0] - J.A0[0]) / 2 - 3.4) * (short ? 0.42 : 1);
+  const folds = (th, v, amp) => { const a = th * 4.5 + seed + sin(v * 2.6 + th * 2 + seed) * 0.8, b = th * 9.5 + seed * 2.3 - v * 1.9; return amp * (0.72 * (1 - 2 * Math.sqrt(abs(sin(a)))) + 0.42 * (1 - 2 * Math.sqrt(abs(sin(b))))); };
+  const wind = (th, v) => sin(t * 0.0019 + th * 2 + seed) * v * v * 1.1 + sin(t * 0.0031 + th * 3) * v * v * 0.5;
+  // 下裳：從腰到衣襬。隨步幅前後撐開、膝頭頂出布面
+  const skirt = (bot, w1, d1, off, amp, slit) => (u, v, p) => {
+    const th = slit + u * TAU, y0 = J.hip[1] + 8, y = lerp(y0, bot, v), e = v ** 0.8, c = cos(th), n = sin(th), fo = folds(th, v, amp * smooth(0.04, 0.8, v));
+    const w = lerp(8.2 * B.b, w1 * B.h, e) * (1 + fo) + off, d = lerp(7 * B.b, d1 * B.h + reach * (c > 0 ? 1 : 1.1), e) * (1 + fo) + off + (1 - v) * (B.b - 1) * 8 * max(0, c);
+    const cx = lerp(J.hip[0] + sin(J.tilt) * 8, mid[0], v ** 0.9) - v * v * (short ? 0 : 1.6), knee = short ? 0 : 3.2 * smooth(0.25, 0.5, v) * smooth(0.85, 0.55, v) * max(0, cos(th - 0.5)) * (0.4 + J.step);
+    p[0] = cx + c * (d + knee) + wind(th, v) + u * 0; p[1] = y - (short ? 0 : v * v * 0.8 * (c < 0 ? 1.6 : -0.4)) + fo * 3 * v; p[2] = n * w + wind(th + 1, v) * 0.6;
+  };
+  const skAO = (amp) => (u, v) => { const th = u * TAU; return min(1, 1 - 0.62 * smooth(0.25 * amp, -0.9 * amp, folds(th, v, amp)) * smooth(0, 0.3, v) - 0.3 * smooth(0.14, 0, v)); };
+  // 褲與靴
+  const legs = (vis) => {
+    for (const [K, N, A, z] of [[J.K1h, J.N1, J.A1, 1], [J.K0h, J.N0, J.A0, -1]]) {
+      const m = B.m, kick = z > 0 && o.kick > 0.3;
+      if (vis || kick) clay.tube([K, mixv(K, N, 0.5), N, mixv(N, A, 0.55), add(A, [0, 5, 0])], (v) => (v < 0.5 ? lerp(6.4, 5.2, v * 2) : lerp(5.2, 4.6, (v - 0.5) * 2)) * m * (1 + 0.05 * sin(v * 34)), { color: under, mat: MAT.cloth, seg: 12, rows: 18, ao: (u, v) => 0.7 + 0.3 * smooth(0, 0.5, v) });
+      const toe = kick ? norm([cos(-0.9), 1, 0]) : [1, 0, 0], sole = kick ? add(A, [1.5, 1, 0]) : [A[0], 0, A[2]];
+      if (vis || kick) clay.tube([mixv(N, A, vis ? 0.42 : 0.6), mixv(N, A, 0.8), add(A, [0, -0.6, 0])], (v) => lerp(4.2, 2.9, v) * m, { color: '#1a1b22', mat: MAT.wood, seg: 10, rows: 8 });
+      const FF = frame(kick ? sole : [A[0], 1.6, A[2]], toe, [0, 1, 0]);
+      clay.ball(FF, [3.4, 0, 0], [6.2, 2, 2.6 * m], { color: '#16171d', mat: MAT.wood, seg: 12 }); clay.ball(FF, [7.6, 0.6, 0], [2.2, 1.4, 1.8], { color: '#16171d', mat: MAT.wood, seg: 8 });
+    }
+  };
+  legs(short);
+  if (!short) clay.sheet(40, 12, skirt(1, 13.6, 13, -1, 0.11, 0.9), { ...cloth, color: inner, wrap: true, ao: (u, v) => 0.55 + 0.3 * v });
+  const slit = o.flip ? -0.62 : 0.62;
+  clay.sheet(84, 20, skirt(hemY, short ? 13.4 : 16.4, short ? 11.6 : 14.6, 0, short ? 0.15 : 0.19, slit), { ...cloth, color: silk, pat: fit.patch || fit.torn ? PAT.linen : C.rich ? PAT.brocade : 0, uv: (u, v, q) => { q[0] = u * 2; q[1] = v * 1.4; }, ao: skAO(0.19), tint: (u, v) => (v > 0.94 ? rgb(trimD) : null) });
+  // 上身
+  clay.sheet(48, 30, (u, v, p) => { const s = lerp(36.6, 6, v), th = u * TAU, wr = sin(s * 0.9 + th * 3 + seed) * 0.22 * smooth(30, 14, s) + abs(sin(th * 2.5 + s * 0.16)) * 0.3; on(s, th, wr, p); }, { ...cloth, color: silk, wrap: true, pat: C.rich ? PAT.brocade : fit.patch ? PAT.linen : 0, uv: (u, v, q) => { q[0] = u * 1.5; q[1] = v * 1.2; }, ao: (u, v) => 0.72 + 0.28 * smooth(0, 0.12, v) - 0.22 * smooth(0.78, 1, v), tint: (u, v) => { const th = u > 0.5 ? u * TAU - TAU : u * TAU, s = lerp(36.6, 6, v), k = (37.6 - s) / 26.1; return k < 0.72 && abs(th) < lerp(1.16, -0.5, max(0, k) ** 0.62) ? (s > 33.6 ? rgb(C.skin) : rgb(C.shirt)) : null; } });
+  // 交領：先左後右，裡面露出中衣
+  const lapel = (sg, off, w, color, lift, pat = 0) => {
+    const at = (v, k, out) => { const s = lerp(37.6 + lift, 11.5, v) + k * w * 0.42, th = sg * lerp(1.16, -0.5, v ** 0.62) * (1 - 0.1 * k * sg) + k * w * 0.055 * sg; return on(min(38, s), th, off + (v < 0.12 ? 0.5 : 0), out); };
+    clay.sheet(3, 16, (u, v, p) => at(v, u * 2 - 1, p), { ...cloth, color, pat, ao: (u) => (abs(u - 0.5) > 0.4 ? 0.72 : 1) });
+  };
+  const near = o.flip ? -1 : 1;
+  if (fit.open) clay.sheet(8, 10, (u, v, p) => on(lerp(37, 17, v), lerp(-0.75, 0.75, u) * (1 - v * 0.8), 0.35, p), { mat: MAT.skin, color: C.skin, ao: (u, v) => 0.8 + 0.2 * sin(u * PI) });
+  else for (const s of [-near, near]) lapel(s, 0.5, 1.5, C.shirt, 1.4);
+  lapel(-near, 0.62, 2.5, trim, 0, PAT.border); lapel(near, 0.95, 2.5, trim, 0, PAT.border);
+  // 腰封與垂帶
+  const belt = (s0, s1, off, color, mat = MAT.cloth, pat = 0) => clay.sheet(36, 4, (u, v, p) => on(lerp(s0, s1, v), u * TAU, off + sin(v * PI) * 0.45, p), { mat, color, wrap: true, pat, ao: (u, v) => 0.8 + 0.2 * sin(v * PI) });
+  belt(12.8, 6.6, 0.9, deep, MAT.cloth, PAT.border); belt(10.8, 8.4, 1.5, C.belt, MAT.wood);
+  const q = [0, 0, 0], bf = on(9.6, 0.12, 2.1, q).slice(), BF = frame(bf, [0, 0, 1], [0, 1, 0]);
+  clay.ball(turn(frame(bf), [0.2, 0, 0]), [0, 0, 0], [0.9, 1.9, 1.7], { color: C.jade || '#c9a24a', mat: MAT.metal, seg: 12 });
+  if (!short) for (const [z, L, w] of [[1.4, 27, 1.5], [-2.2, 22, 1.2]]) {
+    const top = on(8, z * 0.12, 1.6, q).slice(), sway = sin(t * 0.0021 + z) * 1.6, out = 5 + reach * 0.75;
+    clay.strip([top, add(top, [2.4 + out * 0.3, -L * 0.35, z * 0.4]), add(top, [4 + out * 0.6 + sway * 0.4, -L * 0.7, z * 0.7]), add(top, [5 + out * 0.8 + sway, -L, z])], (v) => w * (0.8 + 0.5 * v), [0.25, 0, 1], { ...cloth, color: trim, pat: PAT.border, rows: 12 });
+  }
+  if (fit.armor) armor(clay, J, on, C, B);
+  if (fit.apron) clay.sheet(10, 10, (u, v, p) => { skirt(hemY + 6, 16, 14.4, 0.9, 0.08, 0)((((u - 0.5) * 0.36) + 1) % 1, v * 0.9, p); }, { ...cloth, color: fit.apron, pat: PAT.linen });
+  // 披風：自兩肩垂到腳踝，隨步幅後揚
+  if (fit.cape || o.hero > 0) {
+    const cc = fit.capeColor || mix(deep, trim, 0.1), fly = J.step * 16 + abs(J.tilt) * 10;
+    const cape = (off) => (u, v, p) => { const th = lerp(PI * 0.5, PI * 1.5, u), e = v ** 0.85, top = on(33, th, 1.6, [0, 0, 0]), back = 9 + fly * v, y = lerp(top[1], short ? 20 : 6.5, v), f = folds(th * 1.4, v, 1.9 * e); p[0] = lerp(top[0], J.hip[0] - back * 0.9 + cos(th) * 8, e) + cos(th) * f + off + sin(t * 0.0017 + v * 3 + u * 2) * v * 1.7; p[1] = y + fly * v * v * 0.25; p[2] = lerp(top[2], sin(th) * (14.5 * B.s + v * 3.4), e ** 0.6) + sin(th) * f; };
+    clay.sheet(26, 16, cape(0), { ...cloth, color: cc, pat: C.rich ? PAT.brocade : 0, uv: (u, v, a) => { a[0] = u * 1.6; a[1] = v * 2; }, ao: (u, v) => 0.62 + 0.3 * v, tint: (u, v) => (v > 0.95 || u < 0.04 || u > 0.96 ? rgb(trim) : null) });
+  }
+  arm(clay, J.S0, J.E0, J.W0, fit, C, B, { t, far: true, seed });
+  arm(clay, J.S1, J.E1, J.W1, fit, C, B, { t, seed });
+  if (fit.fur) clay.sheet(40, 7, (u, v, p) => { const th = u * TAU, s = lerp(38.4, 29.4, v) + sin(th * 13 + seed) * 0.8 * v; on(min(38, s), th, 1.2 + sin(v * PI) * 2.6, p); if (s > 38) p[1] += s - 38; }, { mat: MAT.fur, color: fit.fur, wrap: true, uv: (u, v, a) => { a[0] = u; a[1] = v; } });
+  if (fit.collar) for (const z of [1, -1]) clay.sheet(8, 6, (u, v, p) => { const th = z * lerp(0.7, 2.5, u); on(34, th, 1.4, p); p[1] += v * (9 - 5 * abs(u - 0.6)); p[2] += z * v * 2.6; p[0] -= v * 1.4; }, { ...cloth, color: deep, tint: (u, v) => (v > 0.82 ? rgb(trim) : null) });
+  if (fit.sash || fit.role === 'monk') { clay.sheet(5, 20, (u, v, p) => { const s = lerp(35.4, 8, v), th = near * lerp(1.7, -1.5, v); on(min(38, s + (u - 0.5) * 7), th + (u - 0.5) * 0.5, 1.5, p); }, { ...cloth, color: fit.sash ? trim : mix(trim, silk, 0.25), pat: PAT.brocade }); }
+  if (fit.role === 'monk') for (let i = 0; i < 17; i++) { const th = lerp(-1.25, 1.25, i / 16), s = 35 - 14 * cos(th * 1.24) ** 1.1; clay.ball(frame(on(s, th * 0.9, 2, q).slice()), [0, 0, 0], [1.05, 1.05, 1.05], { color: '#5a3018', mat: MAT.wood, seg: 7 }); }
+  return on;
+}
+
+function armor(clay, J, on, C, B) {
+  const M = { color: C.plate, mat: MAT.metal };
+  clay.sheet(36, 12, (u, v, p) => on(lerp(33, 12, v), u * TAU, 1.5 + 0.7 * sin(v * PI), p), { ...M, wrap: true, pat: PAT.scale, uv: (u, v, q) => { q[0] = u; q[1] = v; } });
+  for (const z of [0.42, -0.42]) clay.ball(frame(on(27, z, 1.8, [0, 0, 0]).slice()), [0, 0, 0], [1.2, 3.8, 3.8], { color: C.gold, mat: MAT.metal, seg: 14 });
+  for (const [S, E, z] of [[J.S1, J.E1, 1], [J.S0, J.E0, -1]]) for (let k = 0; k < 3; k++) { const c = mixv(S, E, k * 0.17), F = frame(add(c, [0, 1.6 - k, z * 1.6]), [1, 0, 0]); clay.sheet(12, 6, (u, v, p) => { const a = lerp(-0.2, PI + 0.2, u), b = v * PI * 0.55; p[0] = cos(a) * (6.2 - k * 0.4) * B.m * sin(b + 0.25); p[1] = cos(b) * 5 - k * 2.4; p[2] = z * sin(a) * (6.2 - k * 0.3) * B.m * sin(b + 0.25) + z; }, { ...M, F, tint: (u, v) => (v > 0.84 ? rgb(C.gold) : null) }); }
+  for (const th of [0.1, 0.85, -0.7, 1.7, -1.6]) clay.sheet(5, 7, (u, v, p) => { const s = 7 - v * 22, a = th + (u - 0.5) * 0.62; if (s > 0) on(s, a, 1.7, p); else { on(0, a, 1.7 - s * 0.16, p); p[1] += s; } }, { ...M, pat: PAT.scale, uv: (u, v, q) => { q[0] = u * 0.24; q[1] = v * 0.8; } });
+}
+
+// 袖：肩、肘、腕一路捏下來；寬袖的布順著重力往下墜
+function arm(clay, S, E, W, fit, C, B, { t, far, seed }) {
+  const tight = fit.short || fit.armor, m = B.m, empty = far && fit.onearm;
+  const color = !far && fit.kirin ? '#b8321f' : C.silk, ao = far ? 0.72 : 1;
+  if (empty) { const w = sin(t * 0.0024) * 3; E = add(S, [-5 + w * 0.4, -12, -2]); W = add(S, [-11 + w, -23, -1]); }
+  const path = [add(S, [0, 1.6, S[2] > 0 ? -3.4 : 3.4]), add(S, [0, -0.6, 0]), mixv(S, E, 0.55), E, mixv(E, W, 0.6), W], n = 30;
+  const wide = tight ? 0 : empty ? 0.35 : 1, down = [0, -1, 0];
+  const rad = (v) => (tight ? lerp(4.7, 2.9, smooth(0.1, 0.92, v)) : lerp(4.7, 4.6, smooth(0.1, 0.5, v)) + smooth(0.52, 1, v) * 1.6) * m;
+  const pts = path, cl = clay, F = [];
+  { let side = [0, 0, 1]; const P = curveOf(pts, n); for (let i = 0; i <= n; i++) { const d = norm(sub(P[min(n, i + 1)], P[max(0, i - 1)])); side = norm(sub(side, [d[0] * dot(side, d), d[1] * dot(side, d), d[2] * dot(side, d)])); F.push([P[i], side, cross(d, side), d]); } }
+  const ring = (u, v, p, shrink = 0, back = 0) => {
+    const i = Math.round(v * n), [c, s, w, d] = F[i], a = u * TAU, crease = 0.11 * (1 - 2 * Math.sqrt(abs(sin(v * 17 + a + seed)))) * smooth(0.18, 0.4, v) * smooth(0.98, 0.6, v) + 0.07 * (1 - 2 * Math.sqrt(abs(sin(a * 2.5 + v * 5 + seed)))) * smooth(0.45, 0.8, v);
+    const r = max(0.4, rad(v) * (1 + crease) - shrink), x = cos(a), y = sin(a), nx = s[0] * x + w[0] * y, ny = s[1] * x + w[1] * y, nz = s[2] * x + w[2] * y, g = max(0, -ny), sag = wide * smooth(0.45, 1, v) * 10.5 * g * (0.7 + 0.3 * g) * (1 + 0.08 * sin(t * 0.002 + v * 4));
+    p[0] = c[0] + nx * r + down[0] * sag - d[0] * (back + sag * 0.22); p[1] = c[1] + ny * r - sag - d[1] * back; p[2] = c[2] + nz * r - d[2] * back;
+  };
+  cl.sheet(28, n, (u, v, p) => ring(u, v, p), { mat: !far && fit.kirin ? MAT.metal : MAT.cloth, pat: !far && fit.kirin ? PAT.scale : C.rich ? PAT.brocade : fit.patch ? PAT.linen : 0, color, wrap: true, uv: (u, v, q) => { q[0] = u; q[1] = v * 1.2; }, ao: (u, v) => ao * (0.68 + 0.32 * smooth(0, 0.3, v)), tint: tight ? null : (u, v) => (v > 0.93 ? rgb(C.trim) : null) });
+  if (!tight) { cl.sheet(20, 4, (u, v, p) => ring(u, 1, p, v * 3.4, v * 6), { mat: MAT.cloth, color: mix(C.shirt, '#1a1a20', 0.45), wrap: true, ao: (u, v) => 0.7 - v * 0.5 }); cl.tube([mixv(E, W, 0.72), W], () => 2.9 * m, { mat: MAT.cloth, color: C.shirt, seg: 10, rows: 4, ao: 0.75 }); }
+  else cl.tube([mixv(E, W, 0.34), mixv(E, W, 0.96)], (v) => (4.1 - v * 0.9) * m, { mat: fit.armor ? MAT.metal : MAT.wood, color: fit.armor ? C.plate : mix(C.belt, '#000000', 0.2), seg: 12, rows: 8, ao: (u, v) => 0.75 + 0.25 * abs(sin(v * 9)) });
+  if (empty) return;
+  hand(cl, W, norm(sub(W, E)), C.skin, m * (fit.role === 'child' ? 0.9 : 1), far);
+}
+
+function hand(clay, W, d, skin, m, far) {
+  const F = frame(add(W, d, 1.4), d, [0, 1, 0.2]), S = { color: skin, mat: MAT.skin, ao: far ? 0.8 : 1 };
+  clay.ball(F, [1.4, 0, 0], [2.7 * m, 2.1 * m, 1.5 * m], { ...S, seg: 10 });
+  for (let i = 0; i < 4; i++) clay.tube([spot(F, 3, 1.5 - i, 0.3), spot(F, 4.9, 1.3 - i * 0.95, 0.9), spot(F, 4.6, 1.1 - i * 0.9, 2.1)], () => 0.62 * m, { ...S, seg: 6, rows: 5 });
+  clay.tube([spot(F, 0.8, 1.4, 1), spot(F, 2.4, 2.2, 1.9), spot(F, 4, 1.6, 2.2)], () => 0.72 * m, { ...S, seg: 6, rows: 5 });
+}
+
+// 頭：顱、眉骨、眼窩、鼻樑、顴骨、唇、下巴
+const G = (x, w) => Math.exp(-(x * x) / (w * w));
+const heads = new Map();
+function headShape(fem, k, old) {
+  const key = `${fem ? 1 : 0}${k}${old ? 1 : 0}`;
+  if (!heads.has(key)) heads.set(key, remember(carve(fem, k, old)));
+  return heads.get(key);
+}
+// 頭是不動的，算過的點就記住
+const remember = (fn) => { const m = new Map(); return (az, y, out) => { const q = Math.round((az + 8) * 2048) * 8192 + Math.round((y + 1) * 2048); let p = m.get(q); if (!p) { if (m.size > 9000) m.clear(); p = fn(az, y, [0, 0, 0]).slice(); m.set(q, p); } out[0] = p[0]; out[1] = p[1]; out[2] = p[2]; return out; }; };
+function carve(fem, k, old) {
+  const wd = (fem ? 4.35 : 4.75) * k, ht = 6.5 * k, dp = 5.7 * k;
+  return (az, y, out) => { // az：0 為正面；y：-1 下巴到 1 頭頂
+    const r = Math.sqrt(max(0, 1 - y * y)) ** (y > 0 ? 0.86 : 0.78), ca = cos(az), sa = sin(az), front = max(0, ca), low = smooth(0.05, -1, y), a = abs(az);
+    let w = wd * (1 - low * (fem ? 0.4 : 0.3)), d = dp * (ca > 0 ? 1 - low * 0.1 : 1 + 0.08 * smooth(-0.3, 0.6, y) - low * 0.42), x = ca * d * r, z = sa * w * r;
+    if (y < -0.4 && ca > 0) x += front * 1.5 * k * smooth(-0.4, -0.95, y); // 下巴往前
+    x += k * front * (1.75 * G(az, 0.15) * smooth(0.2, -0.24, y) * smooth(-0.36, -0.27, y) + 0.55 * G(az, 0.13) * smooth(0.42, 0.1, y) * smooth(-0.1, 0.1, y) + (fem ? 0.22 : 0.42) * G(a - 0.38, 0.3) * G(y - 0.24, 0.1) - 0.62 * G(a - 0.42, 0.22) * G(y - 0.07, 0.12) + 0.34 * G(a - 0.75, 0.3) * G(y + 0.14, 0.16) + 0.42 * G(az, 0.24) * G(y + 0.47, 0.085) - 0.25 * G(az, 0.3) * G(y + 0.64, 0.06) + 0.4 * G(az, 0.24) * G(y + 0.8, 0.1) - (old ? 0.5 : fem ? 0 : 0.2) * G(a - 0.72, 0.24) * G(y + 0.42, 0.16));
+    out[0] = x + 0.5 * k; out[1] = y * ht; out[2] = z; return out;
+  };
+}
+function head(clay, J, fit, C, o) {
+  const F = J.HF, k = J.B.k, fem = J.fem, H = headShape(fem, k, fit.white), nk = [J.neck[0] - 0.4, J.neck[1] - 3, 0];
+  clay.tube([nk, mixv(nk, F.o, 0.5), add(F.o, [-0.6, -2.4 * k, 0])], (v) => lerp(4.2, fem ? 2.9 : 3.4, smooth(0, 0.5, v)) * J.B.m ** 0.5, { color: C.skin, mat: MAT.skin, seg: 12, rows: 6, ao: (u, v) => 0.74 - 0.3 * v });
+  clay.sheet(44, 34, (u, v, p) => { const az = (u - 0.5) * TAU, e = az * (0.55 + 0.45 * abs(az) / PI); H(e, cos(v * PI), p); }, { F, wrap: true, color: C.skin, mat: MAT.face, uv: (u, v, q) => { const az = (u - 0.5) * TAU, e = az * (0.55 + 0.45 * abs(az) / PI); q[0] = abs(e) < 1.5 ? sin(e) * 1.02 : 9; q[1] = cos(v * PI); }, ao: (u, v) => 1 - 0.4 * smooth(0.8, 1, v) });
+  for (const z of [1, -1]) clay.ball(turn(F, [-0.4 * k, 0, z * 4.55 * k], 0.2, z * 0.4), [0, 0, 0], [1.05 * k, 1.75 * k, 0.6 * k], { color: C.skin, mat: MAT.skin, seg: 8, ao: 0.85 });
+  return H;
+}
+// 髮殼：依髮際線包住頭顱
+function scalp(clay, J, C, H, { line = 0.56, puff = 0.55, back = -0.62 } = {}) {
+  const k = J.B.k;
+  clay.sheet(36, 12, (u, v, p) => { const az = (u - 0.5) * TAU, a = abs(az), lim = a < 1.05 ? line - 0.1 * G(az, 0.16) : a < 1.5 ? lerp(line, -0.06, smooth(1.05, 1.45, a)) : lerp(-0.06, back, smooth(1.5, 2.1, a)), y = cos(v * Math.acos(lim)); H(az, y, p); const g = 1 + (puff * 0.13) * smooth(0, 0.25, 1 - v + 0.06); p[0] = p[0] * g - 0.1; p[1] = p[1] * (1 + puff * 0.07) + 0.15 * k; p[2] *= g; }, { F: J.HF, wrap: true, color: C.hair, mat: MAT.hair, uv: (u, v, q) => { q[0] = u * 1.6; q[1] = v; }, ao: (u, v) => 0.75 + 0.25 * (1 - v) });
+}
+
+Object.defineProperty(__exports, "BODY", { enumerable: true, get: () => BODY });
+Object.defineProperty(__exports, "pose3", { enumerable: true, get: () => pose3 });
+Object.defineProperty(__exports, "wear", { enumerable: true, get: () => wear });
+Object.defineProperty(__exports, "headShape", { enumerable: true, get: () => headShape });
+Object.defineProperty(__exports, "head", { enumerable: true, get: () => head });
+Object.defineProperty(__exports, "scalp", { enumerable: true, get: () => scalp });
+};
+__defs["gfx/stage/sculpt/gear.js"] = function (__exports, __require) {
+// 立體的髮式、冠帽、鬍鬚，以及背上、腰間、手上的東西。名稱與 regalia.js（平面版）一一對應。
+const { add, cross, dirOf, dot, frame, MAT, mixv, norm, PAT, rgb, smooth, spot, sub, turn } = __require("gfx/stage/sculpt/mesh.js");
+const { mix } = __require("gfx/stage/util.js");
+
+const { sin, cos, PI, max, min, abs } = Math, TAU = PI * 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const WOOD = '#5c3d24', DARK = '#1c1a20', RED = '#a8301f', PAPER = '#e9dcbc', BAMBOO = '#7c9a52';
+const metal = (color) => ({ color, mat: MAT.metal }), wood = (color = WOOD) => ({ color, mat: MAT.wood }), cloth = (color, pat = 0) => ({ color, mat: MAT.cloth, pat }), glow = (color) => ({ color, mat: MAT.glow });
+
+// ---------- 髮 ----------
+// 一束髮：沿曲線往下收尖，截面扁
+const lock = (clay, C, pts, w, d = w * 0.5, up = [0, 0, 1]) => clay.tube(pts, (v) => { const k = (0.55 + 0.45 * smooth(0, 0.25, v)) * (1 - 0.86 * smooth(0.55, 1, v)); return [w * k + 0.1, d * k + 0.1]; }, { color: C.hair, mat: MAT.hair, seg: 10, rows: 16, up, uv: (u, v, q) => { q[0] = u; q[1] = v; } });
+// 披在背後的長髮：一整片帶稜的髮幕
+function mantle(clay, J, C, o, { len = 30, wide = 7.4, blow = 0, seed = 0 } = {}) {
+  const F = J.HF, k = J.B.k, t = o.t, top = spot(F, -4.4 * k, 2.4 * k, 0), sway = sin(t * 0.0018 + seed) * 1.4 + J.step * 5;
+  const y1 = top[1] - len, x1 = min(top[0] - 3, J.chest[0] - 9.5) - blow * 0.8 - sway;
+  clay.sheet(28, 16, (u, v, p) => {
+    const a = (u - 0.5) * PI * 1.1, w = (4.9 * k + (wide - 4.4) * smooth(0, 0.5, v)) * (1 - 0.35 * smooth(0.7, 1, v)), rib = 0.5 * abs(sin(a * 6 + seed)) * smooth(0, 0.3, v), e = smooth(0, 0.55, v);
+    p[0] = lerp(top[0], x1, e) - cos(a) * (3.2 + rib) - blow * v * v * 8; p[1] = lerp(top[1], y1 + blow * 5, v) + cos(a * 5 + seed) * 1.7 * smooth(0.8, 1, v); p[2] = sin(a) * w + sin(t * 0.0021 + v * 3) * v * 0.9;
+  }, { color: C.hair, mat: MAT.hair, uv: (u, v, q) => { q[0] = u * 1.2; q[1] = v * 1.6; }, ao: (u, v) => 0.7 + 0.3 * sin(u * PI) });
+}
+const sides = (clay, J, C, len = 13, o = {}) => { for (const z of [1, -1]) { const k = J.B.k; lock(clay, C, [spot(J.HF, 2.6 * k, 3 * k, z * 4.5 * k), spot(J.HF, 3 * k, -1 * k, z * 5 * k), spot(J.HF, 2.5 * k, -6 * k, z * 4.9 * k), add(spot(J.HF, 2.4 * k, -6 * k, z * 5 * k), [sin((o.t || 0) * 0.002 + z) * 0.8, -len + 5, 0])], 1.05, 0.6); } };
+const bun = (clay, J, C, x = -2.6, y = 7.8, s = 2.6, z = 0) => { const k = J.B.k; clay.ball(J.HF, [x * k, y * k, z * k], [s * k, s * 1.1 * k, s * k], { color: C.hair, mat: MAT.hair, seg: 14 }); };
+const tie = (clay, J, color, x = -2.6, y = 5.9) => { const k = J.B.k; clay.lathe(turn(J.HF, [x * k, y * k, 0]), [[1.9, 0], [2.4, 0.3], [2.3, 1.3], [1.8, 1.6]].map(([a, b]) => [a * k, b * k]), metal(color)); };
+const pin = (clay, J, color, y = 7.6, L = 5.4) => { const k = J.B.k; clay.tube([spot(J.HF, -2.6 * k, y * k, L * k), spot(J.HF, -2.6 * k, (y - 0.3) * k, -L * k)], () => 0.3, metal(color)); clay.ball(J.HF, [-2.6 * k, y * k, L * k], [0.8, 0.8, 0.8], { ...metal('#7fc4a8'), seg: 8 }); };
+// 繞頭一圈的帶子（髮帶、冠沿）
+const band = (clay, J, H, y0, y1, off, o) => clay.sheet(36, 3, (u, v, p) => { const az = (u - 0.5) * TAU; H(az, lerp(y0, y1, v) - 0.16 * smooth(1, 2.6, abs(az)), p); const g = 1 + off / 5; p[0] *= g; p[2] *= g; }, { F: J.HF, wrap: true, ...o });
+// 冠片：平面圖形立在頭頂前方
+const crest = (clay, J, pts, o, x = 3.2, pitch = -0.15, depth = 0.7) => { const k = J.B.k, F = turn(J.HF, [x * k, 0, 0], pitch); clay.slab({ o: F.o, x: F.z, y: F.y, z: F.x }, pts.map(([a, b]) => [a * k, b * k]), depth, { dome: 0.5, ...o }); };
+const cap = (clay, J, H, y, off, o, prof) => clay.sheet(30, 8, (u, v, p) => { const az = (u - 0.5) * TAU, yy = cos(v * Math.acos(typeof y === 'function' ? y(az) : y)); H(az, yy, p); const g = 1 + off / 5; p[0] = p[0] * g; p[1] = p[1] * (1 + off / 9) + (prof ? prof(v, az) : 0); p[2] *= g; }, { F: J.HF, wrap: true, ...o });
+
+const HAT = {
+  none(c, J) { bun(c, J, arguments[2]); },
+  knot(c, J, C, H, f, o) { bun(c, J, C); tie(c, J, C.gold); if (f.role === 'hero' || f.h % 3 === 0) mantle(c, J, C, o, { len: 19, wide: 6 }); sides(c, J, C, 9, o); },
+  band(c, J, C, H, f, o) { bun(c, J, C); band(c, J, H, 0.6, 0.42, 0.75, cloth(f.trim, PAT.border)); for (const z of [0.6, -0.6]) c.strip([spot(J.HF, -5.6, 2.4, z), spot(J.HF, -9, -1, z * 2), add(spot(J.HF, -10, -9, z * 2), [sin(o.t * 0.002 + z) * 1.5, 0, 0])], 0.75, [0.2, 0, 1], cloth(f.trim)); mantle(c, J, C, o, { len: 15, wide: 6 }); },
+  tail(c, J, C, H, f, o) { const k = J.B.k; c.lathe(turn(J.HF, [-3.4 * k, 6 * k, 0], 0.7), [[1.7, 0], [2, 0.6], [1.9, 2.6], [1.6, 3]], metal(C.gold)); const b = J.step * 7, w = sin(o.t * 0.002) * 1.5; for (const [z, s] of [[0, 1], [1.2, 0.8], [-1.2, 0.8]]) lock(c, C, [spot(J.HF, -4.4 * k, 8.4 * k, z * 0.5), spot(J.HF, -9 * k, 8.6 * k, z), add(spot(J.HF, -11 * k, 0, z * 1.6), [-b * 0.5, 0, 0]), add(spot(J.HF, -10 * k, -15 * s * k, z * 1.6), [-b + w, 0, 0]), add(spot(J.HF, -8.4 * k, -25 * s * k, z), [-b * 1.4 + w, 0, 0])], 2.7, 2.2); sides(c, J, C, 11, o); },
+  long(c, J, C, H, f, o) { band(c, J, H, 0.6, 0.5, 0.7, metal(C.gold)); mantle(c, J, C, o, { len: 38, wide: 8.4, blow: f.windhair ? 1.6 : 0 }); sides(c, J, C, 20, o); bun(c, J, C, -3, 6.6, 2); if (f.windhair) for (let i = 0; i < 5; i++) lock(c, C, [spot(J.HF, -3, 5 - i * 2, 2 - i), spot(J.HF, -11, 4 - i * 2.4, 3 - i * 1.4), add(spot(J.HF, -19 - i * 1.4, 5 - i * 3.6, 3 - i * 1.4), [0, sin(o.t * 0.004 + i) * 2, 0]), add(spot(J.HF, -27 - i * 1.6, 2 - i * 4.4, 2 - i), [0, sin(o.t * 0.004 + i) * 3.4, 0])], 1.9, 1.2); },
+  loose(c, J, C, H, f, o) { mantle(c, J, C, o, { len: 26, wide: 8.8, seed: 2 }); for (const [x, y, z, L] of [[4.4, 4.6, 3.4, 15], [4.6, 4.6, -3.4, 14], [2, 4, 4.9, 19], [2, 4, -4.9, 18], [-0.6, 4, 5.4, 22], [-0.6, 4, -5.4, 22]]) lock(c, C, [spot(J.HF, x * 0.5, y + 1.6, z * 0.6), spot(J.HF, x + 0.6, y - 3, z * 1.12), spot(J.HF, x + 0.2, y - 9, z * 1.24), spot(J.HF, x - 0.6 + sin(z + L), y - L, z * 1.3)], 1.5, 0.9); },
+  mane(c, J, C, H, f, o) { for (let i = 0; i < 30; i++) { const a = PI * 0.36 + (i % 10) / 9 * PI * 1.28, e = [0.15, 0.62, 1.05][i / 10 | 0] + (i % 2) * 0.16, d = [cos(a) * cos(e), sin(e), sin(a) * cos(e)], R = 4.4, L = 9 + (i * 7 % 5); const q = (r, y) => spot(J.HF, d[0] * r, d[1] * r + 1 + y, d[2] * r); lock(c, C, [q(R, 0), q(R + L * 0.45, 0.9), q(R + L, -1.8 + sin(o.t * 0.002 + i) * 0.4)], 1.9, 1.5); } mantle(c, J, C, o, { len: 20, wide: 9.6, seed: 4 }); },
+  futou(c, J, C, H, f, o) { const col = mix(f.silk, '#14151b', 0.74), F = turn(J.HF, [-0.8, 3.4, 0], 0.06); cap(c, J, H, 0.42, 0.95, cloth(col)); c.sheet(24, 8, (u, v, p) => { const a = u * TAU, sq = 1 / max(abs(cos(a)), abs(sin(a))) ** 0.55, r = lerp(4.7, 3.9, v) * (v > 0.96 ? 0.2 : 1) * sq * 0.92; p[0] = cos(a) * r; p[1] = v * 7.6 + (cos(a) < 0 ? v * 1.8 : 0); p[2] = sin(a) * r * 0.86; }, { F, wrap: true, ...cloth(col) }); band(c, J, H, 0.6, 0.42, 1.2, cloth(f.trim, PAT.border)); for (const z of [1.4, -1.4]) c.strip([spot(J.HF, -5, 4, z), spot(J.HF, -8.4, 0, z * 1.6), add(spot(J.HF, -9, -15, z * 1.6), [sin(o.t * 0.002 + z) * 1.4 - J.step * 5, 0, 0])], 1.1, [0.15, 0, 1], cloth(col)); c.ball(J.HF, [5.6, 4.6, 0], [0.6, 1, 1.1], metal('#7fc4a8')); },
+  jade(c, J, C, H, f, o) { bun(c, J, C, -1.6, 8, 2.4); const k = J.B.k; crest(c, J, [[-3.4, 5.6], [-3.6, 8.6], [-2, 8], [-1.6, 11.4], [0, 9.4], [1.6, 11.4], [2, 8], [3.6, 8.6], [3.4, 5.6]], metal(C.gold), 0.6, 0.02); c.lathe(turn(J.HF, [-1.6 * k, 5.6 * k, 0]), [[2.9, 0], [3.2, 0.6], [3, 2], [2.7, 2.2]].map(([a, b]) => [a * k, b * k]), metal(C.gold)); c.ball(J.HF, [1.9 * k, 7.4 * k, 0], [0.7, 1.1, 0.8], metal('#6fb59a')); pin(c, J, C.gold, 7.6, 5.6); mantle(c, J, C, o, { len: 22, wide: 6.4 }); sides(c, J, C, 10, o); },
+  dragon(c, J, C, H, f, o) { bun(c, J, C, -2, 8, 2.6); crest(c, J, [[-5.6, 4.4], [-6.6, 9], [-4.4, 8], [-4.2, 12.6], [-2, 10], [0, 16], [2, 10], [4.2, 12.6], [4.4, 8], [6.6, 9], [5.6, 4.4]], metal(C.gold), 3, 0.16); band(c, J, H, 0.72, 0.5, 1, metal(C.gold)); c.ball(J.HF, [5.9, 5.6, 0], [0.9, 1.4, 1.2], metal(RED)); for (const z of [1, -1]) lock(c, { hair: C.gold }, [spot(J.HF, 0, 6, z * 5), spot(J.HF, -1, 8.6, z * 8), spot(J.HF, -2, 14, z * 8.6)], 0.8, 0.8); mantle(c, J, C, o, { len: 20, wide: 6.6 }); },
+  phoenix(c, J, C, H, f, o) { bun(c, J, C, -2.6, 8.4, 3.2); band(c, J, H, 0.7, 0.54, 0.95, metal(C.gold)); for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.42, q = (r) => spot(J.HF, -1.6 - r * 0.12, 6.4 + cos(a) * r, sin(a) * r); lock(c, { hair: C.gold }, [q(0), q(6), q(12 - abs(i - 3) * 1.2)], 0.9, 0.5); const e = q(12.4 - abs(i - 3) * 1.2); c.ball(frame(e), [0, 0, 0], [0.8, 0.8, 0.8], { ...metal(i % 2 ? RED : '#6fb5c4'), seg: 8 }); } for (const z of [1, -1]) for (let i = 0; i < 4; i++) c.ball(J.HF, [3.6, 2.6 - i * 1.7, z * 5.4], [0.42, 0.5, 0.42], { ...metal(C.gold), seg: 6 }); mantle(c, J, C, o, { len: 34, wide: 7.6 }); sides(c, J, C, 16, o); },
+  lotus(c, J, C, H, f, o) { bun(c, J, C, -2.4, 7.6, 2.4); for (const [n, r, L, col] of [[8, 1.9, 5.4, '#e9b9c8'], [6, 1.1, 6.6, '#f6dde4']]) for (let i = 0; i < n; i++) { const a = (i / n) * TAU, B = turn(J.HF, [-2.4, 8.6, 0], 0, a), q = [spot(B, r * 0.3, 0, 0), spot(B, r + 1.5, L * 0.5, 0), spot(B, r + 0.5, L, 0)]; c.strip(q, (v) => 1.6 * sin(PI * min(1, 0.12 + v * 0.88)), B.z, { ...cloth(col), rows: 8 }); } mantle(c, J, C, o, { len: 30, wide: 7 }); sides(c, J, C, 15, o); },
+  flower(c, J, C, H, f, o) { bun(c, J, C, -3, 8, 3); bun(c, J, C, -1, 10, 2); for (let i = 0; i < 11; i++) { const a = i * 2.4, r = 0.4 + i * 0.22; c.ball(turn(J.HF, [-0.4, 4.4, 5]), [cos(a) * r, sin(a) * r, 0.9 - r * 0.2], [1.15, 1.15, 0.55], { ...cloth(i % 2 ? '#c8202c' : '#8f1420'), seg: 8 }); } c.ball(J.HF, [-0.4, 4.4, 6.3], [0.5, 0.5, 0.4], metal(C.gold)); pin(c, J, C.gold, 8.6, 6); mantle(c, J, C, o, { len: 36, wide: 7.6 }); sides(c, J, C, 18, o); },
+  pins(c, J, C, H, f, o) { bun(c, J, C, -2.4, 8.2, 3.2); bun(c, J, C, -4.6, 5, 2.6); for (const z of [2.6, -2.6]) bun(c, J, C, -1.6, 7, 2, z); pin(c, J, C.gold, 8.4, 6.2); for (const z of [1, -1]) for (let i = 0; i < 3; i++) c.ball(J.HF, [-1.4, 6.4 - i * 1.2, z * 5.9], [0.36, 0.5, 0.36], { ...metal(C.gold), seg: 6 }); c.ball(J.HF, [1, 6.6, 3.2], [1, 1, 0.8], { ...cloth('#d8889a'), seg: 8 }); mantle(c, J, C, o, { len: 27, wide: 6.6 }); sides(c, J, C, 13, o); },
+  ringlet(c, J, C, H, f, o) { for (const z of [2.6, -2.6]) { bun(c, J, C, -1.4, 7.6, 2.6, z); lock(c, C, [spot(J.HF, -1, 7, z * 1.5), spot(J.HF, -3.4, 2, z * 2.3), add(spot(J.HF, -2.4, -14, z * 2.3), [sin(o.t * 0.002 + z), 0, 0])], 1.7, 1.4); } band(c, J, H, 0.7, 0.58, 0.9, metal(C.gold)); mantle(c, J, C, o, { len: 24, wide: 6.4 }); },
+  buns(c, J, C) { for (const z of [3.6, -3.6]) { bun(c, J, C, -0.8, 6.2, 2.7, z); c.ball(J.HF, [-0.8 * J.B.k, 5 * J.B.k, z * 0.86 * J.B.k], [1.9, 0.7, 1.9], cloth(RED)); } },
+  scarf(c, J, C, H, f, o) { cap(c, J, H, (az) => (abs(az) < 1.3 ? 0.42 : -0.1), 0.75, cloth(mix(f.trim, '#2a2420', 0.25))); for (const z of [0.8, -0.8]) c.strip([spot(J.HF, -5.6, 0, z), spot(J.HF, -9, -2, z * 2), add(spot(J.HF, -10, -10, z * 2.4), [sin(o.t * 0.002 + z), 0, 0])], 1.2, [0.2, 0.2, 1], cloth(mix(f.trim, '#2a2420', 0.25))); },
+  turban(c, J, C, H, f) { const col = mix(f.trim, '#e9e2d0', 0.4); for (let i = 0; i < 4; i++) { const y = 3.2 + i * 1.5, r = [5.9, 6.3, 5.6, 3.9][i], F = turn(J.HF, [-0.4, y, 0], 0.16, 0, (i % 2 ? 1 : -1) * 0.12); c.sheet(28, 8, (u, v, p) => { const a = u * TAU, b = v * TAU, R = r - 0.8 + cos(b) * 1.5; p[0] = cos(a) * R; p[1] = sin(b) * 1.2; p[2] = sin(a) * R * 0.86; }, { F, wrap: true, ...cloth(i % 2 ? col : mix(col, '#000000', 0.1)) }); } cap(c, J, H, 0.6, 1, cloth(col)); c.ball(J.HF, [5.9, 5, 0], [0.7, 1.2, 1.1], metal(C.gold)); },
+  hood(c, J, C, H, f) { const col = mix(f.silk, '#0c0e14', 0.42); c.sheet(28, 14, (u, v, p) => { const az = lerp(0.95, TAU - 0.95, u), y = lerp(1, -1.5, v); H(az, max(-0.75, min(0.999, y)), p); const g = 1.32 + 0.24 * v; p[0] = p[0] * g + (v < 0.4 ? 1.2 : 0); p[1] = (y < -0.75 ? -0.75 * 6.5 + (y + 0.75) * 8 : p[1] * 1.22); p[2] = p[2] * g; }, { F: J.HF, ...cloth(col), ao: (u, v) => 0.7 + 0.3 * sin(u * PI) }); },
+  nun(c, J, C, H, f) { const col = mix(f.silk, '#24262c', 0.45); cap(c, J, H, (az) => (abs(az) < 1.15 ? 0.36 : -0.62), 0.8, cloth(col)); c.sheet(24, 8, (u, v, p) => { const a = lerp(1.2, TAU - 1.2, u); H(a, -0.35, p); p[0] = p[0] * (1.1 + v * 0.5); p[1] = -2 - v * 9; p[2] = p[2] * (1.12 + v * 0.75); }, { F: J.HF, ...cloth(col) }); },
+  bald(c, J, C) { for (let i = 0; i < 6; i++) c.ball(J.HF, [2.6 - (i % 3) * 1.4, 6.2 - abs(1 - (i % 3)) * 0.1, i < 3 ? 0.9 : -0.9], [0.32, 0.2, 0.32], { color: '#7a4634', mat: MAT.skin, seg: 6 }); },
+  buddha(c, J, C, H, f) { for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.5, B = turn(J.HF, [0, 4.6, 0], 0, a); c.slab({ o: spot(B, 5.4, 0, 0), x: B.z, y: norm(add(B.y, B.x, 0.22)), z: B.x }, [[-1.5, 0], [-1.7, 3.4], [0, 7 - abs(i - 3) * 0.4], [1.7, 3.4], [1.5, 0]], 0.4, { ...metal(i % 2 ? RED : C.gold), dome: 0.5 }); } band(c, J, H, 0.72, 0.52, 0.9, metal(C.gold)); },
+  dish(c, J, C) { c.lathe(turn(J.HF, [-0.4, 5.2, 0]), [[4.4, -0.6], [4.6, 0.6], [4, 1.1], [2, 0.2], [0.1, 0]], { color: C.skin, mat: MAT.skin }); for (const z of [1, -1]) c.sheet(12, 6, (u, v, p) => { const a = u * TAU, b = v * TAU, R = 1.7 + cos(b) * 0.3; p[0] = cos(a) * R - 0.4; p[1] = sin(a) * R - 2.6; p[2] = z * 5 + sin(b) * 0.3; }, { F: J.HF, wrap: true, ...metal(C.gold) }); },
+  silver(c, J, C, H, f, o) { bun(c, J, C, -2.4, 8, 3); band(c, J, H, 0.74, 0.44, 1, metal(C.steel)); crest(c, J, [[-6, 4], [-9.4, 13], [-4, 8.6], [-1.6, 13.6], [0, 10], [1.6, 13.6], [4, 8.6], [9.4, 13], [6, 4]], metal(C.steel), 2.4, 0.12); for (let i = -4; i <= 4; i++) { const B = turn(J.HF, [0, 2.2, 0], 0, i * 0.26); for (let j = 0; j < 2; j++) c.ball(B, [5.8, 0.6 - j * 1, 0], [0.32, 0.5, 0.32], { ...metal(C.steel), seg: 6 }); } mantle(c, J, C, o, { len: 24, wide: 6.6 }); },
+  pearl(c, J, C, H, f, o) { cap(c, J, H, 0.3, 1.1, cloth(mix(f.trim, '#181a20', 0.35), PAT.brocade), (v) => (1 - v) * 1.4); band(c, J, H, 0.5, 0.26, 1.6, { color: '#5a4030', mat: MAT.fur }); c.ball(J.HF, [6.6, 3.4, 0], [1, 1.2, 1.2], metal('#f2f2ee')); c.ball(J.HF, [-0.4, 9.4, 0], [1, 1, 1], cloth(RED)); lock(c, C, [spot(J.HF, -4.6, 0, 0), spot(J.HF, -7, -8, 0), add(spot(J.HF, -7.4, -28, 0), [sin(o.t * 0.002) * 1.4, 0, 0])], 1.5, 1.5); },
+  horned(c, J, C, H, f, o) { HAT.helmet(c, J, C, H, f, o); for (const z of [1, -1]) lock(c, { hair: C.gold }, [spot(J.HF, 0.6, 6, z * 4), spot(J.HF, 0.4, 8.6, z * 9.4), spot(J.HF, 0, 16.4, z * 10.4)], 1.7, 1.7); },
+  helmet(c, J, C, H, f, o) { const M = metal(C.plate); cap(c, J, H, (az) => (abs(az) < 0.95 ? 0.42 : -0.3), 1.05, M, (v) => (1 - v) * 1.2); band(c, J, H, 0.56, 0.38, 1.5, metal(C.gold)); c.sheet(24, 7, (u, v, p) => { const a = lerp(1.1, TAU - 1.1, u); H(a, -0.12, p); p[0] = p[0] * (1.16 + v * 0.4); p[1] = -0.6 - v * 8; p[2] = p[2] * (1.18 + v * 0.42); }, { F: J.HF, ...M, pat: PAT.scale, uv: (u, v, q) => { q[0] = u; q[1] = v * 0.7; } }); c.lathe(turn(J.HF, [-0.4, 7.8, 0]), [[1.5, 0], [0.8, 0.9], [0.5, 3.2], [0.1, 3.4]], metal(C.gold)); if (f.hat !== 'horned') for (let i = 0; i < 4; i++) lock(c, { hair: RED }, [spot(J.HF, -0.4, 11, 0), spot(J.HF, -4, 14 - i * 0.4, (i - 1.5) * 0.8), add(spot(J.HF, -11, 9 - i, (i - 1.5) * 1.4), [sin(o.t * 0.002 + i), 0, 0]), add(spot(J.HF, -14, 1 - i, (i - 1.5) * 1.6), [sin(o.t * 0.002 + i) * 1.4 - J.step * 4, 0, 0])], 1.5, 1.2); },
+  cap(c, J, C, H, f) { const col = mix(f.silk, '#16161c', 0.62); cap(c, J, H, 0.36, 0.95, cloth(col), (v) => (1 - v) * 1.8); band(c, J, H, 0.52, 0.32, 1.2, cloth(f.trim, PAT.border)); c.ball(J.HF, [-0.4, 9.6, 0], [0.9, 0.9, 0.9], metal(C.gold)); c.ball(J.HF, [6, 3.4, 0], [0.5, 0.9, 0.9], metal('#6fb59a')); },
+  official(c, J, C, H, f, o) { const col = '#15161c'; cap(c, J, H, 0.4, 0.9, cloth(col)); c.sheet(20, 6, (u, v, p) => { const a = u * TAU; const r = lerp(4.6, 3.7, v) * (v > 0.95 ? 0.2 : 1); p[0] = cos(a) * r - 2; p[1] = 3.6 + v * 6.4; p[2] = sin(a) * r * 0.9; }, { F: J.HF, wrap: true, ...cloth(col) }); for (const z of [1, -1]) c.slab(turn(J.HF, [-3.4, 5, z * 4.4]), [[0, -1], [0, 1], [0.2, 1], [0.2, -1]], 0.2, cloth(col)), c.strip([spot(J.HF, -3.4, 5, z * 4), spot(J.HF, -3.6, 5.4, z * 11), spot(J.HF, -3.8, 5.2 + sin(o.t * 0.003) * 0.4, z * 15)], (v) => 0.8 + v * 0.6, J.HF.y, cloth(col)); },
+  crown(c, J, C, H, f, o) { HAT.jade(c, J, C, H, f, o); },
+  bamboo(c, J, C) { c.lathe(turn(J.HF, [-0.4, 3.4, 0], 0.08), [[15, -1.4], [15.2, -1], [10, 2.2], [5, 5.8], [1.2, 9.4], [0.1, 9.8]], { color: '#a8894a', mat: MAT.wood, seg: 28 }); c.lathe(turn(J.HF, [-0.4, 3.4, 0], 0.08), [[15, -1.5], [6, 1.2]], { color: '#4a3a1e', mat: MAT.wood, seg: 28, ao: 0.5 }); for (const z of [1, -1]) c.tube([spot(J.HF, 0, 3, z * 5), spot(J.HF, 1.6, -4, z * 4.2), spot(J.HF, 3, -7.6, 0)], () => 0.22, cloth(RED)); },
+  veilhat(c, J, C, H, f, o) { mantle(c, J, C, o, { len: 26, wide: 6.4 }); c.lathe(turn(J.HF, [-0.4, 4, 0]), [[13.4, -1.2], [13.6, -0.8], [8, 1.8], [2.4, 5.4], [0.1, 6.2]], { color: '#c2a768', mat: MAT.wood, seg: 28 }); c.sheet(30, 8, (u, v, p) => { const a = lerp(0.42, TAU - 0.42, u), r = 12.8 + sin(a * 9) * 0.5 * v + v * 1.5; p[0] = cos(a) * r; p[1] = 3 - v * 21; p[2] = sin(a) * r + sin(o.t * 0.002 + a) * v; }, { F: J.HF, color: '#e6e2d6', mat: MAT.sheer }); },
+};
+const BARE = new Set(['bald', 'buddha', 'dish', 'nun']);
+
+function beard(clay, J, fit, C) {
+  const k = J.B.k, F = J.HF, col = { hair: fit.white ? '#dcdfe0' : fit.hair || C.hair }, z1 = (n, f) => { for (let i = 0; i < n; i++) f(n === 1 ? 0 : (i / (n - 1)) * 2 - 1, i); };
+  const tache = (L) => { for (const s of [1, -1]) lock(clay, col, [spot(F, 6.7 * k, -2.55 * k, s * 0.35), spot(F, 6.3 * k, -2.95 * k, s * 1.6 * k), spot(F, 5.4 * k, (-3 - L) * k, s * 2.6 * k)], 0.52, 0.4); };
+  if (fit.beard === 4) { tache(-0.6); return; }
+  if (fit.beard === 3) { tache(3.4); lock(clay, col, [spot(F, 6 * k, -5.6 * k, 0), spot(F, 6.6 * k, -10 * k, 0), spot(F, 5.6 * k, -19 * k, 0)], 1.3, 0.9); for (const s of [1, -1]) lock(clay, col, [spot(F, 3.4 * k, -4.6 * k, s * 3.2 * k), spot(F, 4 * k, -9 * k, s * 3.2 * k), spot(F, 3.4 * k, -15 * k, s * 2.8 * k)], 0.9, 0.7); return; }
+  const big = fit.beard === 5, L = fit.beard === 2 ? 21 : big ? 9 : 5.4;
+  tache(big ? 1.6 : 0.8);
+  z1(big ? 11 : 7, (s, i) => lock(clay, col, [spot(F, (5.6 - s * s * 3.6) * k, (-4.4 + s * s * (big ? 3.6 : 1.8)) * k, s * 3.9 * k), spot(F, (6.4 - s * s * 3.4) * k, (-6.4 - L * 0.3 + s * s * 2) * k, s * (big ? 4.8 : 3) * k), spot(F, (5.6 - s * s * 2.8) * k, (-5 - L * (1 - 0.4 * s * s) + (i % 2)) * k, s * (big ? 5 : 1.6) * k)], big ? 1.7 : 1.35, 1.1));
+}
+
+function hairAndHat(clay, J, fit, C, o, H, scalp) {
+  const hat = fit.hat || 'knot';
+  if (!BARE.has(hat)) scalp(clay, J, C, H, { puff: hat === 'loose' || hat === 'mane' ? 1.4 : 0.7, line: J.fem ? 0.58 : 0.55 });
+  (HAT[hat] || HAT.knot)(clay, J, C, H, fit, o);
+  if (fit.beard) beard(clay, J, fit, C);
+  if (fit.horn) for (const z of [1, -1]) lock(clay, { hair: '#6b5a4c' }, [spot(J.HF, 2.4, 5, z * 3), spot(J.HF, 1.4, 9.6, z * 5.6), spot(J.HF, -3, 14.6, z * 6.4), spot(J.HF, -2.4, 18.6, z * 5)], 1.6, 1.6);
+  const face = (y0, y1, a, off, m, dip = 0) => clay.sheet(18, 8, (u, v, p) => { const az = lerp(-a, a, u); H(az, lerp(y0, y1, v), p); const g = 1 + off / 5; p[0] *= g; p[2] *= g; p[1] -= v * dip; }, { F: J.HF, ...m });
+  if (fit.mask === 'veil') face(-0.12, -0.8, 1.7, 0.7, { color: mix(fit.trim, '#ffffff', 0.5), mat: MAT.sheer }, 5);
+  else if (fit.mask === 'ice') face(0.55, -0.35, 1.2, 0.6, metal('#bfe2f0'));
+  else if (fit.mask === 'half') face(0.5, -0.16, 1.2, 0.6, metal('#a98a4a'));
+  else if (fit.mask) face(-0.1, -0.95, 1.8, 0.6, cloth(mix(fit.trim, '#1a1014', 0.3)));
+  if (fit.urna) clay.ball(J.HF, [5.5, 2.6, 0], [0.4, 0.55, 0.55], glow('#d83a26'));
+  if (fit.scar) clay.tube([spot(J.HF, 4.8, 1.4, 3), spot(J.HF, 5, -1, 2.9), spot(J.HF, 4.8, -3.2, 2.2)], () => 0.22, { color: '#8a3a2c', mat: MAT.skin });
+}
+
+// ---------- 兵器 ----------
+const swordOn = (clay, F, C, tassel, L = 62) => {
+  clay.slab(F, [[5, -1.55], [L - 7, -1.2], [L, 0], [L - 7, 1.2], [5, 1.55]], 0.25, { ...metal(C.steel), dome: 0.55, ridge: (q) => [q[0], 0] });
+  clay.tube([add(F.o, F.x, -8.5), add(F.o, F.x, 4)], (v) => 0.95 + 0.08 * sin(v * 40), wood('#2c1c16')); clay.slab(F, [[3, -4], [4, -4.6], [5.6, -2], [6.4, 0], [5.6, 2], [4, 4.6], [3, 4]], 1.5, { ...metal(C.gold), dome: 0.4 }); clay.ball(F, [-9.2, 0, 0], [1.2, 1.5, 1.2], { ...metal(C.gold), seg: 8 });
+  if (tassel) { const e = add(F.o, F.x, -10); clay.tube([e, add(e, [-1, -5, 0.4]), add(e, [-1.4, -13, 0.6])], (v) => 0.3 + v * 0.9, cloth(tassel)); }
+};
+const bladeOn = (clay, F, C, tassel, k = 1) => {
+  clay.slab(F, [[4, -2], [26, -2.6], [44, -4.4], [58, -9.4], [55, -1], [46, 4.6], [30, 5.2], [14, 4], [4, 2.6]].map(([a, b]) => [a, b * k]), 0.5, { ...metal(C.steel), dome: 0.5, ridge: (q) => [q[0] * 0.94 + 2, -1.6] });
+  clay.tube([add(F.o, F.x, -11), add(F.o, F.x, 4)], () => 1.15, wood('#3a1c16')); clay.slab(F, [[3, -4], [4.6, -4.4], [4.6, 5.4], [3, 5]], 2, metal(C.gold));
+  clay.sheet(14, 6, (u, v, p) => { const a = u * TAU, b = v * TAU, R = 2.4 + cos(b) * 0.55; p[0] = cos(a) * R - 13.4; p[1] = sin(a) * R; p[2] = sin(b) * 0.55; }, { F, wrap: true, ...metal(C.gold) });
+  for (const x of [24, 33, 42]) clay.sheet(10, 5, (u, v, p) => { const a = u * TAU, b = v * TAU, R = 1.6 + cos(b) * 0.34; p[0] = x; p[1] = -5.4 + sin(a) * R; p[2] = cos(a) * R; p[0] += sin(b) * 0.34; }, { F, wrap: true, ...metal(C.gold) });
+  const e = add(F.o, F.x, -15); clay.strip([e, add(e, [-3, -4, 0.6]), add(e, [-3, -13, 1])], (v) => 1.4 + v, [0.3, 0, 1], cloth(tassel || RED));
+};
+const poleOn = (clay, F, a, b, color, ends) => { clay.tube([add(F.o, F.x, a), add(F.o, F.x, b)], () => 1.15, { ...wood(color), rows: 6 }); if (ends) for (const [x, y] of [[a, a + 9], [b - 9, b]]) clay.tube([add(F.o, F.x, x), add(F.o, F.x, y)], () => 1.5, { ...metal(ends), rows: 4 }); };
+const up = [0, 1, 0];
+const gourd = (clay, F, s, color) => { clay.lathe(F, [[0.05, 0], [0.7, 0.08], [1, 0.55], [1, 0.95], [0.72, 1.45], [0.36, 1.7], [0.4, 1.8], [0.62, 2.1], [0.58, 2.5], [0.3, 2.85], [0.18, 3], [0.2, 3.3], [0.02, 3.32]].map(([r, y]) => [r * s, y * s]), { color, mat: MAT.metal, seg: 18 }); clay.lathe(turn(F, [0, 1.62 * s, 0]), [[0.42 * s, 0], [0.5 * s, 0.1 * s], [0.42 * s, 0.22 * s]], cloth(RED)); };
+
+// ---------- 手持。F：手心，y 軸朝上、x 朝前 ----------
+const HOLD = {
+  fan(c, F, C, f) { for (let i = 0; i < 11; i++) { const a = -1.05 + i * 0.21, d = (r, z = 0) => spot(F, 1 + sin(a) * r * 0.2 + z, 1 + cos(a) * r, -sin(a) * r * 0.98); c.slab({ o: d(0), x: norm(sub(d(5), d(0))), y: norm(cross(F.x, sub(d(5), d(0)))), z: F.x }, [[0, -0.35], [16, -1.9], [16, 1.9], [0, 0.35]], 0.12, { ...cloth(i % 2 ? '#efe6d0' : mix(f.trim, '#efe6d0', 0.35)), dome: 0.35 }); } c.tube([spot(F, 0.6, -2, 0), spot(F, 1, 3, 0)], () => 0.9, wood()); },
+  featherfan(c, F) { for (let i = 0; i < 9; i++) { const a = -0.9 + i * 0.225, d = (r) => spot(F, 1 + (i % 2) * 0.3, 3 + cos(a) * r, sin(a) * r); c.strip([d(1), d(11), d(20 - abs(i - 4) * 0.8)], (v) => 2.6 * sin(PI * min(1, 0.1 + v * 0.86)), norm(cross(F.x, sub(d(5), d(0)))), { ...cloth(i % 2 ? '#f0f1ee' : '#c9cfcf'), rows: 10 }); } c.tube([spot(F, 0.6, -5, 0), spot(F, 1, 4, 0)], () => 0.8, wood()); },
+  palmfan(c, F) { c.tube([spot(F, 0, -6, 0), spot(F, 1, 5, 0)], () => 0.7, wood('#8d6a42')); c.sheet(22, 6, (u, v, p) => { const a = u * TAU; p[0] = 1.2 + 0.5 * sin(a * 9) * v; p[1] = 14 - cos(a) * v * 11 * (1 + 0.08 * cos(a)); p[2] = sin(a) * v * 10.4; }, { F, wrap: true, color: '#b89a58', mat: MAT.wood }); },
+  whisk(c, F, C, f, o) { const w = sin(o.t * 0.002) * 1.6; c.tube([spot(F, -2, -7, 0), spot(F, 4, 12, 0)], () => 0.75, wood()); c.ball(F, [4.3, 12.8, 0], [1.3, 1.3, 1.3], metal(C.gold)); for (let i = 0; i < 9; i++) { const z = (i - 4) * 0.5; c.tube([spot(F, 4.4, 13, z * 0.3), spot(F, 9 + (i % 3), 15 - (i % 2), z), spot(F, 13 + (i % 3) + w * 0.4, 4 - (i % 2) * 2, z * 1.6), spot(F, 12.4 + w, -11 - (i % 3) * 2, z * 1.8)], (v) => 0.75 * (1 - v * 0.6), { color: '#e8eaea', mat: MAT.hair, rows: 14, seg: 5 }); } },
+  broom(c, F) { c.tube([spot(F, -1, 26, 0), spot(F, 3, -30, 0)], () => 0.95, wood(BAMBOO)); for (let i = 0; i < 14; i++) { const a = i * 2.4, r = 0.6 + (i % 4) * 1.6; c.tube([spot(F, 2.7, -25, 0), spot(F, 3.6 + cos(a) * r * 0.6, -33, sin(a) * r * 0.7), spot(F, 5 + cos(a) * r * 1.5, -43, sin(a) * r * 1.6)], (v) => 0.45 - v * 0.2, wood('#8a6a3a')); } },
+  cane(c, F) { c.tube([spot(F, 0.6, -43, 0), spot(F, 0.2, 0, 0), spot(F, 0, 9, 0), spot(F, 3, 14, 0), spot(F, 7, 11, 0)], (v) => 1.05 + 0.25 * sin(v * 23), wood('#5a3a22')); },
+  pole(c, F, C) { poleOn(c, frame(F.o, [0.03, 1, 0], [1, 0, 0]), -44, 62, '#7a5a38', C.gold); },
+  greenstaff(c, F) { const P = frame(F.o, [0.03, 1, 0], [1, 0, 0]); poleOn(c, P, -44, 42, '#5a8a44'); for (const y of [-34, -20, -6, 10, 24, 36]) c.ball(P, [y, 0, 0], [0.7, 1.5, 1.5], { ...wood('#3f6a34'), seg: 8 }); },
+  snakestaff(c, F, C, f, o) { const P = frame(F.o, [0.03, 1, 0], [1, 0, 0]); poleOn(c, P, -44, 40, '#33363e'); for (const s of [0, PI]) { const pts = []; for (let i = 0; i <= 14; i++) { const v = i / 14, a = s + v * 10; pts.push(spot(P, -8 + v * 50, cos(a) * (1.9 + smooth(0.82, 1, v) * 4), sin(a) * (1.9 + smooth(0.82, 1, v) * 4))); } c.tube(pts, (v) => 1.15 * (0.3 + smooth(0, 0.2, v)) , { color: '#6f8f3c', mat: MAT.metal, rows: 56, seg: 7 }); c.ball(frame(pts[14]), [0.8, 0.6, 0], [2.2, 1.4, 1.6], { color: '#6f8f3c', mat: MAT.metal }); } },
+  yoke(c, F, C, f, o) { const s = add(F.o, [-13, 19, 0]); const bar = [add(s, [-30, 1, -4]), add(s, [-2, 4.4, 0]), add(s, [30, 1, 4])]; c.tube(bar, () => 1.1, wood()); for (const e of [bar[0], bar[2]]) { const w = sin(o.t * 0.002) * 0.6, B = frame(add(e, [w, -31, 0])); for (const a of [0.4, 2.5, 4.6]) c.tube([e, spot(B, cos(a) * 7, 7, sin(a) * 7)], () => 0.22, wood('#c9b98a')); c.lathe(B, [[4.6, -3], [6, 0], [7.4, 6], [7.8, 7], [7, 6.6], [0.1, 5]], { color: '#8f7040', mat: MAT.wood, seg: 20 }); for (let i = 0; i < 9; i++) c.ball(B, [cos(i * 2.4) * (i % 3) * 2, 6.8, sin(i * 2.4) * (i % 3) * 2], [1.9, 1.9, 1.9], { ...metal([RED, '#c98a2c', '#6a8f44'][i % 3]), seg: 8, mat: MAT.skin }); } },
+  branch(c, F) { c.tube([spot(F, -2, -4, 0), spot(F, 4, 12, 1), spot(F, 9, 27, 0)], (v) => 0.8 - v * 0.4, wood()); for (const [x, y, z] of [[7, 19, 2.4], [9.4, 27, 0], [4.4, 15, -2.6]]) c.ball(turn(F, [x, y, z], 0.6), [0, 0, 0], [2.2, 0.4, 1.2], cloth('#5f8a44')); },
+  needle(c, F) { c.tube([spot(F, 2, 1, 0), spot(F, 13, 5, 0)], (v) => 0.3 - v * 0.2, metal('#eef4ff')); c.tube([spot(F, 2, 1, 0), spot(F, -4, -8, 5), spot(F, -14, -4, 9), spot(F, -24, -14, 6)], () => 0.2, glow('#c8202c')); },
+  cup(c, F, C) { c.lathe(turn(F, [2.6, 0.6, 0]), [[1.4, 0], [1.7, 0.4], [2.9, 3], [3, 3.6], [2.6, 3.4], [0.1, 1.6]], { color: '#d9d2bc', mat: MAT.metal }); },
+  drumstick(c, F) { c.tube([spot(F, 0, -1, 0), spot(F, 1.6, 5, 0)], () => 0.6, { color: PAPER, mat: MAT.skin }); c.ball(turn(F, [2.4, 8.4, 0], 0.2), [0, 0, 0], [3, 4.4, 2.8], { color: '#94501f', mat: MAT.metal }); },
+  camellia(c, F) { c.tube([spot(F, 0, -4, 0), spot(F, 2, 6, 0)], () => 0.35, wood('#4f6f3a')); for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) { const a = i * 1.05 + r * 0.5; c.ball(turn(F, [2.6, 7.6 + r * 0.5, 0]), [cos(a) * (3 - r), r * 0.7, sin(a) * (3 - r)], [1.8, 0.8, 1.8], { ...cloth(r % 2 ? '#c84a60' : '#a83248'), seg: 7 }); } c.ball(F, [2.6, 9.6, 0], [0.8, 0.8, 0.8], metal('#d9a83c')); },
+  flower(...a) { HOLD.camellia(...a); },
+  flameblade(c, F, C, f, o) { const w = sin(o.t * 0.006) * 2; for (const [s, col, z] of [[1, '#c8401c', 0], [0.74, '#ec8a2c', 0.7], [0.46, '#ffdf92', 1.3]]) c.tube([spot(F, 2, 0, z), spot(F, 9, 6 * s, z), spot(F, 15 * s + 3, 15 * s + w, z), spot(F, 15 * s + 5, 27 * s + w, z)], (v) => [3.4 * s * sin(PI * min(1, 0.2 + v * 0.8)) + 0.1, 0.9 * s], { ...glow(col), rows: 14 }); },
+  beads(c, F) { for (let i = 0; i < 18; i++) { const a = (i / 18) * TAU; c.ball(F, [1 + sin(a) * 2.2, -7 - cos(a) * 9.4, sin(a) * 4.6], [1.15, 1.15, 1.15], { ...wood('#54301c'), seg: 7 }); } c.tube([spot(F, 1, -16.6, 0), spot(F, 1, -23, 0)], (v) => 0.4 + v * 0.8, cloth(RED)); },
+  carving(c, F) { c.lathe(turn(F, [1, -1, 0]), [[1.6, 0], [2, 1], [1.5, 6], [1, 8], [1.5, 9.4], [1.4, 11], [0.1, 12]], wood('#9a7044')); c.tube([spot(F, 4, 2, 0), spot(F, 13, 8, 0)], (v) => 0.7 - v * 0.5, metal('#dfe6ea')); },
+  dice(c, F) { for (const [x, y, z] of [[2.6, 3, 1], [4.6, 5, -1]]) { c.box(turn(F, [x, y, z], 0.5, 0.6), [0, 0, 0], [1.4, 1.4, 1.4], { color: '#efe8d6', mat: MAT.skin }); } },
+  brush(c, F) { c.tube([spot(F, -1, -5, 0), spot(F, 3, 9, 0)], () => 0.6, wood()); c.tube([spot(F, 3, 9, 0), spot(F, 4.6, 15, 0)], (v) => 1.1 * (1 - v) + 0.05, { color: '#121116', mat: MAT.hair }); },
+  book(c, F, C, f) { const B = turn(F, [3, 5, 0], -0.4); c.box(B, [0, 0, 0], [1, 6, 4.2], cloth('#33526e')); c.box(B, [0.2, 0, 0.3], [0.8, 5.6, 4.2], { color: PAPER, mat: MAT.skin }); c.box(B, [1.05, 1, -1.8], [0.08, 3.4, 0.9], cloth(PAPER)); },
+  abacus(c, F, C) { const B = turn(F, [3, 4, 0], -0.3); for (const y of [-4, 4]) c.box(B, [0, y, 0], [0.8, 0.6, 8], wood()); for (const z of [-8, 8]) c.box(B, [0, 0, z], [0.8, 4.4, 0.6], wood()); c.box(B, [0, 1.4, 0], [0.5, 0.35, 8], wood()); for (let i = 0; i < 7; i++) for (const y of [-2.6, -1, 2.6]) c.ball(B, [0, y + (i % 2) * 0.5, -6 + i * 2], [0.7, 0.55, 0.8], { ...wood('#7a3a20'), seg: 6 }); },
+  lantern(c, F, C, f, o) { c.tube([spot(F, -2, -2, 0), spot(F, 13, 9, 0)], () => 0.6, wood()); const B = turn(F, [13 + sin(o.t * 0.002) * 0.7, -9, 0]); c.tube([spot(F, 13, 9, 0), spot(B, 0, 11, 0)], () => 0.15, wood()); c.lathe(B, [[1.6, 0], [4, 1.4], [5.2, 5], [4, 8.6], [1.6, 10]], { color: '#e8683a', mat: MAT.glow, seg: 16 }); for (const y of [-0.4, 9.8]) c.lathe(turn(B, [0, y, 0]), [[1.9, 0], [2, 0.8]], metal(C.gold)); },
+  rod(c, F) { c.tube([spot(F, -6, -4, 0), spot(F, 16, 22, 0), spot(F, 40, 38, 0)], (v) => 0.8 - v * 0.6, wood(BAMBOO)); c.tube([spot(F, 40, 38, 0), spot(F, 41, -40, 0)], () => 0.08, { color: '#dfe2e0', mat: MAT.metal }); },
+  erhu(c, F) { c.tube([spot(F, 2, -16, 0), spot(F, -2, 32, 0)], () => 0.9, wood('#4a2414')); c.lathe(turn(F, [2, -16, 0], PI / 2), [[2.8, -4], [3, 0], [2.8, 4], [0.1, 4]], wood('#6b3420')); for (const y of [24, 28]) c.tube([spot(F, -1.6, y, -3.4), spot(F, -1.6, y, 3)], () => 0.5, wood('#4a2414')); c.tube([spot(F, 5, -14, 0), spot(F, 0, 24, 0.8)], () => 0.12, { color: PAPER, mat: MAT.metal }); c.tube([spot(F, -8, -10, 4), spot(F, 18, -8, -2)], () => 0.3, wood('#8d6a42')); },
+  hammer(c, F) { c.tube([spot(F, -2, -9, 0), spot(F, 4, 16, 0)], () => 1, wood()); c.box(turn(F, [4.6, 18, 0], 0.24), [0, 0, 0], [6, 3, 3], metal('#50555e')); },
+  hoe(c, F) { c.tube([spot(F, 2, -42, 0), spot(F, -2, 40, 0)], () => 0.95, wood()); c.slab(turn(F, [-2, 39, 0], -0.7), [[0, -0.8], [13, -0.4], [13, 0.4], [0, 1]], 7, metal('#6f757f')); },
+};
+function holdings(clay, J, fit, C, o) {
+  if (o.weapon && o.weapon !== 'spells') {
+    const F = frame(add(J.W1, J.aim, 1.5), J.aim, [0, 0.0001, 1]);
+    // 刃口朝下：把刀身的 y 軸轉到揮擊平面
+    const E = { o: F.o, x: F.x, y: norm(cross(F.x, [0, 0, 1])), z: [0, 0, 1] };
+    if (o.weapon === 'sword') swordOn(clay, E, C, fit.trim);
+    else if (o.weapon === 'blade') bladeOn(clay, E, C, fit.trim);
+    else if (o.weapon === 'staff') poleOn(clay, E, -36, 62, '#7a5a38', C.gold);
+    else if (o.weapon === 'spear') { poleOn(clay, E, -40, 58, '#7a4a2c'); clay.slab(E, [[58, -1], [62, -3.4], [77, 0], [62, 3.4], [58, 1]], 0.4, { ...metal(C.steel), dome: 0.8, ridge: (q) => [q[0], 0] }); clay.tube([spot(E, 58, 0, 0), spot(E, 55, -5, 0), spot(E, 53, -9, 0)], (v) => 2.4 - v * 1.4, { color: RED, mat: MAT.hair }); } else if (o.weapon === 'whip') { clay.tube([add(F.o, F.x, -7), add(F.o, F.x, 9)], () => 1.2, wood('#3a1c16')); if (!o.out) { const w = sin(o.t * 0.003) * 2, s = spot(E, 9, 0, 0); clay.tube([s, add(s, [9, -10, 1]), add(s, [4 + w, -24, 2]), add(s, [15, -30, 3]), add(s, [22, -24, 1]), add(s, [30 + w, -34, 2])], (v) => 1.1 - v * 0.8, { color: '#5a3a28', mat: MAT.wood, rows: 30 }); } }
+  } else if (o.weapon === 'spells') { const p = add(J.W1, [3, 12 + sin(o.t * 0.004) * 1.4, 0]); clay.ball(frame(p), [0, 0, 0], [3.4, 3.4, 3.4], glow(mix(fit.trim, '#ffffff', 0.35))); clay.sheet(20, 5, (u, v, q) => { const a = u * TAU, b = v * TAU, R = 7 + cos(b) * 0.4; q[0] = cos(a) * R; q[1] = sin(b) * 0.4 + sin(a) * 1.4; q[2] = sin(a) * R; }, { F: turn(frame(p), [0, 0, 0], 0, o.t * 0.001), wrap: true, ...metal(C.gold) }); } else if (o.hold && HOLD[o.hold]) HOLD[o.hold](clay, frame(add(J.W1, [2.4, 0.6, 0])), C, fit, o);
+}
+
+// ---------- 背上。F：x 朝後、y 沿背脊往上 ----------
+const BACKS = {
+  sword(c, F, C, f) { sheath(c, turn(F, [2.4, 4, 0], 0, 0, 0.42), C, f.trim, 1); },
+  twin(c, F, C, f) { sheath(c, turn(F, [2.4, 4, 2], 0, 0, 0.5), C, RED, 1); sheath(c, turn(F, [4, 4, -2], 0, 0, -0.5), C, f.trim, 1.1); },
+  heavy(c, F) { const B = turn(F, [3.4, 2, 0], 0, 0, 0.36), M = { ...metal('#383c44') }, S = { o: B.o, x: B.y, y: B.z, z: B.x }; c.slab(S, [[-58, -4.6], [22, -4.6], [22, 4.6], [-58, 4.6], [-61, 0]], 1.8, { ...M, dome: 0.9, ridge: (q) => [q[0], 0] }); c.slab(S, [[22, -8], [25, -8], [25, 8], [22, 8]], 3, metal('#565b65')); c.tube([spot(B, 0, 25, 0), spot(B, 0, 41, 0)], () => 1.6, wood('#4a3626')); c.ball(B, [0, 42.6, 0], [2.4, 2, 2.4], metal('#565b65')); },
+  bow(c, F, C) { const B = turn(F, [4, -4, 0], 0, 0, 0.2); c.tube([spot(B, 0, 48, 0), spot(B, 5, 34, 0), spot(B, 9, 8, 0), spot(B, 9, -4, 0), spot(B, 5, -30, 0), spot(B, 0, -42, 0)], (v) => 0.8 + sin(v * PI) * 0.7, wood('#6b3f22')); c.tube([spot(B, 0, 48, 0), spot(B, 0, -42, 0)], () => 0.14, { color: PAPER, mat: MAT.metal }); const Q = turn(F, [4, -14, 6], 0, 0, -0.36); c.tube([spot(Q, 0, -10, 0), spot(Q, 0, 22, 0)], () => 3.4, { ...wood('#4a2c1c'), seg: 12 }); for (let i = 0; i < 5; i++) { const a = i * 1.3; c.tube([spot(Q, cos(a) * 1.8, 20, sin(a) * 1.8), spot(Q, cos(a) * 2.4, 31, sin(a) * 2.4)], () => 0.35, wood('#a08050')); c.box(Q, [cos(a) * 2.4, 32, sin(a) * 2.4], [0.9, 2.6, 0.2], cloth(i % 2 ? RED : PAPER)); } },
+  biggourd(c, F, C) { gourd(c, turn(F, [9, -20, 1], 0, 0, 0.22), 8.6, '#96341e'); },
+  chest(c, F, C) { const B = turn(F, [9, -4, 0]); c.box(B, [0, 0, 0], [5.6, 16, 9.6], wood('#6b4426')); for (let j = 0; j < 4; j++) for (const z of [1, -1]) { c.box(B, [0, 11 - j * 7.4, z * 9.7], [4.6, 3, 0.4], wood('#8a5f38')); c.ball(B, [0, 11 - j * 7.4, z * 10.4], [0.7, 0.7, 0.7], { ...metal(C.gold), seg: 7 }); c.box(B, [5.7, 11 - j * 7.4, z * 4.6], [0.4, 3, 4], wood('#8a5f38')); } c.box(B, [0, 16.6, 0], [6.4, 0.8, 10.4], wood('#4a2c18')); },
+  books(c, F, C) { const B = turn(F, [8.6, -2, 0]); for (const [x, z] of [[4.6, 8], [4.6, -8], [-4.6, 8], [-4.6, -8]]) c.tube([spot(B, x, -20, z), spot(B, x, 22, z)], () => 0.8, wood(BAMBOO)); for (let j = 0; j < 4; j++) { const y = -18 + j * 11; c.box(B, [0, y, 0], [5.4, 0.5, 9], wood('#8a6a3e')); let z = -7; for (let i = 0; z < 6.6; i++) { const w = 1 + ((i * 7 + j * 3) % 4) * 0.4; c.box(B, [0, y + 4, z + w], [4.4, 3.4 + (i % 2) * 0.6, w], { color: [PAPER, '#33526e', '#7a3f2c', '#4f6b4a'][(i + j) % 4], mat: MAT.cloth }); z += w * 2 + 0.2; } } c.sheet(4, 6, (u, v, p) => { p[0] = lerp(6, -9, v); p[1] = 24 + sin(v * PI) * 4; p[2] = lerp(-10, 10, u); }, { F: B, ...cloth('#6f8a8a', PAT.linen) }); },
+  qin(c, F, C) { const B = turn(F, [5, 6, 0], 0, 0, 0.3), S = { o: B.o, x: B.y, y: B.z, z: B.x }; c.slab(S, [[-46, -4], [-30, -4.6], [0, -5], [26, -6], [38, -5.4], [38, 5.4], [26, 6], [0, 5], [-30, 4.6], [-46, 4]], 2.2, { ...wood('#3a1f14'), dome: 0.8 }); for (let i = -3; i <= 3; i++) c.tube([spot(S, -44, i * 1, 2.1), spot(S, 35, i * 1.2, 2.1)], () => 0.12, { color: PAPER, mat: MAT.metal }); for (let j = 0; j < 9; j++) c.ball(S, [-34 + j * 7.4, 4.2, 1.6], [0.5, 0.5, 0.3], { ...metal(C.gold), seg: 6 }); },
+  flag(c, F, C, f, o) { banner(c, F, C, f, o, 0.5); },
+  banner(c, F, C, f, o) { banner(c, F, C, f, o, 1); },
+  umbrella(c, F, C) { const B = turn(F, [4, 0, 0], 0, 0, 0.44); c.tube([spot(B, 0, -34, 0), spot(B, 0, 32, 0)], (v) => (v < 0.12 ? 0.8 : lerp(1.4, 3.2, smooth(0.12, 0.8, v)) * (1 - smooth(0.92, 1, v)) + 0.4), { ...cloth('#96301f'), seg: 14, rows: 22 }); c.ball(B, [0, 33, 0], [0.9, 1.4, 0.9], metal(C.gold)); },
+  wheels(c, F, C) { ['#cf9f45', '#cfd8de', '#a86a3c', '#4f545e', '#7f8590'].forEach((col, i) => { const a = (i - 2) * 0.62, B = turn(F, [6, 14 + cos(a) * 20, sin(a) * 27]); c.sheet(28, 6, (u, v, p) => { const g = u * TAU, b = v * TAU, R = 8 + cos(b) * 1 + max(0, sin(g * 8)) * 1.6 * (cos(b) > 0 ? 1 : 0); p[1] = cos(g) * R; p[2] = sin(g) * R; p[0] = sin(b) * 0.9; }, { F: B, wrap: true, ...metal(col) }); }); },
+};
+function sheath(c, B, C, tassel, k) { c.tube([spot(B, 0, -46, 0), spot(B, 0, 16, 0)], () => [2.3 * k, 1.2 * k], { ...wood('#2a1a18'), up: B.z, seg: 10 }); for (const y of [-44, -16, 13]) c.tube([spot(B, 0, y, 0), spot(B, 0, y + 3, 0)], () => [2.7 * k, 1.6 * k], { ...metal(C.gold), up: B.z, rows: 3 }); c.slab({ o: spot(B, 0, 17.4, 0), x: B.y, y: B.z, z: B.x }, [[-1, -4.4], [1.2, -4.8], [1.8, 0], [1.2, 4.8], [-1, 4.4]], 1.8, { ...metal(C.gold), dome: 0.4 }); c.tube([spot(B, 0, 18, 0), spot(B, 0, 30, 0)], (v) => 1.05 + 0.1 * sin(v * 40), wood('#3a221a')); c.ball(B, [0, 31, 0], [1.4, 1.5, 1.6], { ...metal(C.gold), seg: 8 }); const e = spot(B, 0, 32, 0); c.tube([e, add(e, [-3, -3, 0]), add(e, [-4, -13, 0.6])], (v) => 0.3 + v, cloth(tassel)); }
+function banner(c, F, C, f, o, k) { const B = turn(F, [5, 0, 0]); c.tube([spot(B, 0, -26, 0), spot(B, 1.4, 62, 0)], () => 0.85, wood()); c.ball(B, [1.4, 64, 0], [1.1, 2.6, 1.1], metal(C.gold)); const L = 26, H = k === 1 ? 34 : 19; c.sheet(16, 10, (u, v, p) => { const w = sin(o.t * 0.0036 + u * 5) * u * 3; p[0] = 1.4 + u * L; p[1] = 60 - v * H * (k === 1 ? 1 : 1 - u * 0.82) - (k === 1 ? 0 : u * H * 0.41) - u * u * 3; p[2] = w; }, { F: B, ...cloth(f.trim), tint: (u, v) => (v < 0.09 || v > 0.91 || u > 0.93 ? rgb(f.silk) : ((u - 0.45) ** 2 * 1.6 + (v - 0.5) ** 2 < 0.05 ? rgb(mix(f.silk, '#efe6d0', 0.3)) : null)) }); }
+
+// ---------- 腰間 ----------
+const WAIST = {
+  keys(c, F, C) { for (let i = 0; i < 4; i++) c.tube([spot(F, 0, 0, i - 1.5), spot(F, 0.5, -7 - (i % 2), (i - 1.5) * 1.3)], () => 0.38, metal(C.gold)); },
+  gourd(c, F) { gourd(c, turn(F, [2.4, -14, 0]), 3.7, '#96341e'); },
+  flute(c, F) { c.tube([spot(F, -13, -9, 0), spot(F, 15, 10, 1)], () => 1.05, { color: '#8fbfa0', mat: MAT.metal, rows: 6 }); c.tube([spot(F, -12, -9, 0), spot(F, -13, -19, 0)], (v) => 0.3 + v * 0.7, cloth(RED)); },
+  jade(c, F, C, f) { c.sheet(18, 6, (u, v, p) => { const a = u * TAU, b = v * TAU, R = 2.2 + cos(b) * 0.9; p[0] = 1.4 + sin(b) * 0.6; p[1] = -8 + cos(a) * R; p[2] = sin(a) * R; }, { F, wrap: true, color: '#7fc4a4', mat: MAT.metal }); c.tube([spot(F, 1, 0, 0), spot(F, 1.4, -5, 0)], () => 0.2, cloth(f.trim)); c.tube([spot(F, 1.4, -11, 0), spot(F, 1.6, -20, 0)], (v) => 0.3 + v, cloth(f.trim)); },
+  tassel(c, F, C, f) { c.ball(F, [1.2, -3, 0], [1.2, 1.2, 1.2], metal(C.gold)); c.tube([spot(F, 1.2, -4, 0), spot(F, 1.6, -16, 0)], (v) => 0.5 + v * 1.1, cloth(f.trim)); },
+  token(c, F, C, f) { c.slab({ o: spot(F, 1.6, -8, 0), x: F.z, y: F.y, z: F.x }, [[-2.8, -5], [2.8, -5], [3, 3], [0, 5.4], [-3, 3]], 0.8, { ...metal(C.gold), dome: 0.4 }); c.box(F, [2.3, -8.6, 0], [0.2, 2.6, 1.5], cloth(f.trim)); },
+  beads(c, F) { for (let i = 0; i < 11; i++) { const a = PI * (i / 10); c.ball(F, [1.6, -sin(a) * 11, -cos(a) * 4.6], [1.05, 1.05, 1.05], { ...wood('#54301c'), seg: 7 }); } },
+  bagua(c, F, C) { const B = { o: spot(F, 1.8, -7, 0), x: F.z, y: F.y, z: F.x }; c.slab(B, Array.from({ length: 8 }, (_, i) => [cos(i * PI / 4 + 0.39) * 4.8, sin(i * PI / 4 + 0.39) * 4.8]), 0.8, metal(C.gold)); for (const s of [1, -1]) c.sheet(10, 4, (u, v, p) => { const a = lerp(-PI / 2, PI / 2, u); p[0] = s * cos(a) * v * 3.3; p[1] = sin(a) * v * 3.3; p[2] = 0.7; }, { F: B, color: s > 0 ? '#ece6d6' : '#17161a', mat: MAT.metal }); },
+  flame(c, F, C, f, o) { for (const [s, col] of [[1, '#c03a1c'], [0.6, '#f0b03c']]) c.tube([spot(F, 1.4 + (1 - s), -12, 0), spot(F, 1.8 + (1 - s), -7, s), spot(F, 1.6 + (1 - s), -11 + 12 * s, -s)], (v) => [3.4 * s * sin(PI * min(1, 0.24 + v * 0.76)) + 0.05, 0.6], { ...glow(col), rows: 12 }); },
+  snake(c, F, C, f, o) { const pts = []; for (let i = 0; i < 9; i++) pts.push(spot(F, 1.6 + sin(i * 1.3) * 1.4, 1 - i * 2.4, cos(i * 1.3 + o.t * 0.002) * 2.4)); c.tube(pts, (v) => 1.2 * (1 - 0.5 * v), { color: '#6f8f3c', mat: MAT.metal, rows: 32 }); c.ball(frame(pts[8]), [1, 0, 0], [1.9, 1, 1.4], { color: '#6f8f3c', mat: MAT.metal }); },
+  ring(c, F, C) { c.sheet(18, 6, (u, v, p) => { const a = u * TAU, b = v * TAU, R = 3.4 + cos(b) * 0.6; p[0] = 1.6 + sin(b) * 0.6; p[1] = -5 + cos(a) * R; p[2] = sin(a) * R; }, { F, wrap: true, ...metal(C.gold) }); },
+  pouch(c, F, C, f) { c.lathe(turn(F, [2, -11, 0]), [[0.1, 0], [2.6, 0.6], [3.6, 3.4], [2.6, 7], [1, 8.4], [1.7, 9.8], [0.1, 9.4]], cloth(mix(f.trim, '#5a3a28', 0.4), PAT.brocade)); },
+  coin(c, F, C) { for (let j = 0; j < 3; j++) c.slab({ o: spot(F, 1.6, -4 - j * 4.4, 0), x: F.z, y: F.y, z: F.x }, Array.from({ length: 12 }, (_, i) => [cos(i * PI / 6) * 2.3, sin(i * PI / 6) * 2.3]), 0.5, metal(C.gold)); },
+  dagger(c, F, C) { c.tube([spot(F, 0, 4, 0), spot(F, 1, -13, 0.6)], (v) => 1.2 - v * 0.4, wood('#2a1a18')); c.tube([spot(F, -0.2, 5, 0), spot(F, -0.8, 11, -0.4)], () => 0.8, wood(RED)); c.ball(F, [0, 4.4, 0], [1.5, 0.6, 1.5], metal(C.gold)); },
+  bell(c, F, C) { for (const z of [-1.8, 1.8]) c.lathe(turn(F, [1.8, -7, z]), [[1.9, 0], [1.6, 0.8], [1.2, 2.6], [0.4, 3.4], [0.1, 3.5]], metal(C.gold)); },
+};
+function carryings(clay, J, fit, C, o, on) {
+  const armed = o.weapon && ['sword', 'twin', 'heavy'].includes(fit.back) && o.weapon !== 'staff';
+  if (fit.back && BACKS[fit.back] && !armed) { const [cx, cy, , a] = J.spineAt(24), B = { o: [cx - 7.4 * cos(a), cy + 7.4 * sin(a), 0], x: [-cos(a), sin(a), 0], y: [sin(a), cos(a), 0], z: [0, 0, -1] }; BACKS[fit.back](clay, B, C, fit, o); }
+  if (fit.waist && WAIST[fit.waist]) { const p = on(8.6, o.flip ? -0.85 : 0.85, 2, [0, 0, 0]).slice(); WAIST[fit.waist](clay, frame(p), C, fit, o); }
+  if (fit.ribbon || fit.streamer) for (let i = 0; i < (fit.streamer ? 4 : 2); i++) {
+    const z = i % 2 ? 1 : -1, big = i > 1, s = on(big ? 31 : 28, z * 2.1, 1.4, [0, 0, 0]).slice(), w = (k) => sin(o.t * 0.0019 + k + i * 1.7) * 3, L = big ? 1.5 : 1;
+    clay.strip([s, add(s, [-10 * L, 6 + w(0), z * 7]), add(s, [-21 * L, -4 + w(1) + (big ? 14 : 0), z * 9]), add(s, [-31 * L - J.step * 6, -19 + w(2), z * 5]), add(s, [-43 * L - J.step * 10, -14 + w(3), z * 7])], (v) => 1.9 * (0.7 + 0.5 * v), (v) => norm([0.25, 0.75 + 0.25 * sin(v * 6), 0.6 * cos(v * 5)]), { color: big ? mix(fit.silk, '#ffffff', 0.4) : fit.trim, mat: MAT.cloth, rows: 26, ao: 0.95 });
+  }
+  if (fit.spikes) for (let i = 0; i < 18; i++) { const p = on(31 - (i % 6) * 3.4, PI * (0.65 + (i / 6 | 0) * 0.3), 1, [0, 0, 0]).slice(); clay.ball(frame(p), [0, 0, 0], [1, 1, 1], { ...metal(C.steel), seg: 6 }); }
+  if (fit.chain) for (const W of [J.W1, J.W0]) for (let i = 0; i < 6; i++) clay.sheet(8, 5, (u, v, p) => { const a = u * TAU, b = v * TAU, R = 1.3 + cos(b) * 0.4; p[0] = i % 2 ? sin(b) * 0.4 : cos(a) * R; p[1] = -3 - i * 2.4 + sin(a) * R * 1.3; p[2] = i % 2 ? cos(a) * R : sin(b) * 0.4; }, { F: frame(W), wrap: true, ...metal('#7f858e') });
+  if (fit.straw) clay.sheet(40, 10, (u, v, p) => { const th = lerp(PI * 0.4, PI * 1.6, u); on(33 - v * 26, th, 2 + v * 3.6 + abs(sin(u * 90)) * 0.9, p); }, { color: '#7a673c', mat: MAT.fur });
+  if (fit.wolf) { const F = frame(on(27, 0, 0.6, [0, 0, 0]).slice()); clay.ball(F, [0, 0, 0], [0.4, 2, 2], { color: '#3f5f80', mat: MAT.skin }); }
+}
+
+Object.defineProperty(__exports, "hairAndHat", { enumerable: true, get: () => hairAndHat });
+Object.defineProperty(__exports, "holdings", { enumerable: true, get: () => holdings });
+Object.defineProperty(__exports, "carryings", { enumerable: true, get: () => carryings });
 };
 __defs["gfx/stage/palette.js"] = function (__exports, __require) {
 // 色彩：靈根、品階，以及十二時辰的天空。
@@ -119116,7 +119898,8 @@ const { body, REACH, rim, weapon } = __require("gfx/stage/brush.js");
 const { LOOK } = __require("gfx/stage/looks.js");
 const { drawCreature, speciesOf, SPECIES_HEIGHT } = __require("gfx/stage/creatures.js");
 const { buildOf, dress, drawBack, drawCollar, drawFront, drawHead, outfitOf, topOfOutfit } = __require("gfx/stage/wardrobe.js");
-const { HOLDS } = __require("gfx/stage/regalia.js");
+const { drawCompass, HOLDS } = __require("gfx/stage/regalia.js");
+const { BOX, emboss, idleGap, project, sculpt, sculptCost, sculptReady } = __require("gfx/stage/sculpt/figure.js");
 
 // 姿態參數：lean 前傾、arm 前手角度（0 垂下、1 平舉向前、2 高舉、負值向後）、step 步幅、crouch 蹲伏、wing 翅／尾、head 頭部俯仰
 //          aim 兵器角度（弧度，0 朝前、負值朝上）、off 後手角度（同 arm；長兵器時 1 為雙手握持）、kick 踢腿、hop 離地（占身高）、turn 轉身（1 為背向、2 轉滿一圈）
@@ -119352,6 +120135,11 @@ const DRAW = { human, beast, bird, serpent, insect, golem, spirit };
 // 各體型的相對高度（人形為 1），用來排版名牌與血條
 const HEIGHT = Object.freeze({ human: 1, beast: 0.72, bird: 1.02, serpent: 0.62, insect: 0.58, golem: 1.08, spirit: 1.02 });
 const RANK_SCALE = Object.freeze({ elite: 1.15, boss: 1.55 });
+// 立體的人不靠放大來顯威風，體格與衣冠就看得出來
+const isSculpted = (a) => !!a && !a.look && (a.shape || 'human') === 'human' && !!a.name && kindOf(a).draw === human && sculptReady();
+const rankScale = (a) => (isSculpted(a) ? { elite: 1.08, boss: 1.2 }[a.rank] : RANK_SCALE[a?.rank]) || 1;
+const STATURE = { big: 1.07, thin: 1.04, round: 0.97, bent: 0.94, small: 0.88, girl: 0.72 };
+const statureOf = (f) => (f.role === 'child' ? 0.68 : STATURE[f.build] || 1);
 
 // 用色：墨色為底，靠一點淡彩與受光邊緣和背景分開
 // lit：{ color, k } 附近最亮的光，把受光面與輪廓染上顏色
@@ -119359,8 +120147,9 @@ function figureColors(P, wash, { hostile = false, flash = 0, lit = null } = {}) 
   const base = P.night ? '#1a2437' : '#18212c';
   const w = (c) => (flash ? mix(c, '#ffffff', flash) : c);
   const glow = (c, k) => (lit ? mix(c, lit.color, lit.k * k) : c);
+  const env = { night: P.night, mid: P.mid, low: P.low, lit, flash };
   return {
-    lit, fill: w(glow(base, 0.22)), dark: w(mix(base, '#04060b', 0.55)), light: w(glow(mix(base, wash, 0.42), 0.6)),
+    env, lit, fill: w(glow(base, 0.22)), dark: w(mix(base, '#04060b', 0.55)), light: w(glow(mix(base, wash, 0.42), 0.6)),
     wash: w(wash), washHex: wash, rim: rgba(w(glow(mix(wash, P.night ? '#bcd0f0' : '#fff3d6', 0.45), 0.85)), P.night ? 0.95 : 0.7),
     skin: w(glow(P.night ? '#c9b59c' : '#e2cbaa', 0.22)), hair: w('#0a0d14'), gold: w('#d9b56d'), steel: w(P.night ? '#c5d6ea' : '#e8eef2'),
     eye: hostile ? '#ff7a5c' : '#ffe3a0',
@@ -119378,13 +120167,13 @@ function kindOf(a) {
   }
   return k;
 }
-const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? topOfOutfit(outfitOf(a)) : null; };
+const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? (isSculpted(a) ? (topOfOutfit({ ...outfitOf(a), build: '', role: outfitOf(a).role === 'hero' ? 'hero' : '' }) + 0.05) * statureOf(outfitOf(a)) : topOfOutfit(outfitOf(a))) : null; };
 // 平時不把兵器豎在臉前：劍刀垂在身後，長兵器拄地直立
 const REST_AIM = { sword: 2.5, blade: 2.45, staff: -1.5, spear: -1.5 };
 
 // 在 (x, y) 畫一個人物；size 為人形高度（像素），dir 1 朝右、-1 朝左
 function drawFigure(ctx, a, { x, y, size, dir = 1, pose = POSES.idle, colors, alpha = 1, rot = 0, t = 0, shadow = true, shade = null, trace = null }) {
-  const s = (size / 100) * (RANK_SCALE[a.rank] || 1);
+  const s = (size / 100) * rankScale(a);
   if (shadow) {
     ctx.save();
     const near = 1 - Math.min(0.6, Math.max(0, pose.hop || 0)); // 跳得越高，影子越小越淡
@@ -119393,10 +120182,51 @@ function drawFigure(ctx, a, { x, y, size, dir = 1, pose = POSES.idle, colors, al
     ctx.beginPath(); ctx.ellipse(x + sh.dx * 16 * s, y + 1, 30 * s * near * sh.len * (a.shape === 'beast' ? 1.5 : 1), 5 * s * near, 0, 0, TAU); ctx.fill();
     ctx.restore();
   }
+  if (isSculpted(a)) { drawSculpted(ctx, a, { x, y, s, size, dir, pose, colors, alpha, rot, t, shade, trace }); return; }
+  if (!trace && a.name && sculptReady()) { drawEmbossed(ctx, a, { x, y, s, size, dir, pose, colors, alpha, rot, t, shade }); return; }
   ctx.save();
   ctx.globalAlpha *= alpha;
   const spin = Math.cos((pose.turn || 0) * Math.PI); // 轉身以左右壓扁再翻面表現
-  ctx.translate(x, y - (pose.hop || 0) * size); ctx.rotate(rot); ctx.scale(s * dir * (Math.abs(spin) < 0.18 ? 0.18 * (spin < 0 ? -1 : 1) : spin), s);
+  ctx.translate(x, y - (pose.hop || 0) * size); ctx.rotate(rot); ctx.scale(s * dir, s);
+  paintFlat(ctx, a, { pose, colors, t, trace, spin });
+  ctx.restore();
+}
+
+// ---------- 立體人物 ----------
+// 每個人留一張打好光的圖：姿勢、光或大小變了才重做；站著不動時每秒更新幾次，讓衣襬與呼吸動起來
+const prints = new Map();
+const POSE_KEYS = Object.keys(POSES.idle);
+// 平時兵器垂向身側，長兵器拄地
+const REST_DOWN = { sword: 1.12, blade: 1.05, staff: -1.54, spear: -1.54 };
+function drawSculpted(ctx, a, { x, y, s, size, dir, pose, colors, alpha, rot, t, shade, trace }) {
+  if (pose === POSES.idle && REST_DOWN[a.weapon] != null) pose = { ...pose, aim: REST_DOWN[a.weapon] };
+  const fit = outfitOf(a), u = s * statureOf(fit), m = ctx.getTransform(), scale = Math.min(12, Math.max(0.6, u * Math.hypot(m.a, m.b)));
+  const env = { ...colors.env, side: shade?.dx ? -shade.dx * 0.9 : 0 }, key = `${a.uid ?? a.name}|${a.kind || ''}|${dir}|${Math.round(scale * 6)}`;
+  const look = `${env.night ? 1 : 0}${env.mid}${env.lit ? env.lit.color + env.lit.k : ''}${Math.round((env.side || 0) * 5)}|${Math.round((env.flash || 0) * 6)}|${a.weapon || ''}|${a.out ? 1 : 0}|${fit.realm || 0}|${a.hostile ? 1 : 0}`;
+  let p = prints.get(key);
+  const moved = !p || p.look !== look || POSE_KEYS.some((k) => Math.abs((p.pose[k] || 0) - (pose[k] || 0)) > 0.012);
+  // 動作中每秒至多三十張；光線換了或第一次出現則立刻重做
+  if (!p || p.look !== look || Math.abs(t - p.t) > (moved ? 30 : idleGap() + (a.uid || 0) % 5 * 12)) {
+    const t0 = performance.now(), w = Math.ceil((BOX[2] - BOX[0]) * scale), h = Math.ceil((BOX[3] - BOX[1]) * scale);
+    const r = sculpt(a, fit, { pose, dir, scale, t, env });
+    if (!p) { p = { cv: document.createElement('canvas') }; prints.set(key, p); if (prints.size > 16) prints.delete(prints.keys().next().value); }
+    if (p.cv.width !== w || p.cv.height !== h) { p.cv.width = w; p.cv.height = h; }
+    const g = p.cv.getContext('2d'); g.clearRect(0, 0, w, h); g.drawImage(r.canvas, 0, 0, w, h, 0, 0, w, h);
+    Object.assign(p, { look, pose: { ...pose }, t, w, h, scale, tip: r.tip, yaw: r.yaw });
+    sculptCost(performance.now() - t0);
+  } else { prints.delete(key); prints.set(key, p); }
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y - (pose.hop || 0) * size); ctx.rotate(rot);
+  if (fit.role === 'hero' && fit.realm) { ctx.save(); ctx.scale(u * dir, u); drawCompass(ctx, fit.realm, -10 + pose.crouch * 9, t); ctx.restore(); }
+  ctx.drawImage(p.cv, 0, 0, p.w, p.h, BOX[0] * u, -BOX[3] * u, (p.w / p.scale) * u, (p.h / p.scale) * u);
+  if (trace && p.tip) { ctx.scale(u * dir, u); const [q, e] = p.tip.map((v) => project(v, p.yaw)); trace(ctx, q[0], -q[1], e[0], -e[1]); }
+  ctx.restore();
+}
+
+// 平面的畫法：野獸，以及沒有立體能力時的人物。原點在腳底，人形 100 單位高
+function paintFlat(ctx, a, { pose, colors, t, trace, spin = Math.cos((pose.turn || 0) * Math.PI) }) {
+  ctx.scale(Math.abs(spin) < 0.18 ? 0.18 * (spin < 0 ? -1 : 1) : spin, 1);
   const breathe = Math.sin(t * 0.0021 + (a.phase || 0)) * 0.012;
   ctx.scale(1, 1 + breathe);
   // 要角各有自己的手持物，手臂只在平常的範圍內擺動
@@ -119409,6 +120239,25 @@ function drawFigure(ctx, a, { x, y, size, dir = 1, pose = POSES.idle, colors, al
   else if (o.fit?.build) { const B = buildOf(o.fit); ctx.scale(B.kx, B.ky); }
   if (special) special(ctx, colors, p, o);
   else if (!kind.species || !drawCreature(ctx, colors, p, o, kind.species)) kind.draw(ctx, colors, p, o);
+}
+
+// 野獸與異類：平面畫稿推出起伏再打光，和立體人物站在一起才不突兀
+const RELIEF = [-120, -26, 120, 150];
+function drawEmbossed(ctx, a, { x, y, s, size, dir, pose, colors, alpha, rot, t, shade }) {
+  const m = ctx.getTransform(), scale = Math.min(8, Math.max(0.6, s * Math.hypot(m.a, m.b))), W = RELIEF[2] - RELIEF[0], H = RELIEF[3] - RELIEF[1];
+  const key = `獸${a.uid ?? a.name}|${dir}|${Math.round(scale * 6)}`, look = `${colors.fill}${colors.light}${Math.round((shade?.dx || 0) * 4)}${a.weapon || ''}`;
+  let p = prints.get(key);
+  if (!p || p.look !== look || Math.abs(t - p.t) > idleGap() || (Math.abs(t - p.t) > 30 && POSE_KEYS.some((k) => Math.abs((p.pose[k] || 0) - (pose[k] || 0)) > 0.012))) {
+    const t0 = performance.now(), w = Math.ceil(W * scale), h = Math.ceil(H * scale);
+    if (!p) { p = { cv: document.createElement('canvas') }; prints.set(key, p); if (prints.size > 16) prints.delete(prints.keys().next().value); }
+    if (p.cv.width !== w || p.cv.height !== h) { p.cv.width = w; p.cv.height = h; }
+    const g = p.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(scale, 0, 0, scale, 0, 0);
+    emboss(g, W, H, (c) => { c.save(); c.translate(-RELIEF[0], RELIEF[3]); c.scale(dir, 1); paintFlat(c, a, { pose, colors, t }); c.restore(); }, { rad: 6.4, deep: 1.05, env: colors.env, side: shade?.dx ? -shade.dx * 0.9 : -0.5 });
+    Object.assign(p, { look, pose: { ...pose }, t, w, h, scale });
+    sculptCost(performance.now() - t0);
+  }
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y - (pose.hop || 0) * size); ctx.rotate(rot);
+  ctx.drawImage(p.cv, 0, 0, p.w, p.h, RELIEF[0] * s, -RELIEF[3] * s, (p.w / p.scale) * s, (p.h / p.scale) * s);
   ctx.restore();
 }
 
@@ -119416,6 +120265,8 @@ Object.defineProperty(__exports, "POSES", { enumerable: true, get: () => POSES }
 Object.defineProperty(__exports, "poseMix", { enumerable: true, get: () => poseMix });
 Object.defineProperty(__exports, "HEIGHT", { enumerable: true, get: () => HEIGHT });
 Object.defineProperty(__exports, "RANK_SCALE", { enumerable: true, get: () => RANK_SCALE });
+Object.defineProperty(__exports, "isSculpted", { enumerable: true, get: () => isSculpted });
+Object.defineProperty(__exports, "rankScale", { enumerable: true, get: () => rankScale });
 Object.defineProperty(__exports, "figureColors", { enumerable: true, get: () => figureColors });
 Object.defineProperty(__exports, "heightOf", { enumerable: true, get: () => heightOf });
 Object.defineProperty(__exports, "drawFigure", { enumerable: true, get: () => drawFigure });
@@ -119892,6 +120743,7 @@ function outfitOf(a) {
     if (seen.white && !a.female && !o.beard && h % 2) o.beard = 2;
     if (seen.young) { o.white = false; o.beard = seen.beard || 0; if (o.build === 'bent') o.build = ''; }
   } else if (role === 'child' && seen.silk) o.silk = seen.silk;
+  if (o.hat === 'nun') o.beard = 0;
   if (a.female) {
     o.beard = 0;
     if (!['corpse', 'guard', 'robber', 'child'].includes(role) && MALE_HAT.includes(o.hat) && !(seen.hat === 'bald' || seen.hat === 'scarf')) o.hat = o.role === 'monk' ? 'nun' : HAIR_F[h % HAIR_F.length];
@@ -120326,6 +121178,7 @@ __defs["gfx/stage/indoor.js"] = function (__exports, __require) {
 // 店（藥櫃貨架）、酒（酒罈方桌）、武（兵器架木樁）、書（書架）、廟（香案）、牢（木柵）、其他（屏風）。
 const { mix, rgba } = __require("gfx/stage/util.js");
 const { ELEMENTS: E, GOLD } = __require("gfx/stage/palette.js");
+const { emboss } = __require("gfx/stage/sculpt/figure.js");
 const { box, fade, grass, halo, mist, oval, pale, pen, quad, ridge, ridgeLine, seg, shape } = __require("gfx/stage/ink.js");
 const { BIOMES, FAR, FEATURES, FLOOR, FRONT } = __require("gfx/stage/biomes.js");
 
@@ -120505,10 +121358,15 @@ const PROPS = {
     box(ctx, mix('#6b6056', P.ink, dim), cx - h * 0.25, base - h * 0.1, h * 0.5, h * 0.05);
     const s = base - h * 0.1;
     shape(ctx, [[cx - h * 0.14, s - h * 0.17], [cx - h * 0.17, s - h * 0.42], [cx - h * 0.1, s - h * 0.38], [cx, s - h * 0.45], [cx + h * 0.1, s - h * 0.38], [cx + h * 0.17, s - h * 0.42], [cx + h * 0.14, s - h * 0.17]], wood(P, 0.06));
-    // 虎皮
-    const hide = mix('#d8903c', P.ink, dim), stripe = mix('#2a1a10', P.ink, 0.2);
-    shape(ctx, [[cx - h * 0.1, s - h * 0.34], [cx + h * 0.1, s - h * 0.34], [cx + h * 0.13, s - h * 0.14], [cx + h * 0.17, s], [cx + h * 0.08, s - h * 0.03], [cx, s + h * 0.03], [cx - h * 0.08, s - h * 0.03], [cx - h * 0.17, s], [cx - h * 0.13, s - h * 0.14]], hide);
-    pen(ctx, stripe, Math.max(1.4, h * 0.011)); for (let i = 0; i < 5; i++) for (const k of [-1, 1]) quad(ctx, cx + k * h * (0.1 + i * 0.006), s - h * (0.3 - i * 0.06), cx + k * h * 0.05, s - h * (0.27 - i * 0.06), cx + k * h * 0.02, s - h * (0.29 - i * 0.06));
+    // 虎皮：從椅背披下來，虎頭垂在座前，兩側是前爪
+    const hide = mix('#8a5a2a', P.ink, dim + 0.12), pale_ = mix('#a8875a', P.ink, dim + 0.12), stripe = mix('#1d120c', P.ink, 0.15);
+    shape(ctx, [[cx - h * 0.09, s - h * 0.35], [cx - h * 0.03, s - h * 0.385], [cx + h * 0.04, s - h * 0.38], [cx + h * 0.095, s - h * 0.34], [cx + h * 0.105, s - h * 0.2], [cx + h * 0.15, s - h * 0.11], [cx + h * 0.185, s + h * 0.03], [cx + h * 0.145, s + h * 0.045], [cx + h * 0.105, s - h * 0.03], [cx + h * 0.06, s + h * 0.01], [cx - h * 0.06, s + h * 0.01], [cx - h * 0.105, s - h * 0.03], [cx - h * 0.145, s + h * 0.045], [cx - h * 0.185, s + h * 0.03], [cx - h * 0.15, s - h * 0.11], [cx - h * 0.105, s - h * 0.2]], hide);
+    for (let i = 0; i < 6; i++) for (const k of [-1, 1]) { const y = s - h * (0.33 - i * 0.052), x0 = cx + k * h * (i > 3 ? 0.13 : 0.1); shape(ctx, [[x0, y - h * 0.011], [cx + k * h * 0.055, y + h * 0.008], [cx + k * h * (0.018 + (i % 2) * 0.014), y + h * 0.026], [cx + k * h * 0.06, y + h * 0.02], [x0, y + h * 0.012]], stripe); }
+    const ty = s + h * 0.035;
+    // 頭顱低垂，只看得到額頂與吻部
+    shape(ctx, [[cx - h * 0.062, ty - h * 0.055], [cx - h * 0.044, ty - h * 0.04], [cx + h * 0.044, ty - h * 0.04], [cx + h * 0.062, ty - h * 0.055], [cx + h * 0.056, ty - h * 0.004], [cx + h * 0.03, ty + h * 0.03], [cx + h * 0.02, ty + h * 0.05], [cx - h * 0.02, ty + h * 0.05], [cx - h * 0.03, ty + h * 0.03], [cx - h * 0.056, ty - h * 0.004]], hide);
+    shape(ctx, [[cx - h * 0.02, ty + h * 0.022], [cx + h * 0.02, ty + h * 0.022], [cx + h * 0.016, ty + h * 0.05], [cx - h * 0.016, ty + h * 0.05]], pale_);
+    for (const [y, w] of [[-0.03, 0.02], [-0.016, 0.028], [-0.002, 0.02]]) shape(ctx, [[cx - h * w, ty + h * y], [cx, ty + h * (y + 0.007)], [cx + h * w, ty + h * y], [cx, ty + h * (y - 0.003)]], stripe);
     for (const k of [-1, 1]) { box(ctx, wood(P, 0.14), cx + k * h * 0.17 - h * 0.018, s - h * 0.22, h * 0.036, h * 0.22); box(ctx, wood(P, 0.2), cx + k * h * 0.17 - h * 0.03, s - h * 0.24, h * 0.06, h * 0.028); }
   },
   // 大殿：高台寶座、盤柱與長明燈
@@ -120562,7 +121420,7 @@ function room(ctx, w, h, kit) {
   window_(ctx, w * 0.9 - ww, h * 0.19, ww, wh, P, R, noise, true);
   // 中間的擺設（讓出兩扇窗）
   const x0 = w * 0.1 + ww + w * 0.03, x1 = w * 0.9 - ww - w * 0.03;
-  (PROPS[kit.prop] || PROPS[''])(ctx, w, h, kit, x0, x1);
+  emboss(ctx, w, h, (c) => (PROPS[kit.prop] || PROPS[''])(c, w, h, kit, x0, x1), { rad: h * 0.022, deep: 0.8, env: P, side: -0.5 });
   // 梁與柱
   box(ctx, wood(P), 0, 0, w, h * 0.075);
   box(ctx, rgba(GOLD, 0.28), 0, h * 0.075, w, 1.2);
@@ -121453,6 +122311,7 @@ class Jianghu {
     body.insertAdjacentHTML('beforeend', '<h3 class="sec">畫面與聲音</h3>');
     choice('場景', '上方的場景與戰鬥舞台；也可以按場景右下角的按鈕收合', 'open', onOff);
     choice('畫質', '純文字會完全關閉場景；華麗多了視差與更多粒子', 'quality', [['auto', '自動'], ['text', '純文字'], ['standard', '標準'], ['rich', '華麗']]);
+    choice('人物', '立體人物會依場景的燈光打光；自動＝裝置有顯示卡加速時使用', 'figure', [['auto', '自動'], ['solid', '立體'], ['flat', '平面剪影']]);
     choice('收合普通攻防文字', '每回合收成一行「交手」，可點開看細節', 'merge', onOff);
     choice('首領登場', '隨時可按任意鍵跳過', 'rite', [['auto', '播放'], ['off', '關閉']]);
     choice('震動', '絕招與重擊', 'shake', onOff);
@@ -121471,9 +122330,9 @@ Object.defineProperty(__exports, "Jianghu", { enumerable: true, get: () => Jiang
 };
 __defs["gfx/stage/settings.js"] = function (__exports, __require) {
 const { PREFIX } = __require("gfx/edition.js");
-// 畫面偏好：只存在瀏覽器（與角色存檔分開）。quality：auto／text／standard／rich；rite（儀式動畫）：auto 首次完整、之後短版／full／short／off；sound／volume 聲音（預設關閉）；map 地圖 iso 斜角／flat 平面
+// 畫面偏好：只存在瀏覽器（與角色存檔分開）。quality：auto／text／standard／rich；figure 人物：auto 有硬體加速就用立體／solid／flat；rite（儀式動畫）：auto 首次完整、之後短版／full／short／off；sound／volume 聲音（預設關閉）；map 地圖 iso 斜角／flat 平面
 const KEY = `${PREFIX}ui:stage`;
-const DEFAULTS = { quality: 'auto', open: true, merge: true, shake: true, flash: true, rite: 'auto', map: 'iso', sound: false, volume: 0.6 };
+const DEFAULTS = { quality: 'auto', figure: 'auto', open: true, merge: true, shake: true, flash: true, rite: 'auto', map: 'iso', sound: false, volume: 0.6 };
 
 function createSettings(store = globalThis.localStorage) {
   let data = { ...DEFAULTS };
@@ -121670,7 +122529,8 @@ __defs["gfx/stage/stage.js"] = function (__exports, __require) {
 // 資料由 data.js 整理好交進來；這裡不碰遊戲引擎。
 const { clamp, ease, el, lerp, rgba, rng } = __require("gfx/stage/util.js");
 const { ELEMENTS, GOLD } = __require("gfx/stage/palette.js");
-const { drawFigure, figureColors, POSES, RANK_SCALE } = __require("gfx/stage/figures.js");
+const { drawFigure, figureColors, isSculpted, POSES, rankScale } = __require("gfx/stage/figures.js");
+const { setSculpt } = __require("gfx/stage/sculpt/figure.js");
 const { GROUND, MARGIN, paintLandscape, PARALLAX } = __require("gfx/stage/landscape.js");
 const { createSparks, createWeather } = __require("gfx/stage/particles.js");
 const { createBattle, topOf } = __require("gfx/stage/battle.js");
@@ -121741,7 +122601,9 @@ function createStage({ client, settings, sound = null }) {
     repaint(false);
   }
   const groundY = () => V.h * (GROUND + 0.085);
-  const figure = () => (battle.on ? clamp(V.h * (narrow() ? 0.44 : 0.45), 34, 168) : clamp(V.h * 0.46, 34, 138));
+  // 立體人物比例修長、細節多，畫大一點才看得清楚
+  const figure = () => { const k = isSculpted(player()) ? 1.2 : 1; return battle.on ? clamp(V.h * (narrow() ? 0.44 : 0.45) * k, 34, 168 * k) : clamp(V.h * 0.46 * k, 34, 138 * k); };
+  setSculpt(settings.get('figure')); settings.onChange((k, v) => { if (k === 'figure') { setSculpt(v); layout(); wake(); } });
   const narrow = () => V.w < 560;
 
   // ---------- 場景 ----------
@@ -121987,7 +122849,7 @@ function createStage({ client, settings, sound = null }) {
   }
   // 高大的首領縮到臉部落在血條下方
   const barsBottom = () => (V.h < 100 ? 26 : 40);
-  const fitSize = (a, ref) => Math.min(figure(), (groundY() - barsBottom()) / (0.94 * (RANK_SCALE[a.rank] || 1)))
+  const fitSize = (a, ref) => Math.min(figure(), (groundY() - barsBottom()) / (0.94 * rankScale(a)))
     * (spotOf(ref)[1] ? BACK : 1) * (a.shape === 'beast' && foesNow().length > 2 ? 0.86 : 1);
   // 腳下名牌：同伴只寫名字，其他敵人再加一條細血條
   const plated = new Map();
@@ -122297,7 +123159,7 @@ __defs["gfx/stage/effects.js"] = function (__exports, __require) {
 // 招式特效：兵器軌跡、九靈根火花、飛劍齊出。只負責畫，時間與血量由 battle.js 管。
 // 隨機感一律由 c.seed 與粒子的 p.a 推導，同一招重畫時形狀固定、不閃爍。
 const { GOLD, INK } = __require("gfx/stage/palette.js");
-const { clamp, ease, lerp } = __require("gfx/stage/util.js");
+const { clamp, ease, lerp, rgba } = __require("gfx/stage/util.js");
 
 const TAU = Math.PI * 2;
 const HIT = 0.45; // 與 battle.js 的結算時點相同
@@ -122551,6 +123413,21 @@ function crescent(ctx, v, { r, from, sweep, rot, w, len, dry }) {
 }
 // 握兵器的手大約在這裡（出手者已前衝）
 const handOf = (v) => v.hand || [v.hx + v.dir * v.size * 0.34, v.cy - v.size * 0.05];
+// 重擊落點：一團迅速散開的光、一圈壓扁的震波，與長短不一、順著來勢噴出的勁痕
+function shock(ctx, v, x, y, S, g) {
+  const { dir, color, seed, fade } = v, e = ease(g), R = S * (0.16 + e * 0.5);
+  const h = (i) => { const n = Math.sin(seed * 12.9 + i * 78.2) * 43758.5; return n - Math.floor(n); };
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, S * 0.5);
+  glow.addColorStop(0, rgba('#fff6e0', 0.85 * (1 - g) ** 2)); glow.addColorStop(0.35, rgba(color, 0.4 * (1 - g))); glow.addColorStop(1, rgba(color, 0));
+  ctx.globalAlpha = fade; ctx.fillStyle = glow; ctx.fillRect(x - S * 0.5, y - S * 0.5, S, S);
+  ctx.restore();
+  ctx.save(); ctx.translate(x, y); ctx.rotate(dir * 0.16); ctx.scale(0.42, 1); ctx.globalAlpha = fade * (1 - g) * 0.8; ctx.strokeStyle = color; ctx.lineWidth = S * 0.05 * (1 - g) + 0.6; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke(); ctx.restore();
+  for (let i = 0; i < 13; i++) {
+    const a = (h(i) - 0.5) * 2.5, L = S * (0.2 + h(i + 20) * 0.55), r0 = S * 0.08 + e * L * 0.8, r1 = r0 + L * (1 - g) * 0.7;
+    stroke(ctx, sample(4, (u) => { const r = lerp(r0, r1, u); return [x + dir * Math.cos(a) * r, y + Math.sin(a) * r * 0.85 + g * g * S * 0.1 * h(i + 40)]; }), (u) => S * 0.018 * Math.sin(Math.PI * Math.min(1, u + 0.12)) + 0.2, i % 3 ? color : '#ffffff', fade * (1 - g));
+  }
+}
 const CUTS = {
   // 削、撩：細長新月，外側一絲劍氣
   crescent(ctx, v0) {
@@ -122668,24 +123545,20 @@ const CUTS = {
       for (let i = 0; i < 3; i++) stroke(ctx, sample(12, (u) => { const a = lerp(-1.15, 1.15, u), r = S * (0.24 - i * 0.05); return [front - dir * (i * S * 0.15 + r - Math.cos(a) * r), cy + Math.sin(a) * r]; }), belly(S * (0.035 - i * 0.008)), v.color, v.fade * (1 - i * 0.2));
       return [[front - dir * S * 0.4, cy], [front, cy]];
     }
+    shock(ctx, v, tx, cy, S * 0.8, g);
     const r = S * (0.14 + ease(g) * 0.22);
-    for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU + v.seed, q = i % 2 ? 1.2 : 1.5; stroke(ctx, sample(3, (u) => { const s = lerp(r * 0.75, r * q, u); return [tx + Math.cos(a) * s, cy + Math.sin(a) * s * 0.9]; }), (u) => S * 0.026 * (1 - u) + 0.3, v.color, v.fade); }
-    ctx.globalAlpha = v.fade * (1 - g) * 0.9; ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(tx, cy, S * 0.13 * (1 - g), 0, TAU); ctx.fill();
     return [[tx - r, cy], [tx, cy], [tx + r, cy]];
   },
   // 掌：一枚巨大掌印推到對手身上
   palm(ctx, v) {
     const { tx, cy, dir, S, color } = v, p = ease(fly(v)), g = after(v);
-    const x = lerp(v.hx + dir * v.size * 0.5, tx, p), s = S * lerp(0.16, 0.34, p) * (1 + g * 0.3);
-    ctx.save(); ctx.translate(x, cy); ctx.scale(dir * s, s);
-    // 掌心在前：四指朝上、拇指在旁，略扁成透視
-    const hand = () => { ctx.beginPath(); ctx.ellipse(0, 0.24, 0.42, 0.5, 0, 0, TAU); for (const [fx, fy, r, q] of [[-0.33, -0.44, 0.11, -0.16], [-0.1, -0.6, 0.12, -0.05], [0.13, -0.58, 0.12, 0.07], [0.35, -0.42, 0.1, 0.18], [-0.5, 0.06, 0.12, -0.8]]) { ctx.moveTo(fx + r, fy); ctx.ellipse(fx, fy, r, 0.36, q, 0, TAU); } };
-    ctx.globalAlpha = v.fade * 0.75; ctx.fillStyle = INK; ctx.save(); ctx.scale(1.1, 1.1); hand(); ctx.fill(); ctx.restore();
-    ctx.globalAlpha = v.fade * 0.92; ctx.fillStyle = color; hand(); ctx.fill();
-    ctx.globalAlpha = v.fade * 0.8; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.035; ctx.beginPath(); ctx.moveTo(-0.3, 0.08); ctx.quadraticCurveTo(0, 0.22, 0.32, 0.02); ctx.moveTo(-0.26, 0.24); ctx.quadraticCurveTo(-0.02, 0.36, 0.06, 0.66); ctx.stroke();
-    ctx.restore();
-    for (let i = 1; i <= 3 && g <= 0; i++) mark(ctx, [[x - dir * s * (0.6 + i * 0.35), cy + (i - 2) * s * 0.5], [x - dir * s * (1.2 + i * 0.4), cy + (i - 2) * s * 0.5]], 1.6, color, v.fade * 0.7);
-    if (g > 0) { const r = S * (0.4 + g * 0.35); mark(ctx, sample(26, (u) => [tx + Math.cos(u * TAU) * r, cy + Math.sin(u * TAU) * r]), 3 * (1 - g) + 0.6, color, v.fade * (1 - g * 0.5)); }
+    const x = lerp(v.hx + dir * v.size * 0.35, tx, p), s = S * lerp(0.16, 0.4, p);
+    // 掌風：一層層往前推的弧形氣牆，越外層越淡
+    if (g < 1) for (let i = 0; i < 5; i++) {
+      const back = i * S * 0.1 * (1 - g * 0.6), r = s * (1 - i * 0.12) * (1 + g * 0.5);
+      stroke(ctx, sample(16, (u) => { const a = lerp(-1.25, 1.25, u), w = 1 + 0.05 * Math.sin(u * 17 + v.seed + i * 2); return [x - dir * (back + r * 0.5 - Math.cos(a) * r * 0.5), cy + Math.sin(a) * r * w]; }), belly(S * (0.05 - i * 0.008) * (1 - g * 0.7)), i ? color : '#ffffff', v.fade * (0.85 - i * 0.16) * (1 - g * 0.6));
+    }
+    if (g > 0) shock(ctx, v, tx, cy, S, g);
     return [[x - dir * s, cy], [x, cy], [x + dir * s * 0.5, cy]];
   },
   // 指、光、箭：自指尖射出的細長光束
@@ -123056,7 +123929,7 @@ __defs["gfx/stage/battle.js"] = function (__exports, __require) {
 //  - 不延後引擎、不擋輸入；落後超過 2 秒直接跳到最新狀態。
 const { clamp, ease, lerp } = __require("gfx/stage/util.js");
 const { ELEMENTS, GOLD } = __require("gfx/stage/palette.js");
-const { heightOf, POSES, poseMix, HEIGHT, RANK_SCALE } = __require("gfx/stage/figures.js");
+const { heightOf, POSES, poseMix, HEIGHT, rankScale } = __require("gfx/stage/figures.js");
 const { GUARD, handAt, isHuman, MOVES, moveOf, poseAt, TONE } = __require("gfx/stage/moves.js");
 const { drawCut, drawTrail, sparkOf } = __require("gfx/stage/effects.js");
 const { LOOK_HEIGHT } = __require("gfx/stage/looks.js");
@@ -123301,7 +124174,7 @@ function createBattle({ settings, sparks }) {
   function finish() { S.ending = 700; }
 }
 
-const topOf = (a) => (LOOK_HEIGHT[a?.look] || heightOf(a) || HEIGHT[a?.shape] || 1) * (RANK_SCALE[a?.rank] || 1);
+const topOf = (a) => (LOOK_HEIGHT[a?.look] || heightOf(a) || HEIGHT[a?.shape] || 1) * rankScale(a);
 
 Object.defineProperty(__exports, "MAX_LAG", { enumerable: true, get: () => MAX_LAG });
 Object.defineProperty(__exports, "createBattle", { enumerable: true, get: () => createBattle });
@@ -123415,7 +124288,7 @@ function armOf(cat, skill = '') {
 // 無屬性時各類武功的本色：兵器冷光、鞭影、銅棍、拳勁、靈光
 const TONE = Object.freeze({ sword: '#a9d6f2', blade: '#f0b98a', whip: '#e6a3cf', staff: '#e6c06c', spear: '#b9dfe2', unarmed: '#f5ad7c', spells: '#9fb8ff' });
 // 前手的位置（人形 100 單位，腳底為原點、y 向上為負），讓鞭子與法器接得上手
-const handAt = (p) => { const a = lerp(1.32, -0.06, p.arm), y = -68 + p.crouch * 9 + Math.sin(a) * 25; return [5 + Math.cos(a) * 25 - y * p.lean * 0.9, y - p.hop * 100]; };
+const handAt = (p) => { const a = lerp(1.32, -0.06, p.arm), y = -76 + p.crouch * 9 + Math.sin(a) * 27; return [4 + Math.cos(a) * 27 - y * p.lean * 0.9, y - p.hop * 100]; };
 
 // 這一下怎麼打：{ move, cut, arm }。n 是這個人出過幾招，讓普攻輪替
 function moveOf(e, shape = 'human', n = 0) {
@@ -123518,7 +124391,7 @@ function createBossIntro() {
       const human = isHuman(a.shape) || a.look, tall = topOf({ ...a, rank: null }), push = 1 + t / INTRO_MS * 0.07;
       const size = (human ? h * 1.5 : Math.min(h * 0.98 / Math.max(0.62, tall), w * (slim ? 0.42 : 0.3))) * push, x = cx + (1 - ease(clamp(t / 700, 0, 1))) * w * 0.16;
       const y = human ? h * 0.2 + size * 0.86 * topOf({ ...a, rank: null }) : h * 0.55 + size * tall * 0.5;
-      drawFigure(ctx, { ...a, rank: null, weapon: null }, { x, y, size, dir: -1, shadow: false, t, pose: human ? { ...POSES.idle, lean: 0.06 } : { ...POSES.idle, arm: 0.2 + 0.7 * reveal, lean: 0.12 * reveal }, colors: figureColors({ ...P, night: true }, wash, { hostile: true, lit: { color: wash, k: 0.5 } }), alpha: show * (1 - out) });
+      drawFigure(ctx, { ...a, uid: `登場${a.uid ?? a.name}`, rank: null, weapon: null }, { x, y, size, dir: -1, shadow: false, t, pose: human ? { ...POSES.idle, lean: 0.06 } : { ...POSES.idle, arm: 0.2 + 0.7 * reveal, lean: 0.12 * reveal }, colors: figureColors({ ...P, night: true }, wash, { hostile: true, lit: { color: wash, k: 0.5 } }), alpha: show * (1 - out) });
       // 名號出現前只看得到輪廓
       if (reveal < 1) { ctx.fillStyle = rgba('#05070c', 0.72 * (1 - reveal)); ctx.fillRect(w * 0.42, 0, w * 0.58, h); }
       // 題字：頭銜、名號（自左向右寫出）、等級
@@ -123564,7 +124437,7 @@ Object.defineProperty(__exports, "drawAura", { enumerable: true, get: () => draw
 };
 __defs["gfx/stage/portrait.js"] = function (__exports, __require) {
 // 頭像：把同一個人物的繪圖放大到胸像，圓框襯底。側欄與戰鬥血條共用，外觀永遠與場景一致。
-const { drawFigure, figureColors, POSES } = __require("gfx/stage/figures.js");
+const { drawFigure, figureColors, isSculpted, POSES } = __require("gfx/stage/figures.js");
 const { topOf } = __require("gfx/stage/battle.js");
 const { skyPalette } = __require("gfx/stage/palette.js");
 const { mix, rgba } = __require("gfx/stage/util.js");
@@ -123574,15 +124447,16 @@ const pose = { ...POSES.idle, arm: 0.05 };
 function paintPortrait(canvas, a, wash, px) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), n = Math.round(px * dpr);
   const key = JSON.stringify([a.name, a.shape, a.look, a.female, a.tier, a.realm, a.cast, a.sect, a.traits?.id, a.hostile, wash, n]);
-  if (canvas.dataset.k === key) return;
-  canvas.dataset.k = key; canvas.width = canvas.height = n; canvas.style.width = canvas.style.height = `${px}px`;
+  const solid = isSculpted(a);
+  if (canvas.dataset.k === key + solid) return;
+  canvas.dataset.k = key + solid; canvas.width = canvas.height = n; canvas.style.width = canvas.style.height = `${px}px`;
   const x = canvas.getContext('2d'), r = n / 2;
   x.beginPath(); x.arc(r, r, r - dpr, 0, Math.PI * 2); x.save(); x.clip();
   const g = x.createRadialGradient(r, r * 0.8, 0, r, r, r * 1.2); g.addColorStop(0, mix(wash, '#1a2a2a', 0.45)); g.addColorStop(1, '#0c1413'); x.fillStyle = g; x.fillRect(0, 0, n, n);
   const human = (a.shape || 'human') === 'human' || a.look, tall = topOf({ ...a, rank: null });
   // 人像取頭肩，妖獸取全身
-  const size = human ? n * (a.look ? 2 : 2.7) : (n * 0.72) / Math.max(0.72, tall), y = human ? n * 0.55 + size * 0.81 : r + (size * tall) / 2;
-  drawFigure(x, { ...a, realm: 0, rank: null, weapon: null, arm: null }, { x: r - (human ? n * 0.02 : n * 0.06), y, size, pose, colors: figureColors(DAY, wash, { hostile: a.hostile }), t: 0, shadow: false });
+  const size = human ? n * (a.look ? 2 : solid ? 3.3 : 2.7) : (n * 0.72) / Math.max(0.72, tall), y = human ? n * 0.55 + size * (solid ? 0.915 : 0.81) : r + (size * tall) / 2;
+  drawFigure(x, { ...a, uid: `臉${a.uid ?? a.name}`, realm: 0, rank: null, weapon: null, arm: null }, { x: r - (human ? n * 0.02 : n * 0.06), y, size, pose, colors: figureColors(DAY, wash, { hostile: a.hostile }), t: 0, shadow: false });
   x.restore();
   x.strokeStyle = a.hostile ? '#c26a52' : '#c9a75c'; x.lineWidth = 1.6 * dpr; x.stroke();
   x.beginPath(); x.arc(r, r, r - 3.4 * dpr, 0, Math.PI * 2); x.strokeStyle = rgba('#f4e3b4', 0.25); x.lineWidth = dpr * 0.8; x.stroke();
@@ -123781,7 +124655,7 @@ function actorData(world, p, l, marks = {}) {
   const rank = l.rank === 'boss' || l.rank === 'elite' ? l.rank : null;
   const human = shape === 'human';
   return {
-    ref: `@${l.uid}`, uid: l.uid, name: plain(l.name).replace(/\([^)]*\)$/, ''), shape, female: l.gender === 'female',
+    ref: `@${l.uid}`, uid: l.uid, name: plain(l.name).replace(/\([^)]*\)$/, ''), shape, female: l.gender === 'female' || /師太|尼姑|比丘尼/.test(plain(l.name)),
     ...(human ? { arm: armCat(world, l), role: roleOf(l), ...(CAST[l.protoId] ? { cast: l.protoId } : { sect: sectOf(familyOf(l), plain(l.title)), traits: l.isPlayer ? null : traitsFor(l) }) } : {}),
     ...((rank || (human && LORD.test(plain(l.title)))) && l.title ? { title: plain(l.title).slice(0, 24) } : {}),
     rank, level: fightable && l.level ? l.level : null,

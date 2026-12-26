@@ -1,0 +1,207 @@
+// 骨架與衣袍：由姿態參數解出關節，再把布、甲、頭臉一層層捏上去。
+import { add, cross, curve as curveOf, dirOf, dot, frame, MAT, mixv, norm, PAT, rgb, smooth, spot, sub, turn } from './mesh.js';
+import { mix } from '../util.js';
+
+const { sin, cos, PI, max, min, abs, hypot } = Math;
+const lerp = (a, b, t) => a + (b - a) * t;
+const TAU = PI * 2;
+
+// 體型：肩 s、腰 b、下襬 h、四肢粗細 m、頭 k、駝背 hunch
+export const BODY = Object.freeze({
+  '': { s: 1, b: 1, h: 1, m: 1, k: 1, hunch: 0 }, big: { s: 1.3, b: 1.18, h: 1.1, m: 1.28, k: 1.02, hunch: 0 }, thin: { s: 0.93, b: 0.86, h: 0.86, m: 0.88, k: 0.97, hunch: 0 },
+  round: { s: 1.12, b: 1.55, h: 1.24, m: 1.16, k: 1.06, hunch: 0 }, bent: { s: 0.98, b: 1.04, h: 0.96, m: 0.94, k: 1.03, hunch: 1 }, small: { s: 0.95, b: 0.95, h: 0.95, m: 0.95, k: 1.1, hunch: 0 },
+  girl: { s: 0.8, b: 0.88, h: 0.95, m: 0.85, k: 1.24, hunch: 0 }, child: { s: 0.82, b: 0.95, h: 0.9, m: 0.88, k: 1.34, hunch: 0 },
+});
+
+// 兩節肢體：肩、手與肘的方向
+function joint(S, T, a, b, pole) {
+  const d = sub(T, S); let L = hypot(...d); const m = (a + b) * 0.985;
+  const t = norm(d); if (L > m) { T = add(S, t, m); L = m; }
+  const c = (a * a + L * L - b * b) / (2 * L), h = Math.sqrt(max(0, a * a - c * c)), p = norm(sub(pole, [t[0] * dot(pole, t), t[1] * dot(pole, t), t[2] * dot(pole, t)]));
+  return [add(add(S, t, c), p, h), T];
+}
+
+export function pose3(p, fit, o) {
+  const B = BODY[fit.role === 'child' ? 'child' : fit.build] || BODY[''], fem = o.female;
+  const step = max(0, p.step), lean = p.lean, lift = p.crouch * 11 + step * 2.4;
+  const hip = [lean * 7 - p.crouch * 1.5, 51 - lift, 0];
+  const tilt = lean * 0.92 + p.crouch * 0.1;
+  const spineAt = (s) => { // s：髖以上的高度
+    const a = tilt + (B.hunch ? smooth(14, 36, s) * 0.62 : 0) - (B.hunch ? 0 : 0.03 * sin(s * 0.1));
+    return [hip[0] + sin(tilt) * min(s, 16) + (s > 16 ? sin((tilt + a) / 2) * (s - 16) : 0), hip[1] + cos(tilt) * min(s, 16) + (s > 16 ? cos((tilt + a) / 2) * (s - 16) : 0), 0, a];
+  };
+  const chest = spineAt(30.5), neck = spineAt(36.5), sw = (fem ? 8.2 : 9.6) * B.s;
+  const S1 = [chest[0], chest[1], sw], S0 = [chest[0], chest[1], -sw];
+  // 平時單手在身前；holding 時前臂抬起
+  const a = lerp(1.32, -0.06, p.arm), rest = 1 - smooth(0.1, 0.45, p.step + abs(p.arm - 0.12));
+  let H1 = [S1[0] + cos(a) * 28, S1[1] - sin(a) * 28, sw + 1.5 - 5 * smooth(0.5, 1, p.arm)];
+  if (o.hold) H1 = mixv(H1, [chest[0] + 15.5, chest[1] - 17, sw + 2], rest);
+  else H1 = mixv(H1, [chest[0] + 7.5, chest[1] - 24.5, sw + 2.4], rest * 0.85);
+  const b = lerp(1.9, -0.06, p.off);
+  let H0 = [S0[0] + cos(b) * 27, S0[1] - sin(b) * 27, -sw - 1.5 + 6 * smooth(0.5, 1, p.off)];
+  H0 = mixv(H0, o.weapon || o.hold ? [chest[0] + 1, chest[1] - 26.5, -sw - 2.6] : [chest[0] + 11, chest[1] - 19, -sw * 0.35], rest * (p.off < 0.2 ? 0.9 : 0.4));
+  const aim = [cos(p.aim), -sin(p.aim), 0.06];
+  if (o.weapon === 'staff' || o.weapon === 'spear') H0 = add(H1, aim, -17);
+  const la = 15.5, lb = 14.5;
+  const [E1, W1] = joint(S1, H1, la, lb, [-0.75, -0.75, 0.55]), [E0, W0] = joint(S0, H0, la, lb, [-0.75, -0.75, -0.55]);
+  // 腿
+  const K1h = [hip[0] - 0.5, hip[1] - 1, 4.4 * B.b], K0h = [hip[0] - 0.5, hip[1] - 1, -4.4 * B.b];
+  let F1 = [3.4 + step * 15, 3.6, 5.2 + step], F0 = [-3.4 - step * 13.5, 3.6, -5 - step];
+  if (p.kick > 0.02) { const k = lerp(1.35, -0.22, p.kick); F1 = mixv(F1, [hip[0] + cos(k) * 45, hip[1] - sin(k) * 45, 3], p.kick); }
+  const [N1, A1] = joint(K1h, F1, 24.5, 24, [1, 0.1, 0.12]), [N0, A0] = joint(K0h, F0, 24.5, 24, [1, 0.1, -0.12]);
+  const na = neck[3] * 0.55 + p.head * 0.35 - (B.hunch ? 0.2 : 0), nd = [sin(neck[3] * 0.8 + 0.12), cos(neck[3] * 0.8 + 0.12), 0];
+  const head = add([neck[0], neck[1], 0], nd, 8.4 * B.k + 0.6);
+  const HF = frame(head, [cos(na), -sin(na), 0.16 * rest], [sin(na), cos(na), 0]);
+  return { B, fem, hip, tilt, spineAt, neck, chest, sw, S1, S0, E1, E0, W1, W0, aim, K1h, K0h, N1, N0, A1, A0, HF, step, rest, lift };
+}
+
+// 身軀表面：s 為髖以上高度（36.5 到 0），th 為環繞角（0 正前、π/2 近側）
+function trunk(J, fit) {
+  const { B, fem } = J, bu = fem ? 1.1 : 0, W = [[38, 3.3, 3.5], [36.2, 4.4, 4.4], [34.4, 7 * B.s, 5.2], [32, 9.8 * B.s, 6.2], [28, 11 * B.s, 7.6 + bu * 0.6], [22, (fem ? 9.6 : 10.8) * B.s, 7.6 * lerp(1, B.b, 0.5) + bu], [14, (fem ? 7.3 : 8.6) * lerp(B.b, 1, 0.1), (fem ? 6 : 6.9) * B.b], [9, (fem ? 6.9 : 8.4) * B.b, (fem ? 5.8 : 6.7) * B.b], [3, 9.2 * B.b, 7.4 * B.b], [0, 10 * B.b, 8 * B.b]];
+  const size = (s) => { let i = 0; while (i < W.length - 2 && s < W[i + 1][0]) i++; const [a, w0, d0] = W[i], [b, w1, d1] = W[i + 1], t = smooth(0, 1, (a - s) / (a - b)); return [lerp(w0, w1, t), lerp(d0, d1, t)]; };
+  // 同一高度的截面會被問很多次，算過就記住
+  const memo = new Map();
+  const slice = (s) => { const k = Math.round(s * 16); let q = memo.get(k); if (!q) { const [w, d] = size(s), [cx, cy, , a] = J.spineAt(s); memo.set(k, (q = [w, d, cx, cy, cos(a), sin(a) * 0.9, (B.b - 1) * 7 * smooth(24, 12, s) * smooth(-6, 4, s), B.hunch ? 4 * smooth(16, 30, s) * smooth(38, 33, s) : 0])); } return q; };
+  return (s, th, off, out) => {
+    const q = slice(s), c = cos(th), f = c * (q[1] + off) + (c > 0 ? c * q[6] : c * q[7]);
+    out[0] = q[2] + f * q[4]; out[1] = q[3] - f * q[5]; out[2] = sin(th) * (q[0] + off);
+    return out;
+  };
+}
+
+export function wear(clay, J, fit, C, o) {
+  const { B, fem } = J, t = o.t || 0, seed = (fit.h || 7) % 97, short = fit.short, on = trunk(J, fit);
+  const silk = C.silk, trim = C.trim, deep = mix(silk, '#0a0c12', 0.42), under = C.under, inner = C.inner;
+  const cloth = { mat: MAT.cloth }, trimD = mix(trim, silk, 0.22);
+  const hemY = short ? 27 - J.lift * 0.35 : 5.6, mid = [(J.A1[0] + J.A0[0]) / 2, 0, 0], reach = max(0, (J.A1[0] - J.A0[0]) / 2 - 3.4) * (short ? 0.42 : 1);
+  const folds = (th, v, amp) => { const a = th * 4.5 + seed + sin(v * 2.6 + th * 2 + seed) * 0.8, b = th * 9.5 + seed * 2.3 - v * 1.9; return amp * (0.72 * (1 - 2 * Math.sqrt(abs(sin(a)))) + 0.42 * (1 - 2 * Math.sqrt(abs(sin(b))))); };
+  const wind = (th, v) => sin(t * 0.0019 + th * 2 + seed) * v * v * 1.1 + sin(t * 0.0031 + th * 3) * v * v * 0.5;
+  // 下裳：從腰到衣襬。隨步幅前後撐開、膝頭頂出布面
+  const skirt = (bot, w1, d1, off, amp, slit) => (u, v, p) => {
+    const th = slit + u * TAU, y0 = J.hip[1] + 8, y = lerp(y0, bot, v), e = v ** 0.8, c = cos(th), n = sin(th), fo = folds(th, v, amp * smooth(0.04, 0.8, v));
+    const w = lerp(8.2 * B.b, w1 * B.h, e) * (1 + fo) + off, d = lerp(7 * B.b, d1 * B.h + reach * (c > 0 ? 1 : 1.1), e) * (1 + fo) + off + (1 - v) * (B.b - 1) * 8 * max(0, c);
+    const cx = lerp(J.hip[0] + sin(J.tilt) * 8, mid[0], v ** 0.9) - v * v * (short ? 0 : 1.6), knee = short ? 0 : 3.2 * smooth(0.25, 0.5, v) * smooth(0.85, 0.55, v) * max(0, cos(th - 0.5)) * (0.4 + J.step);
+    p[0] = cx + c * (d + knee) + wind(th, v) + u * 0; p[1] = y - (short ? 0 : v * v * 0.8 * (c < 0 ? 1.6 : -0.4)) + fo * 3 * v; p[2] = n * w + wind(th + 1, v) * 0.6;
+  };
+  const skAO = (amp) => (u, v) => { const th = u * TAU; return min(1, 1 - 0.62 * smooth(0.25 * amp, -0.9 * amp, folds(th, v, amp)) * smooth(0, 0.3, v) - 0.3 * smooth(0.14, 0, v)); };
+  // 褲與靴
+  const legs = (vis) => {
+    for (const [K, N, A, z] of [[J.K1h, J.N1, J.A1, 1], [J.K0h, J.N0, J.A0, -1]]) {
+      const m = B.m, kick = z > 0 && o.kick > 0.3;
+      if (vis || kick) clay.tube([K, mixv(K, N, 0.5), N, mixv(N, A, 0.55), add(A, [0, 5, 0])], (v) => (v < 0.5 ? lerp(6.4, 5.2, v * 2) : lerp(5.2, 4.6, (v - 0.5) * 2)) * m * (1 + 0.05 * sin(v * 34)), { color: under, mat: MAT.cloth, seg: 12, rows: 18, ao: (u, v) => 0.7 + 0.3 * smooth(0, 0.5, v) });
+      const toe = kick ? norm([cos(-0.9), 1, 0]) : [1, 0, 0], sole = kick ? add(A, [1.5, 1, 0]) : [A[0], 0, A[2]];
+      if (vis || kick) clay.tube([mixv(N, A, vis ? 0.42 : 0.6), mixv(N, A, 0.8), add(A, [0, -0.6, 0])], (v) => lerp(4.2, 2.9, v) * m, { color: '#1a1b22', mat: MAT.wood, seg: 10, rows: 8 });
+      const FF = frame(kick ? sole : [A[0], 1.6, A[2]], toe, [0, 1, 0]);
+      clay.ball(FF, [3.4, 0, 0], [6.2, 2, 2.6 * m], { color: '#16171d', mat: MAT.wood, seg: 12 }); clay.ball(FF, [7.6, 0.6, 0], [2.2, 1.4, 1.8], { color: '#16171d', mat: MAT.wood, seg: 8 });
+    }
+  };
+  legs(short);
+  if (!short) clay.sheet(40, 12, skirt(1, 13.6, 13, -1, 0.11, 0.9), { ...cloth, color: inner, wrap: true, ao: (u, v) => 0.55 + 0.3 * v });
+  const slit = o.flip ? -0.62 : 0.62;
+  clay.sheet(84, 20, skirt(hemY, short ? 13.4 : 16.4, short ? 11.6 : 14.6, 0, short ? 0.15 : 0.19, slit), { ...cloth, color: silk, pat: fit.patch || fit.torn ? PAT.linen : C.rich ? PAT.brocade : 0, uv: (u, v, q) => { q[0] = u * 2; q[1] = v * 1.4; }, ao: skAO(0.19), tint: (u, v) => (v > 0.94 ? rgb(trimD) : null) });
+  // 上身
+  clay.sheet(48, 30, (u, v, p) => { const s = lerp(36.6, 6, v), th = u * TAU, wr = sin(s * 0.9 + th * 3 + seed) * 0.22 * smooth(30, 14, s) + abs(sin(th * 2.5 + s * 0.16)) * 0.3; on(s, th, wr, p); }, { ...cloth, color: silk, wrap: true, pat: C.rich ? PAT.brocade : fit.patch ? PAT.linen : 0, uv: (u, v, q) => { q[0] = u * 1.5; q[1] = v * 1.2; }, ao: (u, v) => 0.72 + 0.28 * smooth(0, 0.12, v) - 0.22 * smooth(0.78, 1, v), tint: (u, v) => { const th = u > 0.5 ? u * TAU - TAU : u * TAU, s = lerp(36.6, 6, v), k = (37.6 - s) / 26.1; return k < 0.72 && abs(th) < lerp(1.16, -0.5, max(0, k) ** 0.62) ? (s > 33.6 ? rgb(C.skin) : rgb(C.shirt)) : null; } });
+  // 交領：先左後右，裡面露出中衣
+  const lapel = (sg, off, w, color, lift, pat = 0) => {
+    const at = (v, k, out) => { const s = lerp(37.6 + lift, 11.5, v) + k * w * 0.42, th = sg * lerp(1.16, -0.5, v ** 0.62) * (1 - 0.1 * k * sg) + k * w * 0.055 * sg; return on(min(38, s), th, off + (v < 0.12 ? 0.5 : 0), out); };
+    clay.sheet(3, 16, (u, v, p) => at(v, u * 2 - 1, p), { ...cloth, color, pat, ao: (u) => (abs(u - 0.5) > 0.4 ? 0.72 : 1) });
+  };
+  const near = o.flip ? -1 : 1;
+  if (fit.open) clay.sheet(8, 10, (u, v, p) => on(lerp(37, 17, v), lerp(-0.75, 0.75, u) * (1 - v * 0.8), 0.35, p), { mat: MAT.skin, color: C.skin, ao: (u, v) => 0.8 + 0.2 * sin(u * PI) });
+  else for (const s of [-near, near]) lapel(s, 0.5, 1.5, C.shirt, 1.4);
+  lapel(-near, 0.62, 2.5, trim, 0, PAT.border); lapel(near, 0.95, 2.5, trim, 0, PAT.border);
+  // 腰封與垂帶
+  const belt = (s0, s1, off, color, mat = MAT.cloth, pat = 0) => clay.sheet(36, 4, (u, v, p) => on(lerp(s0, s1, v), u * TAU, off + sin(v * PI) * 0.45, p), { mat, color, wrap: true, pat, ao: (u, v) => 0.8 + 0.2 * sin(v * PI) });
+  belt(12.8, 6.6, 0.9, deep, MAT.cloth, PAT.border); belt(10.8, 8.4, 1.5, C.belt, MAT.wood);
+  const q = [0, 0, 0], bf = on(9.6, 0.12, 2.1, q).slice(), BF = frame(bf, [0, 0, 1], [0, 1, 0]);
+  clay.ball(turn(frame(bf), [0.2, 0, 0]), [0, 0, 0], [0.9, 1.9, 1.7], { color: C.jade || '#c9a24a', mat: MAT.metal, seg: 12 });
+  if (!short) for (const [z, L, w] of [[1.4, 27, 1.5], [-2.2, 22, 1.2]]) {
+    const top = on(8, z * 0.12, 1.6, q).slice(), sway = sin(t * 0.0021 + z) * 1.6, out = 5 + reach * 0.75;
+    clay.strip([top, add(top, [2.4 + out * 0.3, -L * 0.35, z * 0.4]), add(top, [4 + out * 0.6 + sway * 0.4, -L * 0.7, z * 0.7]), add(top, [5 + out * 0.8 + sway, -L, z])], (v) => w * (0.8 + 0.5 * v), [0.25, 0, 1], { ...cloth, color: trim, pat: PAT.border, rows: 12 });
+  }
+  if (fit.armor) armor(clay, J, on, C, B);
+  if (fit.apron) clay.sheet(10, 10, (u, v, p) => { skirt(hemY + 6, 16, 14.4, 0.9, 0.08, 0)((((u - 0.5) * 0.36) + 1) % 1, v * 0.9, p); }, { ...cloth, color: fit.apron, pat: PAT.linen });
+  // 披風：自兩肩垂到腳踝，隨步幅後揚
+  if (fit.cape || o.hero > 0) {
+    const cc = fit.capeColor || mix(deep, trim, 0.1), fly = J.step * 16 + abs(J.tilt) * 10;
+    const cape = (off) => (u, v, p) => { const th = lerp(PI * 0.5, PI * 1.5, u), e = v ** 0.85, top = on(33, th, 1.6, [0, 0, 0]), back = 9 + fly * v, y = lerp(top[1], short ? 20 : 6.5, v), f = folds(th * 1.4, v, 1.9 * e); p[0] = lerp(top[0], J.hip[0] - back * 0.9 + cos(th) * 8, e) + cos(th) * f + off + sin(t * 0.0017 + v * 3 + u * 2) * v * 1.7; p[1] = y + fly * v * v * 0.25; p[2] = lerp(top[2], sin(th) * (14.5 * B.s + v * 3.4), e ** 0.6) + sin(th) * f; };
+    clay.sheet(26, 16, cape(0), { ...cloth, color: cc, pat: C.rich ? PAT.brocade : 0, uv: (u, v, a) => { a[0] = u * 1.6; a[1] = v * 2; }, ao: (u, v) => 0.62 + 0.3 * v, tint: (u, v) => (v > 0.95 || u < 0.04 || u > 0.96 ? rgb(trim) : null) });
+  }
+  arm(clay, J.S0, J.E0, J.W0, fit, C, B, { t, far: true, seed });
+  arm(clay, J.S1, J.E1, J.W1, fit, C, B, { t, seed });
+  if (fit.fur) clay.sheet(40, 7, (u, v, p) => { const th = u * TAU, s = lerp(38.4, 29.4, v) + sin(th * 13 + seed) * 0.8 * v; on(min(38, s), th, 1.2 + sin(v * PI) * 2.6, p); if (s > 38) p[1] += s - 38; }, { mat: MAT.fur, color: fit.fur, wrap: true, uv: (u, v, a) => { a[0] = u; a[1] = v; } });
+  if (fit.collar) for (const z of [1, -1]) clay.sheet(8, 6, (u, v, p) => { const th = z * lerp(0.7, 2.5, u); on(34, th, 1.4, p); p[1] += v * (9 - 5 * abs(u - 0.6)); p[2] += z * v * 2.6; p[0] -= v * 1.4; }, { ...cloth, color: deep, tint: (u, v) => (v > 0.82 ? rgb(trim) : null) });
+  if (fit.sash || fit.role === 'monk') { clay.sheet(5, 20, (u, v, p) => { const s = lerp(35.4, 8, v), th = near * lerp(1.7, -1.5, v); on(min(38, s + (u - 0.5) * 7), th + (u - 0.5) * 0.5, 1.5, p); }, { ...cloth, color: fit.sash ? trim : mix(trim, silk, 0.25), pat: PAT.brocade }); }
+  if (fit.role === 'monk') for (let i = 0; i < 17; i++) { const th = lerp(-1.25, 1.25, i / 16), s = 35 - 14 * cos(th * 1.24) ** 1.1; clay.ball(frame(on(s, th * 0.9, 2, q).slice()), [0, 0, 0], [1.05, 1.05, 1.05], { color: '#5a3018', mat: MAT.wood, seg: 7 }); }
+  return on;
+}
+
+function armor(clay, J, on, C, B) {
+  const M = { color: C.plate, mat: MAT.metal };
+  clay.sheet(36, 12, (u, v, p) => on(lerp(33, 12, v), u * TAU, 1.5 + 0.7 * sin(v * PI), p), { ...M, wrap: true, pat: PAT.scale, uv: (u, v, q) => { q[0] = u; q[1] = v; } });
+  for (const z of [0.42, -0.42]) clay.ball(frame(on(27, z, 1.8, [0, 0, 0]).slice()), [0, 0, 0], [1.2, 3.8, 3.8], { color: C.gold, mat: MAT.metal, seg: 14 });
+  for (const [S, E, z] of [[J.S1, J.E1, 1], [J.S0, J.E0, -1]]) for (let k = 0; k < 3; k++) { const c = mixv(S, E, k * 0.17), F = frame(add(c, [0, 1.6 - k, z * 1.6]), [1, 0, 0]); clay.sheet(12, 6, (u, v, p) => { const a = lerp(-0.2, PI + 0.2, u), b = v * PI * 0.55; p[0] = cos(a) * (6.2 - k * 0.4) * B.m * sin(b + 0.25); p[1] = cos(b) * 5 - k * 2.4; p[2] = z * sin(a) * (6.2 - k * 0.3) * B.m * sin(b + 0.25) + z; }, { ...M, F, tint: (u, v) => (v > 0.84 ? rgb(C.gold) : null) }); }
+  for (const th of [0.1, 0.85, -0.7, 1.7, -1.6]) clay.sheet(5, 7, (u, v, p) => { const s = 7 - v * 22, a = th + (u - 0.5) * 0.62; if (s > 0) on(s, a, 1.7, p); else { on(0, a, 1.7 - s * 0.16, p); p[1] += s; } }, { ...M, pat: PAT.scale, uv: (u, v, q) => { q[0] = u * 0.24; q[1] = v * 0.8; } });
+}
+
+// 袖：肩、肘、腕一路捏下來；寬袖的布順著重力往下墜
+function arm(clay, S, E, W, fit, C, B, { t, far, seed }) {
+  const tight = fit.short || fit.armor, m = B.m, empty = far && fit.onearm;
+  const color = !far && fit.kirin ? '#b8321f' : C.silk, ao = far ? 0.72 : 1;
+  if (empty) { const w = sin(t * 0.0024) * 3; E = add(S, [-5 + w * 0.4, -12, -2]); W = add(S, [-11 + w, -23, -1]); }
+  const path = [add(S, [0, 1.6, S[2] > 0 ? -3.4 : 3.4]), add(S, [0, -0.6, 0]), mixv(S, E, 0.55), E, mixv(E, W, 0.6), W], n = 30;
+  const wide = tight ? 0 : empty ? 0.35 : 1, down = [0, -1, 0];
+  const rad = (v) => (tight ? lerp(4.7, 2.9, smooth(0.1, 0.92, v)) : lerp(4.7, 4.6, smooth(0.1, 0.5, v)) + smooth(0.52, 1, v) * 1.6) * m;
+  const pts = path, cl = clay, F = [];
+  { let side = [0, 0, 1]; const P = curveOf(pts, n); for (let i = 0; i <= n; i++) { const d = norm(sub(P[min(n, i + 1)], P[max(0, i - 1)])); side = norm(sub(side, [d[0] * dot(side, d), d[1] * dot(side, d), d[2] * dot(side, d)])); F.push([P[i], side, cross(d, side), d]); } }
+  const ring = (u, v, p, shrink = 0, back = 0) => {
+    const i = Math.round(v * n), [c, s, w, d] = F[i], a = u * TAU, crease = 0.11 * (1 - 2 * Math.sqrt(abs(sin(v * 17 + a + seed)))) * smooth(0.18, 0.4, v) * smooth(0.98, 0.6, v) + 0.07 * (1 - 2 * Math.sqrt(abs(sin(a * 2.5 + v * 5 + seed)))) * smooth(0.45, 0.8, v);
+    const r = max(0.4, rad(v) * (1 + crease) - shrink), x = cos(a), y = sin(a), nx = s[0] * x + w[0] * y, ny = s[1] * x + w[1] * y, nz = s[2] * x + w[2] * y, g = max(0, -ny), sag = wide * smooth(0.45, 1, v) * 10.5 * g * (0.7 + 0.3 * g) * (1 + 0.08 * sin(t * 0.002 + v * 4));
+    p[0] = c[0] + nx * r + down[0] * sag - d[0] * (back + sag * 0.22); p[1] = c[1] + ny * r - sag - d[1] * back; p[2] = c[2] + nz * r - d[2] * back;
+  };
+  cl.sheet(28, n, (u, v, p) => ring(u, v, p), { mat: !far && fit.kirin ? MAT.metal : MAT.cloth, pat: !far && fit.kirin ? PAT.scale : C.rich ? PAT.brocade : fit.patch ? PAT.linen : 0, color, wrap: true, uv: (u, v, q) => { q[0] = u; q[1] = v * 1.2; }, ao: (u, v) => ao * (0.68 + 0.32 * smooth(0, 0.3, v)), tint: tight ? null : (u, v) => (v > 0.93 ? rgb(C.trim) : null) });
+  if (!tight) { cl.sheet(20, 4, (u, v, p) => ring(u, 1, p, v * 3.4, v * 6), { mat: MAT.cloth, color: mix(C.shirt, '#1a1a20', 0.45), wrap: true, ao: (u, v) => 0.7 - v * 0.5 }); cl.tube([mixv(E, W, 0.72), W], () => 2.9 * m, { mat: MAT.cloth, color: C.shirt, seg: 10, rows: 4, ao: 0.75 }); }
+  else cl.tube([mixv(E, W, 0.34), mixv(E, W, 0.96)], (v) => (4.1 - v * 0.9) * m, { mat: fit.armor ? MAT.metal : MAT.wood, color: fit.armor ? C.plate : mix(C.belt, '#000000', 0.2), seg: 12, rows: 8, ao: (u, v) => 0.75 + 0.25 * abs(sin(v * 9)) });
+  if (empty) return;
+  hand(cl, W, norm(sub(W, E)), C.skin, m * (fit.role === 'child' ? 0.9 : 1), far);
+}
+
+function hand(clay, W, d, skin, m, far) {
+  const F = frame(add(W, d, 1.4), d, [0, 1, 0.2]), S = { color: skin, mat: MAT.skin, ao: far ? 0.8 : 1 };
+  clay.ball(F, [1.4, 0, 0], [2.7 * m, 2.1 * m, 1.5 * m], { ...S, seg: 10 });
+  for (let i = 0; i < 4; i++) clay.tube([spot(F, 3, 1.5 - i, 0.3), spot(F, 4.9, 1.3 - i * 0.95, 0.9), spot(F, 4.6, 1.1 - i * 0.9, 2.1)], () => 0.62 * m, { ...S, seg: 6, rows: 5 });
+  clay.tube([spot(F, 0.8, 1.4, 1), spot(F, 2.4, 2.2, 1.9), spot(F, 4, 1.6, 2.2)], () => 0.72 * m, { ...S, seg: 6, rows: 5 });
+}
+
+// 頭：顱、眉骨、眼窩、鼻樑、顴骨、唇、下巴
+const G = (x, w) => Math.exp(-(x * x) / (w * w));
+const heads = new Map();
+export function headShape(fem, k, old) {
+  const key = `${fem ? 1 : 0}${k}${old ? 1 : 0}`;
+  if (!heads.has(key)) heads.set(key, remember(carve(fem, k, old)));
+  return heads.get(key);
+}
+// 頭是不動的，算過的點就記住
+const remember = (fn) => { const m = new Map(); return (az, y, out) => { const q = Math.round((az + 8) * 2048) * 8192 + Math.round((y + 1) * 2048); let p = m.get(q); if (!p) { if (m.size > 9000) m.clear(); p = fn(az, y, [0, 0, 0]).slice(); m.set(q, p); } out[0] = p[0]; out[1] = p[1]; out[2] = p[2]; return out; }; };
+function carve(fem, k, old) {
+  const wd = (fem ? 4.35 : 4.75) * k, ht = 6.5 * k, dp = 5.7 * k;
+  return (az, y, out) => { // az：0 為正面；y：-1 下巴到 1 頭頂
+    const r = Math.sqrt(max(0, 1 - y * y)) ** (y > 0 ? 0.86 : 0.78), ca = cos(az), sa = sin(az), front = max(0, ca), low = smooth(0.05, -1, y), a = abs(az);
+    let w = wd * (1 - low * (fem ? 0.4 : 0.3)), d = dp * (ca > 0 ? 1 - low * 0.1 : 1 + 0.08 * smooth(-0.3, 0.6, y) - low * 0.42), x = ca * d * r, z = sa * w * r;
+    if (y < -0.4 && ca > 0) x += front * 1.5 * k * smooth(-0.4, -0.95, y); // 下巴往前
+    x += k * front * (1.75 * G(az, 0.15) * smooth(0.2, -0.24, y) * smooth(-0.36, -0.27, y) + 0.55 * G(az, 0.13) * smooth(0.42, 0.1, y) * smooth(-0.1, 0.1, y) + (fem ? 0.22 : 0.42) * G(a - 0.38, 0.3) * G(y - 0.24, 0.1) - 0.62 * G(a - 0.42, 0.22) * G(y - 0.07, 0.12) + 0.34 * G(a - 0.75, 0.3) * G(y + 0.14, 0.16) + 0.42 * G(az, 0.24) * G(y + 0.47, 0.085) - 0.25 * G(az, 0.3) * G(y + 0.64, 0.06) + 0.4 * G(az, 0.24) * G(y + 0.8, 0.1) - (old ? 0.5 : fem ? 0 : 0.2) * G(a - 0.72, 0.24) * G(y + 0.42, 0.16));
+    out[0] = x + 0.5 * k; out[1] = y * ht; out[2] = z; return out;
+  };
+}
+export function head(clay, J, fit, C, o) {
+  const F = J.HF, k = J.B.k, fem = J.fem, H = headShape(fem, k, fit.white), nk = [J.neck[0] - 0.4, J.neck[1] - 3, 0];
+  clay.tube([nk, mixv(nk, F.o, 0.5), add(F.o, [-0.6, -2.4 * k, 0])], (v) => lerp(4.2, fem ? 2.9 : 3.4, smooth(0, 0.5, v)) * J.B.m ** 0.5, { color: C.skin, mat: MAT.skin, seg: 12, rows: 6, ao: (u, v) => 0.74 - 0.3 * v });
+  clay.sheet(44, 34, (u, v, p) => { const az = (u - 0.5) * TAU, e = az * (0.55 + 0.45 * abs(az) / PI); H(e, cos(v * PI), p); }, { F, wrap: true, color: C.skin, mat: MAT.face, uv: (u, v, q) => { const az = (u - 0.5) * TAU, e = az * (0.55 + 0.45 * abs(az) / PI); q[0] = abs(e) < 1.5 ? sin(e) * 1.02 : 9; q[1] = cos(v * PI); }, ao: (u, v) => 1 - 0.4 * smooth(0.8, 1, v) });
+  for (const z of [1, -1]) clay.ball(turn(F, [-0.4 * k, 0, z * 4.55 * k], 0.2, z * 0.4), [0, 0, 0], [1.05 * k, 1.75 * k, 0.6 * k], { color: C.skin, mat: MAT.skin, seg: 8, ao: 0.85 });
+  return H;
+}
+// 髮殼：依髮際線包住頭顱
+export function scalp(clay, J, C, H, { line = 0.56, puff = 0.55, back = -0.62 } = {}) {
+  const k = J.B.k;
+  clay.sheet(36, 12, (u, v, p) => { const az = (u - 0.5) * TAU, a = abs(az), lim = a < 1.05 ? line - 0.1 * G(az, 0.16) : a < 1.5 ? lerp(line, -0.06, smooth(1.05, 1.45, a)) : lerp(-0.06, back, smooth(1.5, 2.1, a)), y = cos(v * Math.acos(lim)); H(az, y, p); const g = 1 + (puff * 0.13) * smooth(0, 0.25, 1 - v + 0.06); p[0] = p[0] * g - 0.1; p[1] = p[1] * (1 + puff * 0.07) + 0.15 * k; p[2] *= g; }, { F: J.HF, wrap: true, color: C.hair, mat: MAT.hair, uv: (u, v, q) => { q[0] = u * 1.6; q[1] = v; }, ao: (u, v) => 0.75 + 0.25 * (1 - v) });
+}

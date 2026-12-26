@@ -5,7 +5,8 @@ import { body, REACH, rim, weapon } from './brush.js';
 import { LOOK } from './looks.js';
 import { drawCreature, speciesOf, SPECIES_HEIGHT } from './creatures.js';
 import { buildOf, dress, drawBack, drawCollar, drawFront, drawHead, outfitOf, topOfOutfit } from './wardrobe.js';
-import { HOLDS } from './regalia.js';
+import { drawCompass, HOLDS } from './regalia.js';
+import { BOX, emboss, idleGap, project, sculpt, sculptCost, sculptReady } from './sculpt/figure.js';
 
 // 姿態參數：lean 前傾、arm 前手角度（0 垂下、1 平舉向前、2 高舉、負值向後）、step 步幅、crouch 蹲伏、wing 翅／尾、head 頭部俯仰
 //          aim 兵器角度（弧度，0 朝前、負值朝上）、off 後手角度（同 arm；長兵器時 1 為雙手握持）、kick 踢腿、hop 離地（占身高）、turn 轉身（1 為背向、2 轉滿一圈）
@@ -241,6 +242,11 @@ const DRAW = { human, beast, bird, serpent, insect, golem, spirit };
 // 各體型的相對高度（人形為 1），用來排版名牌與血條
 export const HEIGHT = Object.freeze({ human: 1, beast: 0.72, bird: 1.02, serpent: 0.62, insect: 0.58, golem: 1.08, spirit: 1.02 });
 export const RANK_SCALE = Object.freeze({ elite: 1.15, boss: 1.55 });
+// 立體的人不靠放大來顯威風，體格與衣冠就看得出來
+export const isSculpted = (a) => !!a && !a.look && (a.shape || 'human') === 'human' && !!a.name && kindOf(a).draw === human && sculptReady();
+export const rankScale = (a) => (isSculpted(a) ? { elite: 1.08, boss: 1.2 }[a.rank] : RANK_SCALE[a?.rank]) || 1;
+const STATURE = { big: 1.07, thin: 1.04, round: 0.97, bent: 0.94, small: 0.88, girl: 0.72 };
+const statureOf = (f) => (f.role === 'child' ? 0.68 : STATURE[f.build] || 1);
 
 // 用色：墨色為底，靠一點淡彩與受光邊緣和背景分開
 // lit：{ color, k } 附近最亮的光，把受光面與輪廓染上顏色
@@ -248,8 +254,9 @@ export function figureColors(P, wash, { hostile = false, flash = 0, lit = null }
   const base = P.night ? '#1a2437' : '#18212c';
   const w = (c) => (flash ? mix(c, '#ffffff', flash) : c);
   const glow = (c, k) => (lit ? mix(c, lit.color, lit.k * k) : c);
+  const env = { night: P.night, mid: P.mid, low: P.low, lit, flash };
   return {
-    lit, fill: w(glow(base, 0.22)), dark: w(mix(base, '#04060b', 0.55)), light: w(glow(mix(base, wash, 0.42), 0.6)),
+    env, lit, fill: w(glow(base, 0.22)), dark: w(mix(base, '#04060b', 0.55)), light: w(glow(mix(base, wash, 0.42), 0.6)),
     wash: w(wash), washHex: wash, rim: rgba(w(glow(mix(wash, P.night ? '#bcd0f0' : '#fff3d6', 0.45), 0.85)), P.night ? 0.95 : 0.7),
     skin: w(glow(P.night ? '#c9b59c' : '#e2cbaa', 0.22)), hair: w('#0a0d14'), gold: w('#d9b56d'), steel: w(P.night ? '#c5d6ea' : '#e8eef2'),
     eye: hostile ? '#ff7a5c' : '#ffe3a0',
@@ -267,13 +274,13 @@ function kindOf(a) {
   }
   return k;
 }
-export const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? topOfOutfit(outfitOf(a)) : null; };
+export const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? (isSculpted(a) ? (topOfOutfit({ ...outfitOf(a), build: '', role: outfitOf(a).role === 'hero' ? 'hero' : '' }) + 0.05) * statureOf(outfitOf(a)) : topOfOutfit(outfitOf(a))) : null; };
 // 平時不把兵器豎在臉前：劍刀垂在身後，長兵器拄地直立
 const REST_AIM = { sword: 2.5, blade: 2.45, staff: -1.5, spear: -1.5 };
 
 // 在 (x, y) 畫一個人物；size 為人形高度（像素），dir 1 朝右、-1 朝左
 export function drawFigure(ctx, a, { x, y, size, dir = 1, pose = POSES.idle, colors, alpha = 1, rot = 0, t = 0, shadow = true, shade = null, trace = null }) {
-  const s = (size / 100) * (RANK_SCALE[a.rank] || 1);
+  const s = (size / 100) * rankScale(a);
   if (shadow) {
     ctx.save();
     const near = 1 - Math.min(0.6, Math.max(0, pose.hop || 0)); // 跳得越高，影子越小越淡
@@ -282,10 +289,51 @@ export function drawFigure(ctx, a, { x, y, size, dir = 1, pose = POSES.idle, col
     ctx.beginPath(); ctx.ellipse(x + sh.dx * 16 * s, y + 1, 30 * s * near * sh.len * (a.shape === 'beast' ? 1.5 : 1), 5 * s * near, 0, 0, TAU); ctx.fill();
     ctx.restore();
   }
+  if (isSculpted(a)) { drawSculpted(ctx, a, { x, y, s, size, dir, pose, colors, alpha, rot, t, shade, trace }); return; }
+  if (!trace && a.name && sculptReady()) { drawEmbossed(ctx, a, { x, y, s, size, dir, pose, colors, alpha, rot, t, shade }); return; }
   ctx.save();
   ctx.globalAlpha *= alpha;
   const spin = Math.cos((pose.turn || 0) * Math.PI); // 轉身以左右壓扁再翻面表現
-  ctx.translate(x, y - (pose.hop || 0) * size); ctx.rotate(rot); ctx.scale(s * dir * (Math.abs(spin) < 0.18 ? 0.18 * (spin < 0 ? -1 : 1) : spin), s);
+  ctx.translate(x, y - (pose.hop || 0) * size); ctx.rotate(rot); ctx.scale(s * dir, s);
+  paintFlat(ctx, a, { pose, colors, t, trace, spin });
+  ctx.restore();
+}
+
+// ---------- 立體人物 ----------
+// 每個人留一張打好光的圖：姿勢、光或大小變了才重做；站著不動時每秒更新幾次，讓衣襬與呼吸動起來
+const prints = new Map();
+const POSE_KEYS = Object.keys(POSES.idle);
+// 平時兵器垂向身側，長兵器拄地
+const REST_DOWN = { sword: 1.12, blade: 1.05, staff: -1.54, spear: -1.54 };
+function drawSculpted(ctx, a, { x, y, s, size, dir, pose, colors, alpha, rot, t, shade, trace }) {
+  if (pose === POSES.idle && REST_DOWN[a.weapon] != null) pose = { ...pose, aim: REST_DOWN[a.weapon] };
+  const fit = outfitOf(a), u = s * statureOf(fit), m = ctx.getTransform(), scale = Math.min(12, Math.max(0.6, u * Math.hypot(m.a, m.b)));
+  const env = { ...colors.env, side: shade?.dx ? -shade.dx * 0.9 : 0 }, key = `${a.uid ?? a.name}|${a.kind || ''}|${dir}|${Math.round(scale * 6)}`;
+  const look = `${env.night ? 1 : 0}${env.mid}${env.lit ? env.lit.color + env.lit.k : ''}${Math.round((env.side || 0) * 5)}|${Math.round((env.flash || 0) * 6)}|${a.weapon || ''}|${a.out ? 1 : 0}|${fit.realm || 0}|${a.hostile ? 1 : 0}`;
+  let p = prints.get(key);
+  const moved = !p || p.look !== look || POSE_KEYS.some((k) => Math.abs((p.pose[k] || 0) - (pose[k] || 0)) > 0.012);
+  // 動作中每秒至多三十張；光線換了或第一次出現則立刻重做
+  if (!p || p.look !== look || Math.abs(t - p.t) > (moved ? 30 : idleGap() + (a.uid || 0) % 5 * 12)) {
+    const t0 = performance.now(), w = Math.ceil((BOX[2] - BOX[0]) * scale), h = Math.ceil((BOX[3] - BOX[1]) * scale);
+    const r = sculpt(a, fit, { pose, dir, scale, t, env });
+    if (!p) { p = { cv: document.createElement('canvas') }; prints.set(key, p); if (prints.size > 16) prints.delete(prints.keys().next().value); }
+    if (p.cv.width !== w || p.cv.height !== h) { p.cv.width = w; p.cv.height = h; }
+    const g = p.cv.getContext('2d'); g.clearRect(0, 0, w, h); g.drawImage(r.canvas, 0, 0, w, h, 0, 0, w, h);
+    Object.assign(p, { look, pose: { ...pose }, t, w, h, scale, tip: r.tip, yaw: r.yaw });
+    sculptCost(performance.now() - t0);
+  } else { prints.delete(key); prints.set(key, p); }
+  ctx.save();
+  ctx.globalAlpha *= alpha;
+  ctx.translate(x, y - (pose.hop || 0) * size); ctx.rotate(rot);
+  if (fit.role === 'hero' && fit.realm) { ctx.save(); ctx.scale(u * dir, u); drawCompass(ctx, fit.realm, -10 + pose.crouch * 9, t); ctx.restore(); }
+  ctx.drawImage(p.cv, 0, 0, p.w, p.h, BOX[0] * u, -BOX[3] * u, (p.w / p.scale) * u, (p.h / p.scale) * u);
+  if (trace && p.tip) { ctx.scale(u * dir, u); const [q, e] = p.tip.map((v) => project(v, p.yaw)); trace(ctx, q[0], -q[1], e[0], -e[1]); }
+  ctx.restore();
+}
+
+// 平面的畫法：野獸，以及沒有立體能力時的人物。原點在腳底，人形 100 單位高
+function paintFlat(ctx, a, { pose, colors, t, trace, spin = Math.cos((pose.turn || 0) * Math.PI) }) {
+  ctx.scale(Math.abs(spin) < 0.18 ? 0.18 * (spin < 0 ? -1 : 1) : spin, 1);
   const breathe = Math.sin(t * 0.0021 + (a.phase || 0)) * 0.012;
   ctx.scale(1, 1 + breathe);
   // 要角各有自己的手持物，手臂只在平常的範圍內擺動
@@ -298,5 +346,24 @@ export function drawFigure(ctx, a, { x, y, size, dir = 1, pose = POSES.idle, col
   else if (o.fit?.build) { const B = buildOf(o.fit); ctx.scale(B.kx, B.ky); }
   if (special) special(ctx, colors, p, o);
   else if (!kind.species || !drawCreature(ctx, colors, p, o, kind.species)) kind.draw(ctx, colors, p, o);
+}
+
+// 野獸與異類：平面畫稿推出起伏再打光，和立體人物站在一起才不突兀
+const RELIEF = [-120, -26, 120, 150];
+function drawEmbossed(ctx, a, { x, y, s, size, dir, pose, colors, alpha, rot, t, shade }) {
+  const m = ctx.getTransform(), scale = Math.min(8, Math.max(0.6, s * Math.hypot(m.a, m.b))), W = RELIEF[2] - RELIEF[0], H = RELIEF[3] - RELIEF[1];
+  const key = `獸${a.uid ?? a.name}|${dir}|${Math.round(scale * 6)}`, look = `${colors.fill}${colors.light}${Math.round((shade?.dx || 0) * 4)}${a.weapon || ''}`;
+  let p = prints.get(key);
+  if (!p || p.look !== look || Math.abs(t - p.t) > idleGap() || (Math.abs(t - p.t) > 30 && POSE_KEYS.some((k) => Math.abs((p.pose[k] || 0) - (pose[k] || 0)) > 0.012))) {
+    const t0 = performance.now(), w = Math.ceil(W * scale), h = Math.ceil(H * scale);
+    if (!p) { p = { cv: document.createElement('canvas') }; prints.set(key, p); if (prints.size > 16) prints.delete(prints.keys().next().value); }
+    if (p.cv.width !== w || p.cv.height !== h) { p.cv.width = w; p.cv.height = h; }
+    const g = p.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, w, h); g.setTransform(scale, 0, 0, scale, 0, 0);
+    emboss(g, W, H, (c) => { c.save(); c.translate(-RELIEF[0], RELIEF[3]); c.scale(dir, 1); paintFlat(c, a, { pose, colors, t }); c.restore(); }, { rad: 6.4, deep: 1.05, env: colors.env, side: shade?.dx ? -shade.dx * 0.9 : -0.5 });
+    Object.assign(p, { look, pose: { ...pose }, t, w, h, scale });
+    sculptCost(performance.now() - t0);
+  }
+  ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(x, y - (pose.hop || 0) * size); ctx.rotate(rot);
+  ctx.drawImage(p.cv, 0, 0, p.w, p.h, RELIEF[0] * s, -RELIEF[3] * s, (p.w / p.scale) * s, (p.h / p.scale) * s);
   ctx.restore();
 }

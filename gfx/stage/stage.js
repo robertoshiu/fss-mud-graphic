@@ -2,7 +2,8 @@
 // 資料由 data.js 整理好交進來；這裡不碰遊戲引擎。
 import { clamp, ease, el, lerp, rgba, rng } from './util.js';
 import { ELEMENTS, GOLD } from './palette.js';
-import { drawFigure, figureColors, POSES, RANK_SCALE } from './figures.js';
+import { drawFigure, figureColors, isSculpted, POSES, rankScale } from './figures.js';
+import { setSculpt } from './sculpt/figure.js';
 import { GROUND, MARGIN, paintLandscape, PARALLAX } from './landscape.js';
 import { createSparks, createWeather } from './particles.js';
 import { createBattle, topOf } from './battle.js';
@@ -73,7 +74,9 @@ export function createStage({ client, settings, sound = null }) {
     repaint(false);
   }
   const groundY = () => V.h * (GROUND + 0.085);
-  const figure = () => (battle.on ? clamp(V.h * (narrow() ? 0.44 : 0.45), 34, 168) : clamp(V.h * 0.46, 34, 138));
+  // 立體人物比例修長、細節多，畫大一點才看得清楚
+  const figure = () => { const k = isSculpted(player()) ? 1.2 : 1; return battle.on ? clamp(V.h * (narrow() ? 0.44 : 0.45) * k, 34, 168 * k) : clamp(V.h * 0.46 * k, 34, 138 * k); };
+  setSculpt(settings.get('figure')); settings.onChange((k, v) => { if (k === 'figure') { setSculpt(v); layout(); wake(); } });
   const narrow = () => V.w < 560;
 
   // ---------- 場景 ----------
@@ -319,7 +322,7 @@ export function createStage({ client, settings, sound = null }) {
   }
   // 高大的首領縮到臉部落在血條下方
   const barsBottom = () => (V.h < 100 ? 26 : 40);
-  const fitSize = (a, ref) => Math.min(figure(), (groundY() - barsBottom()) / (0.94 * (RANK_SCALE[a.rank] || 1)))
+  const fitSize = (a, ref) => Math.min(figure(), (groundY() - barsBottom()) / (0.94 * rankScale(a)))
     * (spotOf(ref)[1] ? BACK : 1) * (a.shape === 'beast' && foesNow().length > 2 ? 0.86 : 1);
   // 腳下名牌：同伴只寫名字，其他敵人再加一條細血條
   const plated = new Map();

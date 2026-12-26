@@ -347,6 +347,7 @@ export class Jianghu {
     body.insertAdjacentHTML('beforeend', '<h3 class="sec">畫面與聲音</h3>');
     choice('場景', '上方的場景與戰鬥舞台；也可以按場景右下角的按鈕收合', 'open', onOff);
     choice('畫質', '純文字會完全關閉場景；華麗多了視差與更多粒子', 'quality', [['auto', '自動'], ['text', '純文字'], ['standard', '標準'], ['rich', '華麗']]);
+    choice('人物', '立體人物會依場景的燈光打光；自動＝裝置有顯示卡加速時使用', 'figure', [['auto', '自動'], ['solid', '立體'], ['flat', '平面剪影']]);
     choice('收合普通攻防文字', '每回合收成一行「交手」，可點開看細節', 'merge', onOff);
     choice('首領登場', '隨時可按任意鍵跳過', 'rite', [['auto', '播放'], ['off', '關閉']]);
     choice('震動', '絕招與重擊', 'shake', onOff);

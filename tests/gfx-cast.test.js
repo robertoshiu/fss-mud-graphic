@@ -10,6 +10,9 @@ const { outfitOf, topOfOutfit } = await import('../gfx/stage/wardrobe.js');
 const { BACK, HEADS, HOLDS, WAISTS } = await import('../gfx/stage/regalia.js');
 const { drawFigure, figureColors, POSES } = await import('../gfx/stage/figures.js');
 const { skyPalette } = await import('../gfx/stage/palette.js');
+const { mold, sculptReady } = await import('../gfx/stage/sculpt/figure.js');
+const { Clay, STRIDE } = await import('../gfx/stage/sculpt/mesh.js');
+const { GUARD, MOVES, poseAt } = await import('../gfx/stage/moves.js');
 
 const w = makeWorld({ edition: 'wuxia' });
 const idle = { targets: [] };
@@ -96,4 +99,26 @@ test('圖文相符：聚義廳是廳、寒潭古洞是洞、渡口在水邊、�
   assert.equal(at('w-pili/entry').indoor, false);
   assert.equal(at('w-xiake/lingjiu-hall').plaque, '靈鷲宮');
   for (const r of w.rooms.values()) { const s = at(r.id); if (s.plaque === '有求必應') assert.match(r.name, /土地|城隍|財神|山神|龍王|月老|關帝|媽祖|藥王/); }
+});
+
+test('立體人物：每個人都捏得出來，座標與法線正常、面數有上限', () => {
+  const clay = new Clay();
+  const check = (a, pose, dir) => {
+    mold(clay, a, outfitOf(a), pose, { dir, t: 700 });
+    assert.ok(clay.n > 2500 && clay.n < 40000, `${a.name}：${clay.n} 點`);
+    let low = 99, high = 0;
+    for (let i = 0; i < clay.n; i++) {
+      const q = i * STRIDE;
+      for (let k = 0; k < 6; k++) if (!Number.isFinite(clay.v[q + k])) assert.fail(`${a.name} 第 ${i} 點壞了`);
+      low = Math.min(low, clay.v[q + 1]); high = Math.max(high, clay.v[q + 1]);
+    }
+    return [low, high];
+  };
+  people.forEach((a, i) => { if (!a.cast && i % 4) return; const [low, high] = check(a, POSES.idle, i % 2 ? 1 : -1); assert.ok(low > -8 && low < 3, `${a.name} 腳底 ${low}`); assert.ok(high > 80 && high < 175, `${a.name} 高 ${high}`); });
+  const hero = { name: '柳無名', kind: 'player', shape: 'human', realm: 4, tier: 4 };
+  for (const weapon of ['sword', 'blade', 'staff', 'spear', 'whip', 'spells', null]) for (const move of Object.keys(MOVES)) for (const k of [0.2, 0.6, 0.9]) check({ ...hero, weapon }, poseAt(move, k, GUARD[weapon] || GUARD.unarmed), 1);
+});
+
+test('立體人物：沒有 WebGL 的環境退回平面', () => {
+  assert.equal(sculptReady(), false);
 });
