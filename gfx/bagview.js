@@ -3,7 +3,8 @@
 import { REALMS } from '../core/realms.js';
 import { strip } from '../core/text.js';
 import { $, chip, esc, markup, pct, prefs, richLabel } from './dom.js';
-import { iconSvg, itemIconSvg } from './icons.js';
+import { iconSvg } from './icons.js';
+import { itemArt } from './itemart.js';
 import { COIN, ED } from './edition.js';
 import { CATS, CAT_NAME, SORTS, enrich, groupRows, objectsOf, plan } from './bag.js';
 
@@ -85,7 +86,7 @@ function confirmBatch(ui, { kind, rows, scope, buyer, back }) {
   const render = () => {
     const plan1 = plan(rows, kind, { fine, buyer });
     const body = ui.showModal(`${verb}${scope}`, 'batch');
-    const list = (ds, why) => ds.map((d) => `<li>${itemIconSvg(d.it, `q-${d.quality}`)}<span class="q-${d.quality}">${esc(d.name)}</span>${d.count > 1 ? `<b>×${d.count}</b>` : ''}${why ? `<small>${d.why}</small>` : kind === 'sell' ? `<small>${money(d.price * d.count)}</small>` : ''}</li>`).join('');
+    const list = (ds, why) => ds.map((d) => `<li>${itemArt(d.it, `q-${d.quality}`, d)}<span class="q-${d.quality}">${esc(d.name)}</span>${d.count > 1 ? `<b>×${d.count}</b>` : ''}${why ? `<small>${d.why}</small>` : kind === 'sell' ? `<small>${money(d.price * d.count)}</small>` : ''}</li>`).join('');
     body.innerHTML = `<p class="batch-sum">${plan1.count ? `會${verb} <b>${plan1.count}</b> 件${kind === 'sell' ? `，得到 <b>${money(plan1.total)}</b> ${COIN}` : ''}。` : `沒有可以${verb}的東西。`}${kind === 'drop' ? '丟下後還會在腳邊，離開前都能撿回來。' : ''}</p>
       ${plan1.go.length ? `<ul class="batch-list">${list(plan1.go)}</ul>` : ''}
       ${plan1.stay.length ? `<h3 class="sec">會留下 ${plan1.stay.reduce((n, d) => n + d.count, 0)} 件</h3><ul class="batch-list stay">${list(plan1.stay, true)}</ul>` : ''}`;
@@ -212,7 +213,7 @@ export function openBag(ui, opts = {}) {
     const slots = el('div', 'slots');
     for (const slot of Object.keys(SLOT_LABEL)) {
       const it = p.equip[slot];
-      const s = el('button', `slot${it ? ` filled qb-${it.quality || 'common'}` : ''}`, `<span class="ic">${it ? itemIconSvg(it, `q-${it.quality || 'common'}`) : iconSvg('box', 'empty-slot')}</span><span>${it ? ui.qname(it) : '<span class="muted">（空）</span>'}<small>${SLOT_LABEL[slot]}</small></span>`);
+      const s = el('button', `slot${it ? ` filled qb-${it.quality || 'common'}` : ''}`, `<span class="ic">${it ? itemArt(it, `q-${it.quality || 'common'}`) : iconSvg('box', 'empty-slot')}</span><span>${it ? ui.qname(it) : '<span class="muted">（空）</span>'}<small>${SLOT_LABEL[slot]}</small></span>`);
       s.type = 'button';
       s.disabled = !it;
       if (it) s.addEventListener('click', () => pick(`@${it.uid}`));
@@ -278,7 +279,7 @@ export function openBag(ui, opts = {}) {
       c.setAttribute('aria-label', `${d.name}${d.count > 1 ? ` ${d.count} 個` : ''}，${QN[d.quality] || ''}`);
       c.title = `${d.name}${d.stats ? `\n${d.stats}` : ''}${d.req ? `\n需要${d.req}境界` : ''}`;
       c.innerHTML = `<span class="tl">${d.count > 1 ? `<span class="n">×${d.count}</span>` : ''}${cmpTag(d, true)}${d.reqOk ? '' : `<span class="lock">${iconSvg('lock')}</span>`}</span>
-        <span class="ic">${itemIconSvg(d.it, `q-${d.quality}`)}</span><span class="lb q-${d.quality}">${esc(d.name)}</span>`;
+        <span class="ic">${itemArt(d.it, `q-${d.quality}`, d)}</span><span class="lb q-${d.quality}">${esc(d.name)}</span>`;
       if (!d.quest) c.append(keepButton(ui, d, render));
       const go = () => {
         if (!st.multi) return pick(d.key);
@@ -346,7 +347,7 @@ export function openBag(ui, opts = {}) {
       if (st.sel !== key) return;
       const meta = [`<span class="q-${d.quality}">${QN[d.quality] || ''}</span>`, d.equipped ? '裝備中' : CAT_NAME[d.cat], d.weight ? `重 ${d.weight}` : '', d.price && !d.quest ? `賣價 ${money(d.price)}` : ''];
       if (d.req) meta.push(`<span class="${d.reqOk ? 'muted' : 'c-HIR'}">需要「${esc(d.req)}」境界${d.reqOk ? '' : '（你還不夠）'}</span>`);
-      detail.innerHTML = `<div class="detail-ic qb-${d.quality}">${itemIconSvg(it, `q-${d.quality}`)}</div><h3>${ui.qname(it)}${d.count > 1 ? ` ×${d.count}` : ''} ${cmpTag(d)}</h3><div class="meta">${meta.filter(Boolean).join('・')}</div>
+      detail.innerHTML = `<div class="detail-ic qb-${d.quality}">${itemArt(it, `q-${d.quality}`, d)}</div><h3>${ui.qname(it)}${d.count > 1 ? ` ×${d.count}` : ''} ${cmpTag(d)}</h3><div class="meta">${meta.filter(Boolean).join('・')}</div>
         ${d.stats ? `<div class="stats">${esc(d.stats)}</div>` : ''}<div class="textout">${markup(look.split('\n').slice(1).join('\n').trim())}</div>`;
       const row = el('div', 'btnrow');
       for (const [label, fn, cls, dis] of acts) {
@@ -422,7 +423,7 @@ export function openTrade(ui, l, tab = 'buy') {
       const cur = it.weapon ? p.equip.weapon : it.armor ? p.equip[it.armor.slot] : null;
       const ok = (p.realm || 0) >= g.need;
       const better = I && (it.weapon || it.armor) && ok && I.betterGear(it, cur);
-      const row = el('div', 'trow', `<span class="ic">${itemIconSvg(it, `q-${q}`)}</span><div class="tn"><b class="q-${q}">${esc(proto.name)}</b>${better ? '<span class="cmp up">▲ 比身上的好</span>' : ''}${g.need ? `<span class="${ok ? 'muted' : 'c-HIR'}">需要${esc(realmName(g.need))}</span>` : ''}<small>${esc(g.stats || (proto.desc || '').slice(0, 40))}</small></div><span class="price">${money(proto.value)}</span>`);
+      const row = el('div', 'trow', `<span class="ic">${itemArt(it, `q-${q}`, { name: proto.name, quality: q })}</span><div class="tn"><b class="q-${q}">${esc(proto.name)}</b>${better ? '<span class="cmp up">▲ 比身上的好</span>' : ''}${g.need ? `<span class="${ok ? 'muted' : 'c-HIR'}">需要${esc(realmName(g.need))}</span>` : ''}<small>${esc(g.stats || (proto.desc || '').slice(0, 40))}</small></div><span class="price">${money(proto.value)}</span>`);
       const btns = el('div', 'btnrow');
       for (const n of [1, 5, 10]) {
         if (n > 1 && (it.weapon || it.armor || it.book)) continue;
@@ -473,7 +474,7 @@ export function openTrade(ui, l, tab = 'buy') {
       }
       const list = el('div', 'trade');
       for (const d of g.list) {
-        const row = el('div', `trow${d.keep ? ' kept' : ''}`, `<span class="ic">${itemIconSvg(d.it, `q-${d.quality}`)}</span><div class="tn"><b class="q-${d.quality}">${esc(d.name)}</b>${d.count > 1 ? `<span class="muted">×${d.count}</span>` : ''}${cmpTag(d)}<small>${esc(d.stats || CAT_NAME[d.cat])}</small></div><span class="price">${money(d.price)}</span>`);
+        const row = el('div', `trow${d.keep ? ' kept' : ''}`, `<span class="ic">${itemArt(d.it, `q-${d.quality}`, d)}</span><div class="tn"><b class="q-${d.quality}">${esc(d.name)}</b>${d.count > 1 ? `<span class="muted">×${d.count}</span>` : ''}${cmpTag(d)}<small>${esc(d.stats || CAT_NAME[d.cat])}</small></div><span class="price">${money(d.price)}</span>`);
         const btns = el('div', 'btnrow');
         const one = (label, cmd, cls) => btns.append(button(label, async () => {
           const out = await ui.game.capture(cmd);

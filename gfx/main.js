@@ -10,6 +10,7 @@ import { iconSvg } from './icons.js';
 import { Solid } from './solid.js';
 import { COMPASS, Moments, cssVar } from './moments.js';
 import { ART, COIN, ED, WUXIA } from './edition.js';
+import { Jianghu } from './jianghu.js';
 
 const $ = (s) => document.querySelector(s);
 
@@ -62,7 +63,9 @@ const map = new MapView($('#map'), game, {
   onRoom: () => ui.lookRoom(),
   onHover: (h, x, y) => ui.mapHover(h, x, y),
 });
-const battle = new Battle($('#battle'), game, ui);
+// 武俠版：戰鬥在場景舞台上演出（jianghu.js）；星團版沿用蓋在地圖上的戰鬥畫面
+const jianghu = WUXIA ? new Jianghu({ game, ui, map }) : null;
+const battle = jianghu ? { active: false, pushText() {}, update() {}, hide() {} } : new Battle($('#battle'), game, ui);
 const moments = new Moments($('#moment'));
 game.on('moment', (d) => moments.from(d));
 
@@ -129,6 +132,7 @@ const title = new Title(game, {
     map.reveal = !!prefs.get('reveal', false);
     map.resize();
     map.recenter();
+    jianghu?.reset();
     ui.roomSig = '';
     ui.hudSig = '';
     requestAnimationFrame(() => (ui.logEl.scrollTop = ui.logEl.scrollHeight));
@@ -153,7 +157,7 @@ ui.onLogout = async () => {
 // ---------- 事件 ----------
 const TOAST_RE = /^(獎勵：|【主線】|【懸賞】|【提示】|【國戰】|【萬王】|強化成功|強化失敗|◆|★ 你的|你.*獲得了 \d+ 點經驗|你的「.+」進步了|你完成了師門任務|你渡過了天劫|你突破|【.+ \d+\/\d+】)/;
 game.on('text', (t) => {
-  ui.log(t);
+  if (!jianghu?.takeText(t)) ui.log(t);
   battle.pushText(t);
   for (const line of strip(t).split('\n')) {
     const s = line.trim();
@@ -184,6 +188,8 @@ game.on('text', (t) => {
       continue;
     }
     if (!TOAST_RE.test(s)) continue;
+    // 有場景舞台時訊息區一直看得到；主線與提示再跳泡泡只會蓋住舞台
+    if (jianghu?.logVisible() && /^(【主線】|【提示】|【懸賞】)/.test(s)) continue;
     if (s.startsWith('【提示】')) {
       ui.toast(`💡 ${s.slice(4)}`, 'hint', 9000);
       continue;
@@ -207,6 +213,7 @@ game.on('closed', () => {
   if (!playing) return;
   playing = false;
   battle.hide();
+  jianghu?.reset();
   ui.closeModal();
   ui.clearLog();
   title.show('已經存檔並離開遊戲。');
@@ -272,8 +279,8 @@ document.addEventListener('keydown', (e) => {
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!$('#modal').hidden) return;
-  if (battle.active && /^[1-6]$/.test(e.key)) {
-    const btn = [...document.querySelectorAll('#battle .bt-actions button.pf:not(.cd)')][Number(e.key) - 1];
+  if ((battle.active || game.player?.isFighting()) && /^[1-6]$/.test(e.key)) {
+    const btn = [...document.querySelectorAll('.bt-actions button.pf:not(.cd)')][Number(e.key) - 1];
     if (btn) {
       e.preventDefault();
       btn.click();
@@ -326,6 +333,7 @@ function loop(now) {
       ui.updateHud();
       ui.updateRoom(now);
       battle.update(now);
+      jianghu?.update(now);
       $('#walking').hidden = !(game.walking || game.player.travelling);
     } catch (e) {
       console.error(e);
@@ -351,4 +359,4 @@ if (fs) document.documentElement.style.setProperty('--fs', `${fs}px`);
 game.boot().then(() => title.show());
 moments.play({ kind: 'login', title: ED.title, sub: ED.subtitle, ms: prefs.get('seen') ? 600 : 1600 });
 prefs.set('seen', true);
-window.FSS_GFX = { game, map, ui, moments, get solid() { return solid; }, get mode() { return mode; } };
+window.FSS_GFX = { game, map, ui, moments, jianghu, get solid() { return solid; }, get mode() { return mode; } };
