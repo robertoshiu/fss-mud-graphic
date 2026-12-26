@@ -116618,7 +116618,7 @@ function paintLandscape({ w, h, dpr, scene, sky }) {
   const seed = (scene?.seed || 1) * 7919;
   const P = skyPalette(sky, scene);
   const gy = h * GROUND;
-  const kit = (salt) => { const R = rng(seed + salt); return { P, R, noise: noise1(rng(seed + salt + 1)), gy, glow: P.night ? 1 : 0.18, biome: scene?.biome }; };
+  const kit = (salt) => { const R = rng(seed + salt); return { P, R, noise: noise1(rng(seed + salt + 1)), gy, glow: P.night ? 1 : 0.18, biome: scene?.biome, pool: scene?.pool }; };
   paper ||= paperTile(rng(20261223));
 
   let layers;
@@ -117941,7 +117941,7 @@ function veins(ctx, w, h, P, R, noise, k, at, side) {
 
 function cave(ctx, w, h, k) {
   const { P, R, noise, gy } = k;
-  const type = Math.floor(R() * 4);
+  const roll = Math.floor(R() * 4), type = k.pool ? 2 : roll; // 名字裡有潭的洞，一定看得到水
   const open = R() < 0.3;
   const side = R() < 0.5 ? 0 : 1;
   const at = (t) => (side ? 1 - t : t) * w;
@@ -118869,7 +118869,8 @@ const { lerp, mix, rgba } = __require("gfx/stage/util.js");
 const { body, REACH, rim, weapon } = __require("gfx/stage/brush.js");
 const { LOOK } = __require("gfx/stage/looks.js");
 const { drawCreature, speciesOf, SPECIES_HEIGHT } = __require("gfx/stage/creatures.js");
-const { dress, drawBack, drawCollar, drawFront, drawHead, outfitOf } = __require("gfx/stage/wardrobe.js");
+const { buildOf, dress, drawBack, drawCollar, drawFront, drawHead, outfitOf, topOfOutfit } = __require("gfx/stage/wardrobe.js");
+const { HOLDS } = __require("gfx/stage/regalia.js");
 
 // 姿態參數：lean 前傾、arm 前手角度（0 垂下、1 平舉向前、2 高舉、負值向後）、step 步幅、crouch 蹲伏、wing 翅／尾、head 頭部俯仰
 //          aim 兵器角度（弧度，0 朝前、負值朝上）、off 後手角度（同 arm；長兵器時 1 為雙手握持）、kick 踢腿、hop 離地（占身高）、turn 轉身（1 為背向、2 轉滿一圈）
@@ -118901,26 +118902,39 @@ function leg(ctx, C, kick, cr) {
   ctx.fillStyle = C.dark; ctx.beginPath(); ctx.moveTo(fx - nx * 4.4, fy - ny * 4.4); ctx.lineTo(fx + nx * 4.4 - Math.cos(a) * 5, fy + ny * 4.4 - Math.sin(a) * 5); ctx.lineTo(fx + nx * 5 + Math.cos(a) * 5, fy + ny * 5 + Math.sin(a) * 5); ctx.lineTo(fx - nx * 10 + Math.cos(a) * 5, fy - ny * 10 + Math.sin(a) * 5); ctx.closePath(); ctx.fill();
 }
 
+// 短打的褲管與靴
+function trouser(ctx, C, x0, x1) {
+  body(ctx, { ...C, light: C.fill, fill: C.dark }, (c) => { c.moveTo(x0 - 6, -36); c.quadraticCurveTo(x1 - 8, -20, x1 - 4, -8); c.lineTo(x1 + 4, -8); c.quadraticCurveTo(x1 + 5, -22, x0 + 6, -36); c.closePath(); }, 40);
+  ctx.fillStyle = '#0c0e14'; ctx.beginPath(); ctx.moveTo(x1 - 4.4, -12); ctx.lineTo(x1 + 4.4, -12); ctx.lineTo(x1 + 5, -4); ctx.lineTo(x1 + 10, -1.6); ctx.lineTo(x1 + 10, 0.6); ctx.lineTo(x1 - 5, 0.6); ctx.closePath(); ctx.fill();
+}
+
 function human(ctx, base, p, o) {
   const fit = o.fit, C = fit ? dress(base, fit) : base;
   const cr = p.crouch * 9;
   const st = p.step * 15;
   const female = o.female;
+  const B = buildOf(fit), { s: bs, b: bb, h: bh } = B, short = !!fit?.short, sh = (bs - 1) * 9;
+  // 背線：從後肩到衣襬
+  const back = (c) => {
+    c.moveTo(-8.5 * bs, -74 + cr);
+    c.bezierCurveTo(-14 * Math.max(bb, B.hunch * 1.35), -58 + cr, -9 * bb, -48, (female ? -11 : -13) * bb, -36);
+    if (short) c.quadraticCurveTo(-15 * bh, -30, -16 * bh - st * 0.35, -24);
+    else c.bezierCurveTo(-17 * bh - st * 0.4, -20, -22 * bh - st, -8, -24 * bh - st, 0);
+  };
   // 袍：後襬拖曳、前襬隨步開合
   const robe = (c) => {
-    c.moveTo(-8.5, -74 + cr);
-    c.bezierCurveTo(-14, -58 + cr, -9, -48, female ? -11 : -13, -36);
-    c.bezierCurveTo(-17 - st * 0.4, -20, -22 - st, -8, -24 - st, 0);
-    c.quadraticCurveTo(-12, 2.5, 0, 0.5);
-    c.quadraticCurveTo(9, 2.5, 17 + st, 0);
-    c.bezierCurveTo(13 + st * 0.6, -14, 8, -30, 8.5, -42);
-    c.bezierCurveTo(10, -54, 12, -64 + cr, 8.5, -74 + cr);
-    c.quadraticCurveTo(0, -78 + cr, -8.5, -74 + cr);
+    back(c);
+    if (short) c.quadraticCurveTo(-2, -20, 13 * bh + st * 0.35, -24); // 短打：衣襬只到膝上
+    else { c.quadraticCurveTo(-12, 2.5, 0, 0.5); c.quadraticCurveTo(9, 2.5, 17 * bh + st, 0); }
+    c.bezierCurveTo((short ? 12 : 13) * bh + st * 0.6, short ? -30 : -14, 8 * bb, -30, 8.5 * bb, -42);
+    c.bezierCurveTo(10 * bb, -54, 12 * bs, -64 + cr, 8.5 * bs, -74 + cr);
+    c.quadraticCurveTo(0, -78 + cr, -8.5 * bs, -74 + cr);
     c.closePath();
   };
   ctx.save();
   ctx.transform(1, 0, -p.lean * 0.9, 1, 0, 0); // 前傾以斜切表現，腳底不動
-  if (fit) drawBack(ctx, C, p, fit, cr, o.t || 0);
+  if (fit) drawBack(ctx, C, p, fit, cr, o.t || 0, o);
+  if (B.hunch) { ctx.fillStyle = C.fill; ctx.beginPath(); ctx.ellipse(-7, -69 + cr, 11, 12, 0.5, 0, TAU); ctx.fill(); }
   // 飄帶
   ctx.strokeStyle = C.wash; ctx.globalAlpha = 0.75; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(-7, -42); ctx.bezierCurveTo(-22, -40 - p.step * 8, -30, -26, -40 - st * 0.6, -30 - p.step * 10); ctx.stroke();
@@ -118932,39 +118946,48 @@ function human(ctx, base, p, o) {
   const pole = o.weapon === 'staff' || o.weapon === 'spear';
   const b = lerp(2.05, -0.06, p.off);
   const ox = pole ? hx - Math.cos(p.aim) * 19 : -4 + Math.cos(b) * 24, oy = pole ? hy - Math.sin(p.aim) * 19 : -68 + cr + Math.sin(b) * 24;
-  sleeve(ctx, C, -4, -71 + cr, ox, oy);
-  rim(ctx, C, (c) => { c.moveTo(-4, -71 + cr); c.lineTo(ox, oy); }, 0.9);
-  ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(ox, oy, 2.4, 0, TAU); ctx.fill();
+  if (fit?.onearm) { // 空袖：隨風擺盪，沒有手
+    const w = Math.sin((o.t || 0) * 0.0024) * 4;
+    body(ctx, C, (c) => { c.moveTo(-5, -74 + cr); c.bezierCurveTo(-16, -66 + cr, -22 + w, -52, -29 + w - p.step * 8, -40); c.quadraticCurveTo(-20 + w, -40, -15 + w * 0.5, -46); c.quadraticCurveTo(-8, -56, 0, -62 + cr); c.closePath(); });
+  } else {
+    sleeve(ctx, C, -4 - sh, -71 + cr, ox, oy);
+    rim(ctx, C, (c) => { c.moveTo(-4 - sh, -71 + cr); c.lineTo(ox, oy); }, 0.9);
+    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(ox, oy, 2.4, 0, TAU); ctx.fill();
+  }
+  if (short) for (const [x0, x1] of p.kick > 0.02 ? [[-6, -9 - st]] : [[-6, -9 - st], [5, 7 + st]]) trouser(ctx, C, x0 * bb, x1 * Math.max(1, bs * 0.92));
   if (p.kick > 0.02) leg(ctx, C, p.kick, cr);
   body(ctx, C, robe);
   // 襟與腰帶
   ctx.strokeStyle = rgba(C.washHex, 0.85); ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(5, -74 + cr); ctx.quadraticCurveTo(1, -60, -4, -46); ctx.stroke();
-  ctx.fillStyle = C.wash; ctx.fillRect(-11, -46, 19.5, 3.6);
-  ctx.beginPath(); ctx.moveTo(-3, -43); ctx.lineTo(-6 - p.step * 3, -20); ctx.lineTo(-1.5, -21); ctx.closePath(); ctx.fill();
-  if (fit) drawFront(ctx, C, p, fit, cr);
+  ctx.fillStyle = C.wash; ctx.fillRect(-11 * bb, -46, 19.5 * bb, 3.6);
+  ctx.beginPath(); ctx.moveTo(-3, -43); ctx.lineTo(-6 - p.step * 3, short ? -27 : -20); ctx.lineTo(-1.5, short ? -28 : -21); ctx.closePath(); ctx.fill();
+  if (fit) { ctx.save(); ctx.scale(short ? 1 : (bs + bb) / 2, 1); drawFront(ctx, C, p, fit, cr); ctx.restore(); }
   // 頭、髮髻
   ctx.save();
-  ctx.translate(1.5 + p.head * 3, -82 + cr); ctx.rotate(p.head * 0.35);
+  ctx.translate(1.5 + p.head * 3 + B.hunch * 8, -82 + cr + B.hunch * 9); ctx.rotate(p.head * 0.35);
   ctx.fillStyle = C.fill; ctx.fillRect(-2.6, 2, 5, 7);
   ctx.fillStyle = C.skin; ctx.beginPath(); ctx.ellipse(1.2, -2, 6, 7.4, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = C.hair;
   ctx.beginPath(); ctx.moveTo(5.8, -6.4); ctx.quadraticCurveTo(3, -12.5, -3, -10.6); ctx.quadraticCurveTo(-9.5, -7, -7.4, 3); ctx.quadraticCurveTo(-6, 6, -3.6, 4); ctx.quadraticCurveTo(-3.4, -4.6, 5.8, -6.4); ctx.fill();
-  if (female || o.longHair) { ctx.beginPath(); ctx.moveTo(-6.6, -4); ctx.bezierCurveTo(-15, 6, -11, 20, -14 - p.step * 5, 34); ctx.bezierCurveTo(-6, 24, -3, 14, -2.6, 3); ctx.fill(); }
+  if ((female || fit?.longHair) && !['nun', 'bald', 'buddha', 'hood', 'long', 'tail', 'loose'].includes(fit?.hat)) { ctx.beginPath(); ctx.moveTo(-6.6, -4); ctx.bezierCurveTo(-15, 6, -11, 20, -14 - p.step * 5, 34); ctx.bezierCurveTo(-6, 24, -3, 14, -2.6, 3); ctx.fill(); }
   if (!fit || ['knot', 'crown', 'band', 'none'].includes(fit.hat)) { ctx.beginPath(); ctx.ellipse(-2.6, -12.6, 3.6, 3.2, 0, 0, TAU); ctx.fill(); }
   if (!fit || fit.hat === 'knot') { ctx.strokeStyle = C.gold; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-7.4, -12.2); ctx.lineTo(2.6, -13.4); ctx.stroke(); }
   if (fit) drawHead(ctx, C, p, fit, o.t || 0, female);
   ctx.restore();
   // 前臂與寬袖
-  if (o.weapon) weapon(ctx, C, o.weapon, hx, hy, p.aim, o.t, o.out);
+  if (o.weapon && o.weapon !== 'unarmed') weapon(ctx, C, o.weapon, hx, hy, p.aim, o.t, o.out);
+  else if (fit?.hold && HOLDS[fit.hold]) { ctx.save(); ctx.translate(hx, hy); HOLDS[fit.hold](ctx, C, fit, o.t || 0); ctx.restore(); }
   if (o.trace) {
     const len = REACH[o.weapon] || 0;
     if (p.kick > 0.5) { const [x, y] = foot(p.kick, cr); o.trace(ctx, x * 0.6, y - 2, x + 6, y); } else if (len) o.trace(ctx, hx + Math.cos(p.aim) * len * 0.35, hy + Math.sin(p.aim) * len * 0.35, hx + Math.cos(p.aim) * len, hy + Math.sin(p.aim) * len);
   }
-  sleeve(ctx, C, 3, -73 + cr, hx, hy);
-  if (fit) drawCollar(ctx, C, p, fit, cr);
+  const arm = fit?.kirin ? { ...C, light: '#f0a050', fill: '#c23a2e', dark: '#5a1a1a' } : C;
+  sleeve(ctx, arm, 3 + sh, -73 + cr, hx, hy);
+  if (fit?.chain) for (let i = 0; i < 4; i++) { ctx.strokeStyle = '#8a9098'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(hx - 2, hy + 3 + i * 4.4, 1.8, 2.6, i % 2 ? 0.6 : -0.4, 0, TAU); ctx.stroke(); }
+  if (fit) { ctx.save(); ctx.scale(bs, 1); drawCollar(ctx, C, p, fit, cr); ctx.restore(); }
   ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(hx, hy, 2.5, 0, TAU); ctx.fill();
-  rim(ctx, C, (c) => { c.moveTo(-8.5, -74 + cr); c.bezierCurveTo(-14, -58 + cr, -9, -48, female ? -11 : -13, -36); c.bezierCurveTo(-17 - st * 0.4, -20, -22 - st, -8, -24 - st, 0); });
+  rim(ctx, C, back);
   ctx.restore();
 }
 
@@ -119109,8 +119132,7 @@ function kindOf(a) {
   }
   return k;
 }
-const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? HAT_TOP(outfitOf(a)) : null; };
-const HAT_TOP = (f) => (f.role === 'child' ? 0.82 : f.horn || ['crown', 'bamboo', 'helmet', 'official', 'pins'].includes(f.hat) ? 1.1 : 1.02);
+const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? topOfOutfit(outfitOf(a)) : null; };
 // 平時不把兵器豎在臉前：劍刀垂在身後，長兵器拄地直立
 const REST_AIM = { sword: 2.5, blade: 2.45, staff: -1.5, spear: -1.5 };
 
@@ -119138,6 +119160,7 @@ function drawFigure(ctx, a, { x, y, size, dir = 1, pose = POSES.idle, colors, al
   const kind = special ? null : kindOf(a);
   const o = { name: a.name, fit: !special && kind.draw === human && a.name ? outfitOf(a) : null, trace, out: a.out, female: a.female, weapon: a.weapon, t: t + (a.phase || 0) * 500 };
   if (o.fit?.role === 'child') ctx.scale(0.74, 0.74);
+  else if (o.fit?.build) { const B = buildOf(o.fit); ctx.scale(B.kx, B.ky); }
   if (special) special(ctx, colors, p, o);
   else if (!kind.species || !drawCreature(ctx, colors, p, o, kind.species)) kind.draw(ctx, colors, p, o);
   ctx.restore();
@@ -119552,10 +119575,12 @@ Object.defineProperty(__exports, "drawCreature", { enumerable: true, get: () => 
 Object.defineProperty(__exports, "SPECIES", { enumerable: true, get: () => SPECIES });
 };
 __defs["gfx/stage/wardrobe.js"] = function (__exports, __require) {
-// 人物服裝：依名字裡的身分決定衣色、冠帽、鬍鬚、甲冑與配件；同一個名字永遠同一身。
-// 只管 figures.js 的一般人形；十二位要角另有專屬畫法。
+// 人物服裝：決定衣色、冠帽、鬍鬚、甲冑、體型與配件；同一個人永遠同一身。
+// 要角照 cast.js 的設計；其他人依「自己的描述 > 門派 > 身分 > 名字雜湊」一層層疊上去。
 const { mix, rgba } = __require("gfx/stage/util.js");
 const { body, rim } = __require("gfx/stage/brush.js");
+const { BUILD, CAST, SECT } = __require("gfx/stage/cast.js");
+const { BACK, drawCompass, HEADS, HEAD_TOP, WAISTS } = __require("gfx/stage/regalia.js");
 
 const TAU = Math.PI * 2;
 const { sin } = Math;
@@ -119566,24 +119591,67 @@ const hash = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.char
 // 身分判斷：第一個命中為準
 const ROLES = [
   ['corpse', /屍|僵/], ['child', /童|小兒|幼/], ['monk', /僧|佛|禪|羅漢|和尚|方丈|梵/], ['boatman', /船夫|艄公|渡者|漁|擺渡|老農|農夫|車夫|樵/], ['robber', /匪|劫修|盜|截胡|私販|刺客|殺手|死士|暗/],
-  ['guard', /衛|將|卒|兵|騎|甲士|統領|武師|驛|巡|守將|元帥/], ['smith', /匠|爐|鑄|煉器/], ['merchant', /掌櫃|商|販|店|拍賣|行商|管事|老闆|大娘|錢莊|當鋪/], ['demon', /魔|煞|鬼|妖|冥|幽|修羅|陰|血|羅剎|夜叉|邪/],
-  ['elder', /老|祖|翁|叟|婆|尊者|道祖|太上|真君|天君/], ['clerk', /執事|判官|說書|教習|教頭|先生|書生|塾|大夫|郎中|師爺|廟祝/], ['fairy', /仙子|仙姑|聖女|宮主|娘|夫人/], ['daoist', /道人|真人|上人|散人|子$/],
+  ['guard', /衛|將|卒|兵(?!器)|騎|甲士|統領|武師|驛|巡|守將|元帥/], ['smith', /匠|爐|鑄|煉器/], ['merchant', /掌櫃|商|販|店|拍賣|行商|管事|老闆|大娘|錢莊|當鋪/], ['demon', /魔|煞|鬼|妖|冥|幽|修羅|陰|血|羅剎|夜叉|邪/],
+  ['elder', /老|祖|翁|叟|婆|尊者|道祖|太上|真君|天君/], ['clerk', /執事|判官|說書|教習|教頭|先生|書生|塾|大夫|郎中|師爺|廟祝/], ['fairy', /仙子|仙姑|聖女|宮主|娘|夫人/], ['daoist', /道人|道長|道士|真人|上人|散人|(?<![孩女漢夥弟公娘妹])子$/],
 ];
 const cache = new Map();
+const buildOf = (fit) => BUILD[fit?.build] || BUILD[''];
+// 沒有寫明長相的人：用名字雜湊給一點變化，免得滿街同一個人
+const HAIR_M = ['knot', 'band', 'tail', 'futou', 'scarf', 'knot', 'long', 'loose'];
+const HAIR_F = ['pins', 'ringlet', 'tail', 'long', 'pins', 'lotus'];
+const BUILDS = ['', 'thin', '', 'big', '', '', 'round', '', 'thin', '', 'big', ''];
+const PACKS = ['', '', 'sword', '', 'chest', '', '', 'umbrella', '', 'books', '', '', 'bow', ''];
+const TRIFLES = ['', 'jade', 'pouch', '', 'tassel', 'gourd', '', 'token', 'dagger', 'coin'];
+const MALE_HAT = ['cap', 'knot', 'band', 'futou', 'turban', 'jade', 'scarf', 'official', 'none', 'bald'];
+
+const role0 = (a) => (a.role === 'lord' ? a.title || '' : '');
 function outfitOf(a) {
-  const key = `${a.name}|${a.female ? 1 : 0}|${a.tier ?? ''}|${a.role || ''}`;
+  const star = CAST[a.cast];
+  const key = `${a.name}|${a.female ? 1 : 0}|${a.tier ?? ''}|${a.realm ?? ''}|${a.role || ''}|${a.cast || ''}|${a.sect || ''}|${a.traits?.id || ''}|${role0(a)}`;
   let o = cache.get(key);
   if (o) return o;
-  const h = hash(a.name), role = a.kind === 'player' ? 'hero' : a.role || ROLES.find(([, re]) => re.test(a.name || ''))?.[0] || (h % 5 ? 'youth' : 'daoist');
+  const h = hash(a.name);
+  if (star) {
+    o = { h, tier: 0, white: false, beard: 0, hat: 'knot', armor: false, cape: false, build: '', ...star, cast: a.cast };
+    cache.set(key, o);
+    return o;
+  }
+  const sect = a.kind === 'player' ? null : SECT[a.sect];
+  const role = a.kind === 'player' ? 'hero' : a.role || ROLES.find(([, re]) => re.test(a.name || ''))?.[0] || sect?.role || 'youth';
   const [silk, trim] = SILK[h % SILK.length];
-  o = { role, h, silk, trim, tier: a.tier || 0, white: false, beard: 0, hat: null, armor: false, cape: false };
+  o = { role, h, silk, trim, tier: a.tier || 0, white: false, beard: 0, hat: null, armor: false, cape: false, build: '', realm: a.realm || 0 };
   const set = { corpse: { silk: '#3c4a4a', trim: '#8c7a4a', hat: 'official' }, child: { hat: 'buns' }, monk: { silk: '#b8742c', trim: '#7d2f22', hat: 'bald', beard: h % 3 === 0 ? 2 : 0, white: h % 3 === 0 }, boatman: { silk: '#6d6248', hat: 'bamboo', straw: true },
     robber: { silk: '#38353c', trim: '#8f2f2a', hat: h % 2 ? 'bamboo' : 'scarf', mask: true }, guard: { silk: mix(silk, '#38414a', 0.45), armor: true, hat: 'helmet', cape: h % 2 === 0 }, smith: { silk: '#6b4a35', trim: '#c99a5a', hat: 'scarf', beard: h % 2 }, merchant: { hat: 'cap', beard: 1, silk: mix(silk, '#a8743c', 0.35), wide: true },
     demon: { silk: ['#4a2238', '#3a2a4e', '#5c1f26', '#2e3a3c'][h % 4], trim: '#c9584a', horn: h % 3 !== 0, collar: true, cape: true, hat: 'none' }, elder: { white: true, beard: a.female ? 0 : 2, hat: 'crown', silk: mix(silk, '#8a8f94', 0.25) }, clerk: { hat: 'official', beard: h % 2 }, fairy: { silk: mix(silk, '#e8dcec', 0.45), ribbon: true, hat: 'pins' }, daoist: { hat: 'crown', beard: h % 2, silk: mix(silk, '#d9dcd6', 0.25) },
-    youth: { hat: h % 3 ? 'knot' : 'band' }, hero: { silk: ['#3f6d92', '#35699a', '#2f6fa3', '#5a63a8', '#efe6d2'][Math.min(4, a.tier || 0)], trim: ['#cfe0ec', '#dbe8f0', '#e6c36a', '#f0dca0', '#fff4d0'][Math.min(4, a.tier || 0)], hat: (a.tier || 0) >= 2 ? 'crown' : 'knot', cape: (a.tier || 0) >= 1 } }[role];
+    lord: { hat: /皇|帝|天子|國主|大汗/.test(a.title || '') ? 'dragon' : 'jade', cape: true, beard: h % 3 ? 1 : 3, collar: h % 2 === 0 },
+    youth: { hat: a.female ? HAIR_F[h % HAIR_F.length] : HAIR_M[h % HAIR_M.length], longHair: h % HAIR_M.length === 6 }, hero: { silk: ['#3f6d92', '#35699a', '#2f6fa3', '#5a63a8', '#efe6d2'][Math.min(4, a.tier || 0)], trim: ['#cfe0ec', '#dbe8f0', '#e6c36a', '#f0dca0', '#fff4d0'][Math.min(4, a.tier || 0)], hat: (a.tier || 0) >= 2 ? 'crown' : 'knot', cape: (a.tier || 0) >= 1 } }[role];
   Object.assign(o, set);
-  if (a.female && !['monk', 'corpse', 'guard', 'robber'].includes(role)) { o.beard = 0; if (o.hat === 'cap' || o.hat === 'knot' || o.hat === 'band') o.hat = 'pins'; o.ribbon = true; }
-  if (/冰|雪|寒|霜/.test(a.name)) o.silk = mix(o.silk, '#a9cfe6', 0.5); else if (/火|炎|焰|赤|朱/.test(a.name)) o.silk = mix(o.silk, '#b8452e', 0.5); else if (/金/.test(a.name)) o.silk = mix(o.silk, '#c9a04a', 0.35); else if (/白/.test(a.name)) o.silk = mix(o.silk, '#e6e6e2', 0.55); else if (/黑|墨|玄/.test(a.name)) o.silk = mix(o.silk, '#22242e', 0.55); else if (/青|碧/.test(a.name)) o.silk = mix(o.silk, '#3f8f78', 0.4);
+  if (['robber', 'boatman', 'smith'].includes(role)) o.short = true;
+  if (role !== 'hero' && role !== 'child' && role !== 'corpse') {
+    const k = h >>> 5;
+    o.build = role === 'merchant' ? ['round', '', 'round'][k % 3] : role === 'elder' ? ['bent', '', 'thin'][k % 3] : ['guard', 'smith', 'robber'].includes(role) ? ['big', '', 'big', 'thin'][k % 4] : a.female ? ['', 'thin', ''][k % 3] : BUILDS[k % BUILDS.length];
+    if (role === 'youth') { o.back = PACKS[(h >>> 9) % PACKS.length]; o.waist = TRIFLES[(h >>> 13) % TRIFLES.length]; if (!a.female) { o.beard = [0, 0, 1, 0, 4, 0, 0, 3][(h >>> 7) % 8]; o.short = (h >>> 11) % 4 === 0; } }
+  }
+  if (sect) {
+    const own = { ...sect };
+    // 身分明確的人（守衛、掌櫃、盜匪）保留自己的冠帽，只換上門派的衣色與信物
+    if (!['youth', 'daoist', 'monk', 'demon'].includes(role)) for (const k of ['hat', 'role', 'horn']) delete own[k];
+    else if (sect.role) o.role = sect.role;
+    if (sect.hat === 'bald' || sect.hat === 'nun' || sect.hat === 'buddha') o.longHair = false;
+    Object.assign(o, own);
+  }
+  const { id, ...seen } = a.traits || {};
+  if (role !== 'hero' && role !== 'child') {
+    Object.assign(o, seen);
+    if (seen.white && !a.female && !o.beard && h % 2) o.beard = 2;
+    if (seen.young) { o.white = false; o.beard = seen.beard || 0; if (o.build === 'bent') o.build = ''; }
+  } else if (role === 'child' && seen.silk) o.silk = seen.silk;
+  if (a.female) {
+    o.beard = 0;
+    if (!['corpse', 'guard', 'robber', 'child'].includes(role) && MALE_HAT.includes(o.hat) && !(seen.hat === 'bald' || seen.hat === 'scarf')) o.hat = o.role === 'monk' ? 'nun' : HAIR_F[h % HAIR_F.length];
+    if (!['monk', 'corpse', 'guard', 'robber'].includes(o.role)) o.ribbon = true;
+  }
+  if (seen.silk || sect) { /* 描述或門派已定衣色 */ } else if (/冰|雪|寒|霜/.test(a.name)) o.silk = mix(o.silk, '#a9cfe6', 0.5); else if (/火|炎|焰|赤|朱/.test(a.name)) o.silk = mix(o.silk, '#b8452e', 0.5); else if (/金/.test(a.name)) o.silk = mix(o.silk, '#c9a04a', 0.35); else if (/白/.test(a.name)) o.silk = mix(o.silk, '#e6e6e2', 0.55); else if (/黑|墨|玄/.test(a.name)) o.silk = mix(o.silk, '#22242e', 0.55); else if (/青|碧/.test(a.name)) o.silk = mix(o.silk, '#3f8f78', 0.4);
   cache.set(key, o);
   return o;
 }
@@ -119592,20 +119660,19 @@ const tierOf = (level) => (level >= 2027 ? 4 : level >= 987 ? 3 : level >= 666 ?
 
 // 衣料色套進人物配色；受擊閃白時一併變亮
 function dress(C, fit) {
-  const c = fit.silk, lit = (v, k) => (C.lit ? mix(v, C.lit.color, C.lit.k * k) : v);
-  return { ...C, light: lit(mix(C.light, mix(c, '#ffffff', 0.16), 0.78), 0.58), fill: lit(mix(C.fill, c, 0.6), 0.24), dark: mix(C.dark, c, 0.26), wash: mix(C.wash, fit.trim, 0.55), washHex: mix(C.washHex, fit.trim, 0.45), hair: fit.white ? mix(C.steel, '#ffffff', 0.25) : C.hair, skin: fit.role === 'corpse' ? '#9db09a' : fit.role === 'demon' && fit.h % 2 ? mix(C.skin, '#8a9ab0', 0.4) : C.skin };
+  // 淺色衣料要亮得起來，白衣才是白的
+  const c = fit.silk, n = parseInt(c.slice(1), 16), w = Math.max(0, Math.min(1, (((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765 - 0.7) / 0.18));
+  const lit = (v, k) => (C.lit ? mix(v, C.lit.color, C.lit.k * k) : v);
+  return { ...C, light: lit(mix(C.light, mix(c, '#ffffff', 0.16), 0.78 + w * 0.18), 0.58), fill: lit(mix(C.fill, c, 0.6 + w * 0.3), 0.24), dark: mix(C.dark, c, 0.26 + w * 0.4), wash: mix(C.wash, fit.trim, 0.55), washHex: mix(C.washHex, fit.trim, 0.45), hair: fit.hair ? lit(fit.hair, 0.4) : fit.white ? mix(C.steel, '#ffffff', 0.25) : C.hair, skin: fit.pale ? mix(C.skin, '#f6f4f2', 0.55) : fit.role === 'corpse' ? '#9db09a' : fit.role === 'demon' && fit.h % 2 ? mix(C.skin, '#8a9ab0', 0.4) : C.skin };
 }
 const poly = (ctx, color, pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach((q, i) => (i ? (q.length === 4 ? ctx.quadraticCurveTo(...q) : ctx.lineTo(...q)) : ctx.moveTo(...q))); ctx.closePath(); ctx.fill(); };
 const pen = (ctx, color, w, pts) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach((q, i) => (i ? (q.length === 4 ? ctx.quadraticCurveTo(...q) : ctx.lineTo(...q)) : ctx.moveTo(...q))); ctx.stroke(); };
 
 // 身後：披風、光輪、飄帶、蓑衣
-function drawBack(ctx, C, p, fit, cr, t) {
+function drawBack(ctx, C, p, fit, cr, t, o = {}) {
   const sway = (k, a = 3) => sin(t * 0.0022 + k) * a;
-  if (fit.tier >= 3 && fit.role === 'hero') { // 化神以上：腦後光輪；真仙再加一圈
-    const n = fit.tier >= 4 ? 2 : 1;
-    for (let i = 0; i < n; i++) { ctx.globalAlpha = 0.55 - i * 0.2; ctx.strokeStyle = C.gold; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(-1, -84 + cr, 19 + i * 5, 0, TAU); ctx.stroke(); for (let j = 0; j < 12; j++) { const a = (j / 12) * TAU + t * 0.0003 * (i ? -1 : 1); ctx.beginPath(); ctx.moveTo(-1 + Math.cos(a) * (19 + i * 5), -84 + cr + sin(a) * (19 + i * 5)); ctx.lineTo(-1 + Math.cos(a) * (22.5 + i * 5), -84 + cr + sin(a) * (22.5 + i * 5)); ctx.stroke(); } }
-    ctx.globalAlpha = 1;
-  }
+  if (fit.role === 'hero') drawCompass(ctx, fit.realm, cr, t);
+  if (fit.streamer) for (const s of [0, 1]) pen(ctx, rgba(mix(fit.silk, '#ffffff', 0.4), 0.8), 3.4 - s, [[-4, -70 + cr], [-40, -96 + s * 20 + sway(s, 4), -62, -58 + s * 12], [-78, -30 + s * 6, -88 - p.step * 8, -52 + s * 14 + sway(s + 1, 6)]]);
   if (fit.cape) {
     const K = { ...C, light: mix(C.fill, fit.trim, fit.role === 'hero' ? 0.25 : 0.12), fill: C.dark, dark: C.dark };
     body(ctx, K, (c) => { c.moveTo(-6, -75 + cr); c.bezierCurveTo(-20 - p.step * 5, -62, -20 - p.step * 12, -30, -31 - p.step * 17 + sway(0), -9 + sway(1, 2)); c.quadraticCurveTo(-18 - p.step * 7, -5 + sway(2, 2), -6, -8); c.lineTo(5, -72 + cr); c.closePath(); });
@@ -119613,6 +119680,8 @@ function drawBack(ctx, C, p, fit, cr, t) {
   }
   if (fit.ribbon) for (const s of [0, 1]) pen(ctx, rgba(fit.trim, 0.85), 2.4 - s * 0.6, [[-6, -64 + cr + s * 4], [-28 - p.step * 6, -72 + s * 16 + sway(s), -34 - p.step * 10, -48 + s * 10], [-46 - p.step * 14, -34 + s * 13 + sway(s + 2), -58 - p.step * 12, -46 + s * 18 + sway(s + 1, 5)]]);
   if (fit.straw) for (let i = 0; i < 7; i++) pen(ctx, i % 2 ? '#8a7648' : '#6d5c38', 3, [[-9 + i * 1.4, -73 + cr], [-19 + i * 2.6, -52], [-23 + i * 4.4, -40 + sway(i, 1)]]);
+  // 劍已出鞘時，背上就不再畫一把
+  if (fit.back && !(o.weapon && o.weapon !== 'unarmed' && ['sword', 'twin', 'heavy'].includes(fit.back))) BACK[fit.back]?.(ctx, C, fit, cr);
 }
 // 身前：甲冑、領口、下襬繡邊、圍裙
 function drawFront(ctx, C, p, fit, cr) {
@@ -119625,29 +119694,52 @@ function drawFront(ctx, C, p, fit, cr) {
     ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(0, -58 + cr, 2.6, 0, TAU); ctx.fill();
   } else {
     // 下襬繡邊與衣褶
-    pen(ctx, rgba(fit.trim, 0.65), 1.7, [[-22 - st, -5], [-8, 0, 0, -2], [9, 0, 15 + st, -3]]);
-    ctx.globalAlpha *= 0.4; for (const x of [-7, 0, 6]) pen(ctx, C.dark, 1.2, [[x * 0.6, -40], [x * 1.1 - st * 0.2, -22, x * 1.6 + (x > 0 ? st * 0.5 : -st * 0.6), -7]]); ctx.globalAlpha /= 0.4;
+    const w = buildOf(fit).h;
+    if (fit.short) pen(ctx, rgba(fit.trim, 0.65), 1.5, [[-15.4 * w - st * 0.35, -25.6], [-2, -21.8, 12.4 * w + st * 0.35, -25.6]]);
+    else {
+      pen(ctx, rgba(fit.trim, 0.65), 1.7, [[-22 - st, -5], [-8, 0, 0, -2], [9, 0, 15 + st, -3]]);
+      ctx.globalAlpha *= 0.4; for (const x of [-7, 0, 6]) pen(ctx, C.dark, 1.2, [[x * 0.6, -40], [x * 1.1 - st * 0.2, -22, x * 1.6 + (x > 0 ? st * 0.5 : -st * 0.6), -7]]); ctx.globalAlpha /= 0.4;
+    }
   }
+  if (fit.open) { poly(ctx, C.skin, [[-3, -75 + cr], [6.5, -75 + cr], [2, -52]]); if (fit.wolf) { pen(ctx, '#3a5a80', 1.4, [[-0.6, -69 + cr], [1.6, -65 + cr], [4.4, -69 + cr]]); pen(ctx, '#3a5a80', 1.2, [[1.6, -65 + cr], [1.8, -60 + cr]]); } }
+  if (fit.apron) poly(ctx, fit.apron, [[-11, -44], [15, -44], [19, -12], [-13, -11]]);
+  if (fit.sash) { pen(ctx, fit.trim, 6.5, [[10, -74 + cr], [1, -60, -12, -45]]); pen(ctx, C.gold, 1, [[12, -72 + cr], [3, -57, -10, -42]]); }
+  if (fit.patch) for (const [x, y, c] of [[-9, -32, '#a08a5a'], [3, -58, '#5f7a7a'], [6, -26, '#8f5a3a']]) { ctx.fillStyle = c; ctx.fillRect(x, y, 6, 6.4); pen(ctx, C.dark, 0.6, [[x + 1, y + 1], [x + 1, y + 5]]); }
+  if (fit.torn) for (let i = 0; i < 6; i++) poly(ctx, C.dark, [[-18 + i * 6, fit.short ? -22 : 1], [-15 + i * 6, fit.short ? -31 : -9 - (i % 2) * 4], [-13 + i * 6, fit.short ? -22 : 1]]);
   if (fit.role === 'smith') poly(ctx, '#8d6a42', [[-7, -60 + cr], [7, -60 + cr], [10, -24], [-8, -24]]);
   if (fit.role === 'monk') { pen(ctx, mix(fit.trim, '#ffffff', 0.12), 6, [[8, -73 + cr], [0, -60, -10, -45]]); for (let i = 0; i < 8; i++) { ctx.fillStyle = '#5a3420'; ctx.beginPath(); ctx.arc(-5 + i * 1.6, -68 + cr + sin((i / 7) * Math.PI) * 13, 1.5, 0, TAU); ctx.fill(); } }
   if (fit.role === 'merchant') { poly(ctx, C.gold, [[7, -44], [13, -42], [12, -33], [6, -34]]); pen(ctx, C.dark, 0.8, [[7, -40], [12, -39]]); }
   if (fit.role === 'hero' && fit.tier >= 2) { ctx.fillStyle = '#9fe0c8'; ctx.beginPath(); ctx.ellipse(5, -37, 2.4, 3.2, 0, 0, TAU); ctx.fill(); pen(ctx, C.gold, 1, [[5, -34], [5, -26]]); }
+  if (fit.waist) { ctx.save(); ctx.translate(6.5, -42); WAISTS[fit.waist]?.(ctx, C, fit); ctx.restore(); }
 }
 // 領口與肩（蓋在前袖之後）
 function drawCollar(ctx, C, p, fit, cr) {
+  if (fit.fur) { // 皮草：一整片披肩，下緣是一撮撮的毛
+    const y = -74 + cr;
+    for (const [k, c] of [[0, mix(fit.fur, C.dark, 0.34)], [1, fit.fur]]) { const pts = [[-9, y + 1], [0, y - 3, 9, y + 1], [14, y + 7 - k * 2]]; for (let i = 0; i <= 12; i++) pts.push([13.4 - i * 2.25, y + (i % 2 ? 11 : 17) - k * 4.4 - Math.abs(i - 6) * 0.7]); pts.push([-14, y + 7 - k * 2]); poly(ctx, c, pts); }
+  }
+  if (fit.spikes) for (let i = 0; i < 6; i++) poly(ctx, '#cfd8dc', [[-9.4, -72 + cr + i * 5], [-14.6, -70.6 + cr + i * 5], [-9.6, -68.6 + cr + i * 5]]);
   if (fit.collar) for (const [x, a] of [[-9, -1], [8, 1]]) poly(ctx, C.dark, [[x - 4, -70 + cr], [x + a * 5, -88 + cr], [x + 5, -70 + cr]]);
   if (fit.armor) { body(ctx, { ...C, light: C.steel, fill: mix(C.steel, C.fill, 0.5), dark: C.dark }, (c) => c.ellipse(4, -71 + cr, 8.5, 5.6, 0.25, 0, TAU)); ctx.strokeStyle = C.gold; ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(4, -71 + cr, 8.5, 5.6, 0.25, 0.2, 2.9); ctx.stroke(); }
 }
 // 頭部：原點在臉中心，與 human() 的頭部座標相同
 function drawHead(ctx, C, p, fit, t, female) {
   const sway = sin(t * 0.0022) * 1.5;
-  if (fit.beard) { const w = fit.beard === 2; poly(ctx, w ? mix(C.steel, '#ffffff', 0.3) : C.hair, w ? [[2, 3], [8, 2.4], [10 + sway * 0.5, 12, 5 + sway, 24], [2, 14, -1, 5]] : [[2.6, 3.6], [7.4, 3], [7.4, 8, 4.4, 11], [2.4, 8, 1.4, 4.4]]); }
+  if (fit.beard === 3) for (const [x, k] of [[2, 0], [5.4, 2], [8, 0]]) pen(ctx, fit.white ? mix(C.steel, '#ffffff', 0.3) : fit.hair || C.hair, 1.8, [[x, 3], [x + 1 + sway * 0.3, 12, x - 0.6 + sway * 0.7, 20 + k]]);
+  else if (fit.beard === 4) for (const d of [-1, 1]) pen(ctx, C.hair, 1.5, [[5 + d * 0.6, 1.6], [5 + d * 3.6, 0.4, 5 + d * 4.6, 2]]);
+  else if (fit.beard === 5) poly(ctx, fit.white ? mix(C.steel, '#ffffff', 0.3) : fit.hair || C.hair, [[-3, 0], [1, 2.4], [8, 1.4], [10.4, 7], [7, 9], [7.6, 14], [3.6, 11], [1.4, 15], [-0.6, 9], [-4, 9]]);
+  else if (fit.beard) { const w = fit.beard === 2; poly(ctx, w ? mix(C.steel, '#ffffff', 0.3) : C.hair, w ? [[2, 3], [8, 2.4], [10 + sway * 0.5, 12, 5 + sway, 24], [2, 14, -1, 5]] : [[2.6, 3.6], [7.4, 3], [7.4, 8, 4.4, 11], [2.4, 8, 1.4, 4.4]]); }
   // 五官：眉、眼、（女）唇
-  pen(ctx, fit.white ? '#cfd6dc' : '#1c1820', 1, [[2.4, -5], [6.6, -5.2]]); ctx.fillStyle = fit.role === 'demon' ? '#ff7a5c' : '#17141c'; ctx.beginPath(); ctx.ellipse(4.8, -2.7, 1.1, 0.8, 0, 0, TAU); ctx.fill();
+  pen(ctx, fit.white ? '#cfd6dc' : '#1c1820', 1, [[2.4, -5], [6.6, -5.2]]); ctx.fillStyle = fit.glare ? '#ffd76a' : fit.role === 'demon' ? '#ff7a5c' : '#17141c'; ctx.beginPath(); ctx.ellipse(4.8, -2.7, 1.1, fit.blind ? 0.25 : 0.8, 0, 0, TAU); ctx.fill();
+  if (fit.frown) pen(ctx, '#2a2024', 1.2, [[2, -5.6], [7, -3.8]]);
+  if (fit.scar) pen(ctx, '#9a4a3c', 0.8, [[0.4, -1.8], [2.6, 1.8]]);
+  if (fit.urna) { ctx.fillStyle = '#e0402f'; ctx.beginPath(); ctx.arc(4.6, -7.4, 1.1, 0, TAU); ctx.fill(); }
   if (female) { ctx.fillStyle = '#c2504a'; ctx.fillRect(4.6, 2, 2, 1); }
-  if (fit.mask) poly(ctx, fit.trim, [[-5, -0.6], [7.8, -0.6], [7, 6], [0, 7.6], [-5, 5]]);
+  if (fit.mask === 'veil') { ctx.fillStyle = rgba(mix(fit.trim, '#ffffff', 0.45), 0.9); ctx.beginPath(); ctx.moveTo(-6.4, -2.4); ctx.lineTo(7.4, -0.8); ctx.quadraticCurveTo(8.6, 5, 5 + sway * 0.3, 9.4); ctx.quadraticCurveTo(-1, 9, -6.4, 3); ctx.closePath(); ctx.fill(); pen(ctx, C.gold, 0.8, [[-6.4, -2.4], [7.4, -0.8]]); } else if (fit.mask === 'half' || fit.mask === 'ice') { poly(ctx, fit.mask === 'ice' ? '#d9f0fa' : '#b9a06a', [[-3, -8], [7.6, -8], [8, -1], [4, fit.mask === 'ice' ? 6 : 0.6], [-3, -0.6]]); ctx.fillStyle = '#17141c'; ctx.beginPath(); ctx.ellipse(4.8, -3.6, 1.5, 0.8, -0.2, 0, TAU); ctx.fill(); } else if (fit.mask) poly(ctx, fit.trim, [[-5, -0.6], [7.8, -0.6], [7, 6], [0, 7.6], [-5, 5]]);
   const h = fit.hat;
-  if (h === 'bald') { ctx.fillStyle = C.skin; ctx.beginPath(); ctx.ellipse(0, -5, 8, 8.4, 0, 0, TAU); ctx.fill(); for (const x of [0, 3.4]) { ctx.fillStyle = '#8c4a36'; ctx.beginPath(); ctx.arc(x, -11, 0.8, 0, TAU); ctx.fill(); } pen(ctx, '#2a2024', 1, [[2.4, -5], [6.6, -5.2]]); ctx.fillStyle = '#17141c'; ctx.beginPath(); ctx.ellipse(4.8, -2.7, 1.1, 0.8, 0, 0, TAU); ctx.fill(); }
+  if (fit.ears) { ctx.fillStyle = C.skin; ctx.beginPath(); ctx.ellipse(-6, -1, 3, 4.4, -0.4, 0, TAU); ctx.fill(); }
+  if (HEADS[h]) HEADS[h](ctx, C, fit, sway, p);
+  else if (h === 'bald') { ctx.fillStyle = C.skin; ctx.beginPath(); ctx.ellipse(0, -5, 8, 8.4, 0, 0, TAU); ctx.fill(); for (const x of [0, 3.4]) { ctx.fillStyle = '#8c4a36'; ctx.beginPath(); ctx.arc(x, -11, 0.8, 0, TAU); ctx.fill(); } pen(ctx, '#2a2024', 1, [[2.4, -5], [6.6, -5.2]]); ctx.fillStyle = '#17141c'; ctx.beginPath(); ctx.ellipse(4.8, -2.7, 1.1, 0.8, 0, 0, TAU); ctx.fill(); }
   else if (h === 'bamboo') { body(ctx, { ...C, light: '#c9ac6a', fill: '#94783e', dark: '#4c3c1e' }, (c) => { c.moveTo(-19, -4); c.quadraticCurveTo(-3, -11, 0, -22); c.quadraticCurveTo(4, -11, 21, -4); c.quadraticCurveTo(0, 0, -19, -4); c.closePath(); }, 30); for (const x of [-9, 0, 9]) pen(ctx, rgba('#3a2c14', 0.6), 0.8, [[0.4, -20], [x, -4]]); }
   else if (h === 'helmet') { const S = { ...C, light: C.steel, fill: mix(C.steel, C.fill, 0.5), dark: C.dark }; body(ctx, S, (c) => { c.moveTo(-9, 4); c.bezierCurveTo(-12, -14, 8, -18, 8, -5); c.lineTo(-1, -4.6); c.lineTo(-2, 6); c.closePath(); }, 24); ctx.fillStyle = C.gold; ctx.fillRect(-7, -6.6, 15, 1.8); pen(ctx, C.gold, 1.6, [[-1, -14], [-1, -20]]); poly(ctx, '#c23f32', [[-1, -19], [-8, -25, -17 - p.step * 4, -15 + sway], [-9, -18, -1, -16]]); }
   else if (h === 'cap') { body(ctx, { ...C, light: mix(fit.silk, '#000000', 0.2), fill: mix(fit.silk, '#000000', 0.45), dark: C.dark }, (c) => { c.moveTo(-9, -6); c.quadraticCurveTo(-8, -17, 0, -17); c.quadraticCurveTo(8, -16, 7.4, -6.4); c.closePath(); }, 24); ctx.fillStyle = C.gold; ctx.beginPath(); ctx.arc(0, -17.4, 2, 0, TAU); ctx.fill(); ctx.fillStyle = '#7fd1ae'; ctx.beginPath(); ctx.arc(5.6, -8.6, 1.5, 0, TAU); ctx.fill(); }
@@ -119659,7 +119751,15 @@ function drawHead(ctx, C, p, fit, t, female) {
   else if (h === 'band') { pen(ctx, fit.trim, 2.2, [[-7.6, -6.6], [6, -8]]); pen(ctx, fit.trim, 1.6, [[-7.6, -6.4], [-16 - p.step * 5, -3 + sway * 1.4]]); }
   if (fit.horn) for (const [x, d] of [[-5, -1], [4, 1]]) pen(ctx, '#d8c7a6', 2.6, [[x, -11], [x + d * 1.6, -19, x + d * 6 + (d > 0 ? 1 : -2), -23]]);
 }
+// 頭頂到腳底的高度（人形為 1）：冠帽、旗幟與羅盤都算進去，名牌才不會壓在上面
+function topOfOutfit(f) {
+  const base = f.role === 'child' ? 0.82 : f.horn ? 1.1 : HEAD_TOP[f.hat] || 1.02;
+  const pack = f.back === 'flag' || f.back === 'banner' ? 1.22 : f.back === 'wheels' ? 1.2 : 0;
+  const halo = f.role === 'hero' && f.realm ? 0.94 + f.realm * 0.037 + 0.04 : 0;
+  return Math.max(base, pack, halo) * (f.role === 'child' ? 1 : buildOf(f).ky);
+}
 
+Object.defineProperty(__exports, "buildOf", { enumerable: true, get: () => buildOf });
 Object.defineProperty(__exports, "outfitOf", { enumerable: true, get: () => outfitOf });
 Object.defineProperty(__exports, "tierOf", { enumerable: true, get: () => tierOf });
 Object.defineProperty(__exports, "dress", { enumerable: true, get: () => dress });
@@ -119667,6 +119767,313 @@ Object.defineProperty(__exports, "drawBack", { enumerable: true, get: () => draw
 Object.defineProperty(__exports, "drawFront", { enumerable: true, get: () => drawFront });
 Object.defineProperty(__exports, "drawCollar", { enumerable: true, get: () => drawCollar });
 Object.defineProperty(__exports, "drawHead", { enumerable: true, get: () => drawHead });
+Object.defineProperty(__exports, "topOfOutfit", { enumerable: true, get: () => topOfOutfit });
+};
+__defs["gfx/stage/cast.js"] = function (__exports, __require) {
+// 選角：誰長什麼樣。三層資料，前面的優先：
+//   1. CAST  五十位要角，逐位照遊戲裡的外貌描述設計
+//   2. 描述  其他人從自己的描述讀出體型、鬚髮、衣色與手上的東西
+//   3. SECT  門派的衣色、頭飾與信物
+// 這裡只有資料與判讀，怎麼畫在 wardrobe.js（衣冠）與 regalia.js（道具）。
+
+// 體型：s 肩寬、b 腰腹、h 下襬、kx／ky 整體比例、hunch 駝背
+const BUILD = Object.freeze({
+  '': { s: 1, b: 1, h: 1, kx: 1, ky: 1, hunch: 0 },
+  big: { s: 1.5, b: 1.16, h: 1.06, kx: 1.08, ky: 1.07, hunch: 0 }, // 魁梧：倒三角
+  thin: { s: 0.86, b: 0.76, h: 0.74, kx: 0.96, ky: 1.1, hunch: 0 }, // 瘦長
+  round: { s: 1.2, b: 1.85, h: 1.34, kx: 1, ky: 0.93, hunch: 0 }, // 圓胖
+  bent: { s: 1.04, b: 1.12, h: 0.96, kx: 1, ky: 0.92, hunch: 1 }, // 佝僂
+  small: { s: 0.94, b: 0.94, h: 0.92, kx: 0.84, ky: 0.84, hunch: 0 }, // 矮小
+  girl: { s: 0.94, b: 0.94, h: 0.98, kx: 0.7, ky: 0.7, hunch: 0 }, // 女童身形
+});
+
+const C = (silk, trim, more) => ({ role: 'youth', silk, trim, ...more });
+// back 背上、waist 腰間、hold 手持（空手時才拿著）、armed 平時就握著兵器、short 短打露褲靴
+const CAST = Object.freeze({
+  // 柳溪鎮
+  'liuxi/chief': C('#4a3a34', '#b8402c', { role: 'robber', build: 'big', hat: 'loose', beard: 5, fur: '#8a7a68', short: true, scar: true, armed: true }),
+  'liuxi/trainer': C('#5a5348', '#c9a25a', { build: 'big', hat: 'scarf', beard: 1, short: true, hold: 'pole' }),
+  'liuxi/shopkeeper': C('#a8573a', '#ecd2a6', { role: 'merchant', build: 'round', hat: 'pins', apron: '#5f7f6a', hold: 'yoke' }),
+  'liuxi/doctor': C('#6f7f6a', '#e2d7b0', { role: 'clerk', build: 'bent', hat: 'scarf', hair: '#b9bcc0', beard: 3, back: 'chest', hold: 'cane' }),
+  'liuxi/elder': C('#5b5a6a', '#d8c48a', { role: 'elder', build: 'thin', hat: 'futou', white: true, beard: 2, waist: 'keys', hold: 'palmfan' }),
+  'liuxi/kid': C('#b0703c', '#d0584e', { role: 'child', hat: 'buns', short: true, hold: 'branch' }),
+  // 天朝與雪亭
+  'w-eastern/sage': C('#26282f', '#d9a441', { role: 'elder', build: 'big', hat: 'dragon', hair: '#c9ccd0', beard: 3, armor: true, cape: true }),
+  // 再戰江湖
+  'w-jianghu/linghu': C('#4d7f86', '#c9553f', { hat: 'tail', waist: 'gourd', hold: 'cup', back: 'sword', open: true }),
+  'w-jianghu/renying': C('#e4e0d6', '#7f9a86', { hat: 'veilhat', back: 'qin', ribbon: true }),
+  'w-jianghu/feng-qingyang': C('#dcd8cc', '#8a9aa6', { role: 'elder', build: 'thin', hat: 'jade', white: true, beard: 2, back: 'sword' }),
+  'w-jianghu/huashan-traitor': C('#5a4a80', '#e6dcc0', { hat: 'jade', beard: 3, hold: 'fan', back: 'sword' }),
+  'w-jianghu/dongfang': C('#c23a3c', '#f0b45a', { build: 'thin', hat: 'flower', longHair: true, ribbon: true, cape: true, hold: 'needle', pale: true }),
+  'w-jianghu/zuo-lengchan': C('#5d6066', '#c9a24a', { build: 'big', hat: 'jade', beard: 1, cape: true, collar: true, armed: true }),
+  'w-jianghu/dingxian': C('#8f8d86', '#6d5a48', { role: 'monk', build: 'thin', hat: 'nun', hold: 'beads', white: true, beard: 0 }),
+  'w-jianghu/renwo-xing': C('#3b3f4a', '#8f2f2a', { build: 'big', hat: 'loose', hair: '#8d9298', beard: 5, torn: true, chain: true }),
+  // 俠客古道
+  'w-xiake/hong-qigong': C('#7a6a4a', '#b8402c', { role: 'elder', hat: 'loose', white: true, beard: 5, patch: true, short: true, back: 'biggourd', hold: 'drumstick' }),
+  'w-xiake/huangrong': C('#7fb58a', '#f0c65a', { hat: 'ringlet', ribbon: true, spikes: true, hold: 'greenstaff' }),
+  'w-xiake/guojing': C('#8a6a48', '#5b4632', { build: 'big', hat: 'band', short: true, back: 'bow' }),
+  'w-xiake/bandit-chief': C('#d8b45a', '#f6ecd0', { hat: 'jade', longHair: true, ribbon: true, hold: 'fan' }),
+  'w-xiake/ouyang-feng': C('#e2dccb', '#6b8f4a', { build: 'big', hat: 'turban', hair: '#a7845a', beard: 1, hold: 'snakestaff' }),
+  'w-xiake/huang-yaoshi': C('#4f8f86', '#dfe9d8', { build: 'thin', hat: 'futou', beard: 3, waist: 'flute' }),
+  'w-xiake/zhou-botong': C('#8f7a52', '#d9c79a', { role: 'elder', build: 'round', hat: 'mane', white: true, beard: 5, torn: true, short: true }),
+  'w-xiake/yideng': C('#a39c8c', '#7d5a3a', { role: 'monk', build: 'thin', hat: 'bald', white: true, beard: 2, hold: 'beads' }),
+  'w-xiake/duan-yu': C('#69a5a0', '#f3ead0', { hat: 'futou', back: 'books', hold: 'camellia' }),
+  'w-xiake/jiumozhi': C('#e0a832', '#8f2f22', { role: 'monk', hat: 'buddha', beard: 0, cape: true, hold: 'flameblade' }),
+  'w-xiake/zhang-wuji': C('#e8e2d4', '#c8402a', { hat: 'knot', cape: true, waist: 'flame' }),
+  'w-xiake/xie-xun': C('#5a4634', '#d9a441', { build: 'big', hat: 'mane', hair: '#d8a640', beard: 5, blind: true, fur: '#9a7440', armed: true }),
+  'w-xiake/miejue': C('#8a8880', '#4a4f5a', { role: 'monk', hat: 'nun', beard: 0, frown: true, armed: true, collar: true }),
+  'w-xiake/yang-guo': C('#4f7f8a', '#c9d0d2', { hat: 'tail', hair: '#5a6068', onearm: true, back: 'heavy', torn: true }),
+  'w-xiake/xiao-longnv': C('#f2f2ee', '#c4dbe6', { build: 'thin', hat: 'long', longHair: true, ribbon: true, pale: true, streamer: true }),
+  'w-xiake/li-mochou': C('#e0a040', '#f0e2b8', { role: 'daoist', hat: 'lotus', ribbon: true, hold: 'whisk', longHair: true }),
+  'w-xiake/jinlun': C('#b8342a', '#e6b84f', { role: 'monk', build: 'thin', hat: 'dish', beard: 0, back: 'wheels', cape: true }),
+  'w-xiake/xiao-feng': C('#7d7a74', '#4a5f78', { build: 'big', hat: 'loose', beard: 1, open: true, wolf: true, short: true, waist: 'gourd' }),
+  'w-xiake/xu-zhu': C('#9a8f78', '#6b4a32', { role: 'monk', build: 'round', hat: 'bald', beard: 0, ears: true, waist: 'ring' }),
+  'w-xiake/ding-chunqiu': C('#e9ead8', '#7fb84a', { role: 'elder', hat: 'jade', white: true, beard: 2, hold: 'featherfan', ribbon: true }),
+  'w-xiake/tianshan-tonglao': C('#d86a5a', '#f0d890', { build: 'girl', hat: 'phoenix', cape: true, glare: true }),
+  'w-xiake/li-qiushui': C('#f0ece6', '#b9a0c4', { build: 'thin', hat: 'pins', mask: 'veil', longHair: true, ribbon: true, streamer: true }),
+  'w-xiake/wei-xiaobao': C('#d9a441', '#7a2f8a', { build: 'small', hat: 'pearl', waist: 'dagger', hold: 'dice' }),
+  // 風雲城
+  'w-fengyun/man-champ': C('#f4f3ee', '#2b2f38', { build: 'thin', hat: 'jade', hair: '#14151b', armed: true, pale: true }),
+  'w-fengyun/pass-lord': C('#eef1f6', '#a9c6e8', { hat: 'long', longHair: true, ribbon: true, cape: true, back: 'sword', pale: true }),
+  'w-fengyun/ling-suqiu': C('#5f8580', '#e6e0cc', { build: 'thin', hat: 'futou', fur: '#a89a86', hold: 'carving', waist: 'gourd' }),
+  'w-fengyun/duan': C('#b83c34', '#2b2f38', { hat: 'knot', beard: 4, cape: true, hold: 'cup' }),
+  'w-fengyun/chu-liuxiang': C('#eceae2', '#7fb0d0', { hat: 'band', hold: 'fan', ribbon: true, waist: 'jade' }),
+  'w-fengyun/xiongba': C('#3a2f4a', '#e6b84f', { build: 'big', hat: 'dragon', beard: 1, cape: true, collar: true, fur: '#5a4a3a' }),
+  'w-fengyun/nie-feng': C('#5aa39c', '#e8efe8', { hat: 'long', longHair: true, windhair: true, armed: true }),
+  'w-fengyun/bu-jingyun': C('#1f2230', '#c23a2e', { build: 'big', hat: 'mane', hair: '#26283a', cape: true, kirin: true }),
+  'w-fengyun/di-shitian': C('#eef4f8', '#7fc4e6', { build: 'thin', hat: 'phoenix', mask: 'ice', longHair: true, hair: '#dfe9f0', cape: true, ribbon: true }),
+  // 武林神話
+  'w-xiuzhen/zhang-sanfeng': C('#c9c6b6', '#4a4f5a', { role: 'daoist', build: 'round', hat: 'jade', white: true, beard: 2, hold: 'whisk', waist: 'bagua' }),
+  'w-xiuzhen/sweeping-monk': C('#7f8f96', '#5a4a3a', { role: 'monk', build: 'bent', hat: 'bald', white: true, beard: 1, hold: 'broom' }),
+  // 苦境武林
+  'w-pili/su-huanzhen': C('#f3f1ea', '#d9b9d0', { hat: 'lotus', longHair: true, hair: '#e6e6ea', hold: 'whisk', cape: true, ribbon: true }),
+  'w-pili/yiyeshu': C('#e6cf92', '#8f2f22', { role: 'monk', build: 'big', hat: 'long', longHair: true, beard: 0, cape: true, sash: true, urna: true }),
+  'w-pili/ye-xiaochai': C('#d8dcde', '#5a6a7a', { hat: 'loose', hair: '#e8eaec', back: 'twin', cape: true }),
+  'w-pili/longsu': C('#5a3a80', '#e6c36a', { hat: 'phoenix', longHair: true, hair: '#cbb8dc', hold: 'fan', cape: true, collar: true }),
+  'w-pili/zhuwen-cangri': C('#a8302c', '#1f1a20', { hat: 'tail', hold: 'fan', waist: 'gourd', open: true, ribbon: true }),
+  'w-pili/kuangdao': C('#6a5a48', '#c8762c', { build: 'big', hat: 'mane', hair: '#4a3626', beard: 5, fur: '#a8824a', short: true, waist: 'flute', armed: true }),
+  'w-pili/jianzi': C('#ecebe2', '#5a6a7a', { role: 'daoist', hat: 'jade', hair: '#e2e4e6', back: 'sword', hold: 'whisk', longHair: true }),
+  'w-pili/fojian': C('#6f6a5c', '#d9b45a', { build: 'big', hat: 'long', longHair: true, sash: true, urna: true, short: true, waist: 'beads', armed: true }),
+  'w-pili/aoxiao': C('#3f6fae', '#f0f2f4', { hat: 'tail', cape: true, ribbon: true, armed: true }),
+  'w-fengyun/wu-ming': C('#5f6266', '#8a8f94', { build: 'thin', hat: 'knot', beard: 1, hold: 'erhu' }),
+  'w-fengyun/jue-wushen': C('#4a4038', '#e6b84f', { build: 'big', hat: 'horned', beard: 5, armor: true, cape: true, collar: true }),
+});
+
+// 門派：[衣色, 襟帶色, 其他]。取自各派在遊戲裡的身分
+const S = (silk, trim, more = {}) => ({ silk, trim, ...more });
+const SECT = Object.freeze({
+  tianchao: S('#7a2f2a', '#e6c36a', { armor: true, hat: 'helmet' }), baixiang: S('#e8e2d2', '#c8862c', { hat: 'turban', waist: 'beads' }), fengshan: S('#4a5f7c', '#c9d6e6', { back: 'sword' }),
+  xueting: S('#8c5a38', '#e8dcc0', { back: 'flag', short: true }), 'norton-paladins': S('#5f6f8a', '#e6c36a', { armor: true, cape: true, hat: 'helmet' }), 'xueyin-villa': S('#d4e2ea', '#7f9ab0', { fur: '#f0f0ec' }),
+  riyue: S('#2a2630', '#c23a2e', { waist: 'token', cape: true }), shaolin: S('#c08a34', '#7d2f22', { role: 'monk', hat: 'bald' }), huashan: S('#4f86a0', '#e8efe8', { back: 'sword', waist: 'tassel' }),
+  songshan: S('#8a6f3a', '#3a3530', { waist: 'token' }), taishan: S('#4a5a52', '#d9cfa8', { role: 'daoist', hat: 'jade' }), hengshan2: S('#8f8d86', '#6d5a48', { role: 'monk', hat: 'nun' }), hengshan: S('#5a6f5a', '#c9b98a', { back: 'qin' }),
+  qingcheng: S('#3f6f5a', '#d8e0c8', { hat: 'turban' }), fuwei: S('#9a4a34', '#f0dca0', { back: 'flag', short: true }), meizhuang: S('#7a5f8a', '#e8d6dc', { hat: 'futou', hold: 'brush' }), gaibang: S('#7a6a4a', '#a8854a', { patch: true, short: true, hat: 'loose', hold: 'greenstaff' }),
+  taohua: S('#5fa08a', '#f2b8c4', { waist: 'flute' }), 'xiake-quanzhen': S('#4a5f78', '#e6e0cc', { role: 'daoist', hat: 'jade', waist: 'bagua' }), quanzhen: S('#4a5f78', '#e6e0cc', { role: 'daoist', hat: 'jade', waist: 'bagua' }),
+  mingjiao: S('#e6dfd0', '#c8402a', { waist: 'flame', hat: 'turban' }), gumu: S('#eef0ee', '#a9c6d0', { ribbon: true, hat: 'long', longHair: true }), lingjiu: S('#6a8fb0', '#f0e6c8', { cape: true, waist: 'ring' }), wudu: S('#3a4a7a', '#d8dce0', { hat: 'silver', waist: 'snake', short: true }),
+  xiaoyao: S('#7fb0b8', '#f3f0e0', { hat: 'jade', hold: 'fan', ribbon: true }), murong: S('#d0b468', '#f6ecd0', { hold: 'fan' }), emei: S('#c9c0d0', '#7a5b86', { waist: 'tassel', back: 'sword' }), kongtong: S('#6f5a4a', '#c9a25a', { waist: 'bagua' }),
+  baituo: S('#e2dccb', '#6b8f4a', { hat: 'turban', waist: 'snake' }), xingxiu: S('#5f7a3a', '#d9c45a', { back: 'banner', waist: 'pouch' }), shenlong: S('#2f6f6a', '#e6b84f', { waist: 'snake', short: true }), dali: S('#d8b84a', '#7a2f2a', { hat: 'jade', waist: 'jade' }),
+  xueshan: S('#c4d6e2', '#4a6f8a', { fur: '#f0f0ec', back: 'sword' }), jinshi: S('#c08a34', '#5a2f1a', { back: 'flag', short: true }), tianxia: S('#2f4f78', '#d9a441', { cape: true, waist: 'token' }), zhonghua: S('#e0dccf', '#4a4f5a', { hat: 'futou' }),
+  wushuang: S('#5a6470', '#c9d6e6', { back: 'sword', cape: true }), wushen: S('#4a3a52', '#d9a441', { armor: true, mask: 'half' }), tianmen: S('#d9e6ee', '#7fc4e6', { mask: 'ice', cape: true }), baijian: S('#7f6a52', '#d9dee2', { back: 'twin' }), jinqian: S('#d0a030', '#5a4a2a', { waist: 'coin', hat: 'cap' }),
+  wudang: S('#3f4f5f', '#e8e6da', { role: 'daoist', hat: 'jade', back: 'sword', waist: 'bagua' }), 'xiuzhen-shaolin': S('#c08a34', '#7d2f22', { role: 'monk', hat: 'bald' }), penglai: S('#8fc4c8', '#f6ecd0', { hat: 'lotus', ribbon: true }), shushan: S('#4f6fa8', '#e8efe8', { back: 'sword', cape: true, hat: 'jade' }),
+  kunlun: S('#a9bcc8', '#4a6a8a', { fur: '#e6e8ea', hat: 'jade' }), sanren: S('#d8d4c4', '#7f6a8a', { hat: 'long', longHair: true, hold: 'fan' }), fomen: S('#d9b45a', '#8f2f22', { role: 'monk', hat: 'buddha', cape: true }), yidu: S('#4a1f2a', '#d8562e', { role: 'demon', hat: 'none', horn: true, cape: true }),
+  xuanzong: S('#4a3f6a', '#c9b8e6', { role: 'daoist', hat: 'jade', back: 'qin' }), shenzu: S('#c9c4a8', '#4a8f8a', { hat: 'phoenix', cape: true }), rumen: S('#6a4a8a', '#e6c36a', { hat: 'futou', back: 'books' }), tianmo: S('#2e2338', '#b8402c', { role: 'demon', hat: 'none', horn: true, collar: true, cape: true }),
+  daozong: S('#5f4a3a', '#d8dee2', { back: 'twin', hat: 'tail', short: true }), tiandu: S('#3a4a6a', '#e6c36a', { armor: true, cape: true, hat: 'dragon' }),
+});
+// 頭銜寫得出門派、資料卻沒有掛門派的人
+const SECT_WORD = [['shaolin', /少林/], ['wudang', /武當/], ['huashan', /華山/], ['songshan', /嵩山/], ['taishan', /泰山/], ['hengshan2', /恆山/], ['hengshan', /衡山/], ['qingcheng', /青城/], ['riyue', /日月神教|日月教|黑木崖/], ['fuwei', /福威/], ['meizhuang', /梅莊/], ['gaibang', /丐幫/], ['taohua', /桃花島/], ['quanzhen', /全真/], ['mingjiao', /明教/], ['gumu', /古墓/], ['lingjiu', /靈鷲/], ['wudu', /五毒/], ['xiaoyao', /逍遙派/], ['murong', /慕容/], ['emei', /峨嵋/], ['kongtong', /崆峒/], ['baituo', /白駝/], ['xingxiu', /星宿派/], ['shenlong', /神龍/], ['dali', /大理/], ['xueshan', /雪山派/], ['jinshi', /金獅/], ['tianxia', /天下會/], ['zhonghua', /中華閣/], ['wushuang', /無雙城/], ['wushen', /無神絕宮/], ['tianmen', /天門(?!關)/], ['baijian', /拜劍/], ['jinqian', /金錢幫/], ['penglai', /蓬萊/], ['shushan', /蜀山/], ['kunlun', /崑崙/], ['yidu', /異度/], ['tianmo', /魔界/], ['rumen', /儒門/], ['xuanzong', /玄宗/], ['daozong', /刀宗|神刀門/], ['fomen', /佛門/], ['tiandu', /天都/], ['tianchao', /天朝.*(?:禁衛|將|兵)/], ['xueting', /雪亭鏢局|遠安鏢局/], ['xueyin-villa', /雪吟莊/], ['norton-paladins', /聖騎士/]];
+function sectOf(family, title) {
+  if (SECT[family]) return family;
+  return SECT_WORD.find(([, re]) => re.test(title || ''))?.[0] || null;
+}
+
+// ---------- 從外貌描述讀出長相 ----------
+const DYE = { 白: '#eceae2', 素: '#e6e2d6', 雪: '#eef1f4', 黑: '#23252e', 玄: '#2a2c36', 墨: '#262a33', 青: '#4f8586', 綠: '#5f9a66', 碧: '#4f9a88', 藍: '#3f6f9f', 紅: '#b03a30', 緋: '#c24a42', 朱: '#b8402c', 絳: '#8f2f34', 紫: '#6a4a8a', 黃: '#d0a040', 灰: '#85837c', 褐: '#7a5a40' };
+const CLOTH = /([白素雪黑玄墨青綠碧藍紅緋朱絳紫黃灰褐])(?:色|布|金|綢|緞|羅|紗|衲)?(?:的)?(?:粗布|粗|舊|長|短|道|僧|錦|勁|戰|官|宮|輕|布|繡|常)?(?:[衣袍衫裙裳裝襖衲服])/;
+const BODY = [['bent', /佝僂|駝背|弓著背|彎著腰|弓腰|拄著/], ['round', /(?<!不)(?:肥|胖)|圓滾|福態|圓臉|大腹|肚腩/], ['big', /魁梧|魁偉|壯碩|虎背|鐵塔|壯漢|大漢|偉岸|高大|膀大|粗壯|彪形|敦實/], ['small', /矮小|瘦小|五短|矮胖/], ['thin', /瘦(?!小)|枯槁|頎長|修長|纖|窈窕|竹竿|竹槓/]];
+const HELD = [['whisk', /拂塵/], ['featherfan', /羽扇/], ['palmfan', /蒲扇|大扇/], ['fan', /摺扇|折扇|紙扇|玉扇|道扇|團扇|搖扇|扇子/], ['broom', /竹掃|掃帚|掃把|掃地/], ['cane', /拐杖|枴杖|拄著|竹杖/], ['book', /捧著?.{0,4}(?:書|卷|冊)|手卷|書卷/], ['brush', /毛筆|判官筆|執筆/], ['beads', /佛珠|念珠/], ['cup', /酒杯|酒盞|茶盞|端著.{0,3}[酒茶]/], ['abacus', /算盤/], ['lantern', /提著.{0,3}燈|燈籠/], ['rod', /釣竿|魚竿|垂釣/], ['hammer', /鐵錘|鐵鎚|大錘/], ['hoe', /鋤頭|鋤/], ['flower', /拈花|花枝|捧花/]];
+const CARRY = [['qin', /古琴|抱琴|琴匣|背琴/], ['bow', /大弓|長弓|背弓|弓箭|箭囊/], ['chest', /藥箱|藥簍|藥囊/], ['books', /書箱|書簍|書匣/], ['biggourd', /大葫蘆/], ['umbrella', /紙傘|油傘|背傘/], ['twin', /雙[劍刀]|一刀一劍/], ['sword', /背(?:負|著|後|上).{0,8}[劍刀]/]];
+const WAIST = [['gourd', /葫蘆|酒壺|酒囊/], ['flute', /玉簫|洞簫|玉笛|竹笛|長簫/], ['keys', /鑰匙/], ['jade', /玉佩|玉珮/], ['token', /腰牌|令牌/], ['pouch', /藥囊|錦囊|布袋/], ['bell', /銀鈴|鈴鐺/], ['dagger', /匕首|短刀/]];
+// 說的是別人：「老方丈的白鬚」「他師父」之類的句子不算自己的長相
+const OTHERS = /[^，。；、]*(?:師父|方丈|師兄|師姊|師妹|父親|母親|主人|掌門|幫主|老爺|師祖)(?:的|那)[^，。；、]*/g;
+const pick = (list, d) => list.find(([, re]) => re.test(d))?.[0] || '';
+
+function traitsOf(desc) {
+  const d = String(desc || '').replace(OTHERS, '');
+  if (!d) return {};
+  const t = {};
+  const put = (k, v) => { if (v) t[k] = v; };
+  put('build', pick(BODY, d));
+  put('hold', pick(HELD, d)); put('back', pick(CARRY, d)); put('waist', pick(WAIST, d));
+  put('silk', DYE[d.match(CLOTH)?.[1]]);
+  if (/白髮|銀髮|鬚髮皆白|鬚髮花白|滿頭白|鶴髮|白鬚|銀髯|白髯|頭髮花白|蒼髮|鬚眉皆白/.test(d) || /老者|老人|老僧|老翁|老婦|老嫗|老尼|老道|年逾|花甲|古稀|[六七八九]旬|[六七八九]十[多來餘]?歲/.test(d)) t.white = true;
+  else if (/少年|少女|十[一二三四五六七八九]歲|二十(?:出頭|來歲|多歲|餘歲)|年輕|沙彌|青年|小伙/.test(d)) t.young = true;
+  if (/鬚|鬍|髯/.test(d)) t.beard = /三綹|長鬚|長髯|垂胸|銀髯|白髯/.test(d) ? 3 : /絡腮|虯|鋼髯|滿臉/.test(d) ? 5 : t.white ? 2 : 1;
+  if (/披頭散髮|亂髮|蓬頭|披散/.test(d)) t.hat = 'loose';
+  else if (/斗笠/.test(d)) t.hat = 'bamboo';
+  else if (/光頭|剃度|戒疤/.test(d)) t.hat = 'bald';
+  else if (/兜帽|風帽|斗篷罩/.test(d)) t.hat = 'hood';
+  else if (/綸巾|方巾|儒巾|書生|文士/.test(d)) t.hat = 'futou';
+  else if (/頭巾|包巾|纏頭/.test(d)) t.hat = 'scarf';
+  else if (/高馬尾|馬尾|束髮/.test(d)) t.hat = 'tail';
+  if (/披風|斗篷|大氅/.test(d)) t.cape = true;
+  if (/狐裘|貂|皮裘|獸皮|虎皮|狼皮/.test(d)) t.fur = '#a08a6a';
+  if (/面紗|面幕|輕紗遮/.test(d)) t.mask = 'veil'; else if (/面具/.test(d)) t.mask = 'half'; else if (/蒙面/.test(d)) t.mask = 'cloth';
+  if (/鎧|甲冑|鐵甲|重甲/.test(d)) t.armor = true;
+  if (/補丁|破爛|襤褸/.test(d)) t.patch = true;
+  if (/獨臂|斷臂|右袖空/.test(d)) t.onearm = true;
+  if (/短打|勁裝|短褐|短衫|赤膊|捲著褲|挽起/.test(d)) t.short = true;
+  return t;
+}
+
+Object.defineProperty(__exports, "BUILD", { enumerable: true, get: () => BUILD });
+Object.defineProperty(__exports, "CAST", { enumerable: true, get: () => CAST });
+Object.defineProperty(__exports, "SECT", { enumerable: true, get: () => SECT });
+Object.defineProperty(__exports, "sectOf", { enumerable: true, get: () => sectOf });
+Object.defineProperty(__exports, "traitsOf", { enumerable: true, get: () => traitsOf });
+};
+__defs["gfx/stage/regalia.js"] = function (__exports, __require) {
+// 道具：背上、腰間、手上的東西，以及各式頭飾。都用人形 100 單位座標，腳底為原點、面向右。
+const { mix, rgba } = __require("gfx/stage/util.js");
+const { body } = __require("gfx/stage/brush.js");
+
+const TAU = Math.PI * 2;
+const poly = (ctx, color, pts) => { ctx.fillStyle = color; ctx.beginPath(); pts.forEach((q, i) => (i ? (q.length === 4 ? ctx.quadraticCurveTo(...q) : ctx.lineTo(...q)) : ctx.moveTo(...q))); ctx.closePath(); ctx.fill(); };
+const pen = (ctx, color, w, pts) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach((q, i) => (i ? (q.length === 4 ? ctx.quadraticCurveTo(...q) : ctx.lineTo(...q)) : ctx.moveTo(...q))); ctx.stroke(); };
+const disc = (ctx, color, x, y, rx, ry = rx, rot = 0) => { ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, rx, ry, rot, 0, TAU); ctx.fill(); };
+const ring = (ctx, color, w, x, y, r) => { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke(); };
+const WOOD = '#6b4a2c', BAMBOO = '#7fa05a', PAPER = '#efe5c8', RED = '#b8402c';
+const at = (ctx, x, y, a, fn) => { ctx.save(); ctx.translate(x, y); ctx.rotate(a); fn(); ctx.restore(); };
+
+const gourd = (ctx, C, x, y, s, color) => { disc(ctx, color, x, y, s, s); disc(ctx, color, x, y - s * 1.35, s * 0.66, s * 0.66); pen(ctx, C.gold, s * 0.2, [[x - s * 0.5, y - s * 0.82], [x + s * 0.5, y - s * 0.82]]); pen(ctx, WOOD, s * 0.3, [[x, y - s * 1.95], [x, y - s * 2.25]]); disc(ctx, 'rgba(255,255,255,.3)', x - s * 0.35, y - s * 0.2, s * 0.2, s * 0.4); };
+const hilt = (ctx, C, x, y, a, tassel) => at(ctx, x, y, a, () => { pen(ctx, C.dark, 4.6, [[0, 0], [0, 64]]); pen(ctx, C.steel, 1, [[-1.2, 4], [-1.2, 60]]); poly(ctx, C.gold, [[-5, -1], [5, -1], [4, 2.4], [-4, 2.4]]); pen(ctx, C.dark, 3, [[0, -2], [0, -11]]); disc(ctx, C.gold, 0, -12.4, 2); if (tassel) pen(ctx, tassel, 1.6, [[0, -12], [-6, -10, -8, -1]]); });
+
+// ---------- 背上 ----------
+const BACK = {
+  sword(ctx, C, fit, cr) { hilt(ctx, C, -15, -84 + cr, -0.42, fit.trim); },
+  twin(ctx, C, fit, cr) { hilt(ctx, C, -13, -88 + cr, -0.3, RED); hilt(ctx, C, -22, -76 + cr, -0.72, fit.trim); },
+  // 玄鐵重劍：無鋒，像一塊門板
+  heavy(ctx, C, fit, cr) { at(ctx, -14, -92 + cr, -0.36, () => { poly(ctx, '#2a2d34', [[-6, 0], [6, 0], [6.4, 84], [0, 90], [-6.4, 84]]); pen(ctx, '#6a707a', 1.2, [[-3, 4], [-3, 80]]); poly(ctx, '#474c55', [[-9, -3], [9, -3], [9, 2], [-9, 2]]); pen(ctx, '#5b4632', 4.4, [[0, -4], [0, -18]]); disc(ctx, '#474c55', 0, -20, 3); }); },
+  bow(ctx, C, fit, cr) { pen(ctx, WOOD, 3.4, [[-8, -106 + cr], [-38, -92 + cr, -28, -62], [-24, -36, -6, -24]]); pen(ctx, '#e8dcc0', 0.8, [[-8, -106 + cr], [-6, -24]]); for (const i of [0, 1, 2]) { pen(ctx, '#8d6a42', 1.4, [[-13 - i * 3, -60], [-17 - i * 4, -92 + cr]]); poly(ctx, i % 2 ? RED : '#e8dcc0', [[-15.5 - i * 4, -92 + cr], [-19 - i * 4, -94 + cr], [-17 - i * 4, -84 + cr]]); } },
+  biggourd(ctx, C, fit, cr) { gourd(ctx, C, -18, -56 + cr, 12, '#b0402a'); pen(ctx, WOOD, 1.6, [[-16, -70 + cr], [2, -72 + cr]]); },
+  chest(ctx, C, fit, cr) { poly(ctx, WOOD, [[-32, -78 + cr], [-10, -80 + cr], [-10, -44], [-32, -42]]); for (let j = 0; j < 3; j++) { pen(ctx, '#a07a48', 1, [[-31, -68 + cr + j * 10], [-11, -69 + cr + j * 10]]); for (const x of [-26, -16]) disc(ctx, C.gold, x, -73 + cr + j * 10, 1.1); } pen(ctx, '#a07a48', 2, [[-21, -79 + cr], [-21, -43]]); },
+  books(ctx, C, fit, cr) { poly(ctx, '#8a6a3e', [[-29, -86 + cr], [-9, -87 + cr], [-9, -46], [-29, -45]]); for (let j = 0; j < 4; j++) poly(ctx, [PAPER, '#4f7f8a', PAPER, '#a8573a'][j], [[-27, -83 + cr + j * 9], [-11, -84 + cr + j * 9], [-11, -78 + cr + j * 9], [-27, -77 + cr + j * 9]]); pen(ctx, WOOD, 1.6, [[-31, -90 + cr], [-19, -98 + cr], [-6, -90 + cr]]); },
+  qin(ctx, C, fit, cr) { at(ctx, -20, -98 + cr, -0.34, () => { poly(ctx, '#3a2418', [[-5.5, 0], [5.5, 0], [6.5, 40, 4.5, 78], [-4.5, 78], [-6.5, 40, -5.5, 0]]); for (const x of [-2.6, 0, 2.6]) pen(ctx, '#d9c79a', 0.6, [[x, 4], [x, 74]]); for (let j = 0; j < 7; j++) disc(ctx, C.gold, 4.2, 12 + j * 8, 0.8); }); },
+  // 鏢旗
+  flag(ctx, C, fit, cr) { pen(ctx, WOOD, 2, [[-10, -44], [-17, -118 + cr]]); poly(ctx, fit.trim, [[-17, -117 + cr], [-34, -114 + cr, -48, -106 + cr], [-34, -101 + cr, -15, -96 + cr]]); pen(ctx, fit.silk, 1.4, [[-17, -114 + cr], [-32, -111 + cr, -43, -106 + cr]]); disc(ctx, C.gold, -17.2, -119 + cr, 2); },
+  banner(ctx, C, fit, cr) { pen(ctx, WOOD, 2, [[-10, -40], [-15, -122 + cr]]); poly(ctx, fit.trim, [[-15, -121 + cr], [-34, -119 + cr], [-32, -78 + cr], [-24, -84 + cr], [-13, -80 + cr]]); ring(ctx, fit.silk, 1.6, -24, -104 + cr, 5); disc(ctx, fit.silk, -24, -104 + cr, 2); },
+  umbrella(ctx, C, fit, cr) { at(ctx, -14, -96 + cr, -0.4, () => { poly(ctx, RED, [[0, -4], [5, 8], [3.6, 52], [-3.6, 52], [-5, 8]]); pen(ctx, WOOD, 2, [[0, 52], [0, 64]]); disc(ctx, C.gold, 0, -5, 1.8); }); },
+  // 五輪：金銀銅鐵鉛
+  wheels(ctx, C, fit, cr) { ['#e6b84f', '#d8dee2', '#b87a4a', '#5a5f68', '#8a8f9a'].forEach((c, i) => { const a = -2.7 + i * 0.52, x = -6 + Math.cos(a) * 34, y = -74 + cr + Math.sin(a) * 34; ring(ctx, c, 2.6, x, y, 8.4); for (let k = 0; k < 6; k++) { const b = (k / 6) * TAU; pen(ctx, c, 1.6, [[x + Math.cos(b) * 8.4, y + Math.sin(b) * 8.4], [x + Math.cos(b) * 11.4, y + Math.sin(b) * 11.4]]); } }); },
+};
+
+// ---------- 腰間（原點為腰帶前側） ----------
+const WAISTS = {
+  keys(ctx, C) { ring(ctx, C.gold, 1.2, 0, 3, 3.2); for (const i of [-1, 0, 1]) { pen(ctx, C.gold, 1.5, [[i * 1.6, 6], [i * 3.4, 15]]); pen(ctx, C.gold, 1.2, [[i * 3.4, 14], [i * 3.4 + 2.4, 13.6]]); } },
+  gourd(ctx, C) { gourd(ctx, C, 1, 12, 5.4, '#b0402a'); },
+  flute(ctx, C) { pen(ctx, C.dark, 4, [[-9, 10], [20, -14]]); pen(ctx, '#a9d6b8', 2.8, [[-9, 10], [20, -14]]); pen(ctx, RED, 1.4, [[-7, 9], [-11, 14, -8, 22]]); },
+  jade(ctx, C) { pen(ctx, C.gold, 1, [[0, 0], [0, 5]]); disc(ctx, '#9fe0c8', 0, 8.6, 3.6); disc(ctx, C.dark, 0, 8.6, 1.1); pen(ctx, C.gold, 1, [[0, 12], [0, 20]]); },
+  tassel(ctx, C, fit) { disc(ctx, C.gold, 0, 3, 2); for (const i of [-1, 0, 1]) pen(ctx, fit.trim, 1.3, [[0, 4], [i * 2.4, 11, i * 2.8, 20]]); },
+  token(ctx, C, fit) { poly(ctx, C.gold, [[-4.4, 2], [0, -0.6], [4.4, 2], [4, 15], [-4, 15]]); poly(ctx, fit.trim, [[-2.4, 5], [2.4, 5], [2.4, 12], [-2.4, 12]]); },
+  beads(ctx, C) { for (let i = 0; i < 9; i++) { const a = Math.PI * (i / 8); disc(ctx, '#5a3420', -Math.cos(a) * 6, 2 + Math.sin(a) * 13, 1.7); } },
+  bagua(ctx, C) { disc(ctx, '#f0ead8', 0, 7, 5.6); ctx.fillStyle = C.dark; ctx.beginPath(); ctx.arc(0, 7, 5.6, -Math.PI / 2, Math.PI / 2); ctx.arc(0, 9.8, 2.8, Math.PI / 2, -Math.PI / 2, true); ctx.arc(0, 4.2, 2.8, Math.PI / 2, -Math.PI / 2); ctx.fill(); ring(ctx, C.gold, 1, 0, 7, 5.8); },
+  flame(ctx) { poly(ctx, '#d8401f', [[0, 17], [-7, 13, -5, 6], [-3, 9, -1, 8], [-4, 2, 1, -4], [1, 3, 5, 5], [8, 13, 0, 17]]); poly(ctx, '#f6c14a', [[0, 16], [-3, 12, 0, 8], [4, 12, 0, 16]]); },
+  snake(ctx) { pen(ctx, '#2c4a22', 4, [[-6, 1], [6, 5, 1, 11], [-5, 16, 4, 21]]); pen(ctx, '#8fbf4a', 2.4, [[-6, 1], [6, 5, 1, 11], [-5, 16, 4, 21]]); disc(ctx, '#8fbf4a', 5, 21.6, 2.4, 1.8); },
+  ring(ctx, C) { ring(ctx, C.gold, 1.8, 0, 7, 4.6); disc(ctx, '#7fc4e6', 0, 2.6, 1.8); },
+  pouch(ctx, C, fit) { poly(ctx, fit.trim, [[-3, 3], [3, 3], [7, 10, 4, 15], [-4, 15], [-7, 10, -3, 3]]); pen(ctx, C.gold, 1.2, [[-3.4, 4], [3.4, 4]]); },
+  coin(ctx, C) { for (const j of [0, 1, 2]) { disc(ctx, C.gold, 0, 4 + j * 6, 3.4); ctx.fillStyle = C.dark; ctx.fillRect(-1, 3 + j * 6, 2, 2); } },
+  dagger(ctx, C) { at(ctx, 0, 0, -0.5, () => { pen(ctx, C.dark, 4, [[0, 2], [0, 17]]); pen(ctx, C.gold, 2.4, [[-3, 1.4], [3, 1.4]]); pen(ctx, RED, 2.4, [[0, 0], [0, -6]]); }); },
+  bell(ctx, C) { for (const x of [-3, 3]) { disc(ctx, C.gold, x, 6 + Math.abs(x - 3) * 0.5, 2.6); disc(ctx, C.dark, x, 7.4 + Math.abs(x - 3) * 0.5, 0.8); } },
+};
+
+// ---------- 手持（原點為手心） ----------
+const HOLDS = {
+  fan(ctx, C, fit) { at(ctx, 0, 0, 0.25, () => { for (let i = 0; i < 7; i++) at(ctx, 0, 0, -1.05 + i * 0.3, () => { poly(ctx, i % 2 ? '#f4ecd8' : fit.trim, [[-0.6, 0], [-3.4, -21], [3.4, -21], [0.6, 0]]); }); pen(ctx, WOOD, 1.2, [[0, 2], [-18, -11]]); }); },
+  featherfan(ctx, C) { for (let i = 0; i < 7; i++) at(ctx, 1, 1, -0.75 + i * 0.25, () => { disc(ctx, i % 2 ? '#ffffff' : '#dfe3e2', 0, -17, 3.6, 13); pen(ctx, '#9aa0a0', 0.6, [[0, -6], [0, -28]]); }); pen(ctx, WOOD, 2.4, [[0, 6], [1, -4]]); },
+  palmfan(ctx, C) { pen(ctx, '#8d6a42', 2, [[-1, 7], [3, -8]]); disc(ctx, '#c9ac6a', 7, -18, 12, 12.6, 0.2); for (const a of [-0.8, -0.4, 0, 0.4, 0.8]) pen(ctx, '#94783e', 0.8, [[4, -8], [7 + Math.sin(a) * 11, -18 - Math.cos(a) * 11]]); },
+  whisk(ctx, C, fit, t) { const w = Math.sin(t * 0.002) * 2; pen(ctx, WOOD, 2.4, [[-3, 8], [7, -16]]); disc(ctx, C.gold, 7.4, -17, 2); for (let i = 0; i < 6; i++) pen(ctx, i % 2 ? '#ffffff' : '#d9dde0', 1.3, [[8, -18], [22 + i, -24 + i * 2, 19 + i * 1.4 + w, 6 + i * 1.6]]); },
+  broom(ctx) { pen(ctx, BAMBOO, 2.6, [[-4, -40], [6, 34]]); for (let i = 0; i < 9; i++) pen(ctx, i % 2 ? '#8a6a3a' : '#a8854a', 1.6, [[6, 30], [2 + i * 1.6, 40, -4 + i * 3.6, 46]]); pen(ctx, RED, 2, [[3.6, 32], [9, 31]]); },
+  cane(ctx) { pen(ctx, WOOD, 3, [[1, 45], [0, -8], [0, -17, 8, -15], [11, -13, 9, -8]]); },
+  pole(ctx, C) { pen(ctx, C.dark, 5, [[2, 45], [0, -62]]); pen(ctx, '#8d6a42', 3.4, [[2, 45], [0, -62]]); for (const y of [-58, 40]) pen(ctx, C.gold, 4.6, [[y > 0 ? 1.8 : 0, y], [y > 0 ? 1.9 : 0, y + 4]]); },
+  greenstaff(ctx) { pen(ctx, '#3f6f3a', 3.6, [[2, 45], [-1, -44]]); pen(ctx, '#8fc46a', 2, [[1.6, 45], [-1.4, -44]]); for (const y of [-28, -8, 12, 30]) pen(ctx, '#3f6f3a', 4, [[-1, y], [2, y]]); },
+  // 蛇頭鐵杖：雙蛇盤纏
+  snakestaff(ctx) { pen(ctx, '#3a3f48', 4, [[2, 45], [0, -44]]); for (const s of [-1, 1]) { pen(ctx, '#7fa04a', 2.8, [[0, 20], [s * 9, 10, 0, 0], [-s * 9, -10, 0, -22], [s * 10, -34, s * 9, -46]]); disc(ctx, '#7fa04a', s * 10, -49, 3.6, 2.6, s * 0.4); pen(ctx, RED, 1, [[s * 13, -49], [s * 18, -51]]); } },
+  yoke(ctx, C) { pen(ctx, WOOD, 2.6, [[-52, -26], [-12, -34, 22, -26]]); for (const x of [-50, 20]) { pen(ctx, '#d9c79a', 0.8, [[x, -26], [x - 7, 6]]); pen(ctx, '#d9c79a', 0.8, [[x, -26], [x + 7, 6]]); poly(ctx, '#a8854a', [[x - 10, 6], [x + 10, 6], [x + 7, 20], [x - 7, 20]]); for (const [i, c] of [[-5, RED], [0, C.gold], [5, '#7fa05a']]) disc(ctx, c, x + i, 4.4, 3.4); } },
+  branch(ctx) { pen(ctx, WOOD, 2, [[-3, 6], [10, -16, 17, -34]]); pen(ctx, WOOD, 1.2, [[10, -18], [18, -20]]); disc(ctx, '#7fa05a', 19, -21, 2.6, 1.6, 0.4); disc(ctx, '#7fa05a', 16, -36, 2.6, 1.6, 1.2); },
+  needle(ctx) { pen(ctx, '#f4f8ff', 1.1, [[2, -2], [13, -9]]); pen(ctx, '#e0402f', 0.8, [[2, -2], [-10, 12, -22, 4], [-34, -4, -30, 16]]); },
+  cup(ctx, C) { poly(ctx, PAPER, [[-1, -7], [8, -7], [7, 0, 3.5, 0], [0, 0, -1, -7]]); disc(ctx, '#a8432f', 3.5, -7, 4, 1.2); pen(ctx, C.gold, 0.8, [[-1, -7], [8, -7]]); },
+  drumstick(ctx) { pen(ctx, PAPER, 2, [[0, 2], [5, -5]]); disc(ctx, '#a8602c', 9, -10, 6.4, 5, -0.8); disc(ctx, 'rgba(255,220,160,.5)', 7.6, -12, 2, 1.2, -0.8); },
+  camellia(ctx) { pen(ctx, '#4f7f4a', 1.4, [[0, 4], [4, -8]]); for (let i = 0; i < 6; i++) disc(ctx, i % 2 ? '#e88a9a' : '#d8566a', 5 + Math.cos(i) * 3.6, -11 + Math.sin(i) * 3.6, 3.2); disc(ctx, '#f0c65a', 5, -11, 1.7); },
+  flower(ctx, C, fit, t) { HOLDS.camellia(ctx, C, fit, t); },
+  flameblade(ctx, C, fit, t) { const w = Math.sin(t * 0.006) * 2; poly(ctx, 'rgba(240,120,50,.85)', [[-2, 0], [12, -8, 24 + w, -26], [26, -10, 6, 4]]); poly(ctx, 'rgba(255,214,120,.9)', [[1, 0], [11, -6, 18 + w, -17], [18, -7, 6, 2]]); },
+  beads(ctx) { for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; disc(ctx, '#5a3420', 1 + Math.sin(a) * 5.6, 11 - Math.cos(a) * 11, 1.7); } pen(ctx, RED, 1.4, [[1, 22], [1, 29]]); },
+  carving(ctx) { poly(ctx, '#a8784a', [[-2, -1], [4, -1], [5, -12], [-3, -12]]); disc(ctx, '#a8784a', 1, -15, 3.2); pen(ctx, '#e8eef2', 1.8, [[5, -4], [15, -11]]); },
+  dice(ctx) { for (const [x, y] of [[2, -8], [9, -12]]) { ctx.fillStyle = '#f6f0e0'; ctx.fillRect(x, y, 5.4, 5.4); disc(ctx, RED, x + 2.7, y + 2.7, 1.1); } },
+  brush(ctx) { pen(ctx, WOOD, 2, [[-3, 7], [6, -14]]); poly(ctx, '#17141c', [[4.4, -13], [7.8, -15], [9.6, -23]]); },
+  book(ctx) { poly(ctx, '#4f6f8a', [[-3, 2], [10, -3], [14, -17], [1, -13]]); poly(ctx, PAPER, [[0, -1], [10, -5], [13, -15], [3, -12]]); },
+  abacus(ctx) { poly(ctx, WOOD, [[-4, -14], [15, -18], [17, -5], [-2, -1]]); for (let i = 0; i < 4; i++) { pen(ctx, PAPER, 0.7, [[0 + i * 4, -14 - i * 0.8], [1.6 + i * 4, -3 - i * 0.8]]); disc(ctx, '#d9a441', 0.7 + i * 4, -9 - i * 0.8 + (i % 2) * 2, 1.4); } },
+  lantern(ctx, C, fit, t) { const g = ctx.createRadialGradient(13, 8, 1, 13, 8, 22); g.addColorStop(0, 'rgba(255,190,100,.55)'); g.addColorStop(1, 'rgba(255,190,100,0)'); ctx.fillStyle = g; ctx.fillRect(-9, -14, 44, 44); pen(ctx, WOOD, 1.8, [[-3, 4], [13, -8]]); pen(ctx, WOOD, 0.8, [[13, -8], [13, 1]]); disc(ctx, '#d8502c', 13, 8 + Math.sin(t * 0.002) * 0.5, 6, 7); disc(ctx, '#ffd9a0', 13, 8, 2.8, 4.4); },
+  rod(ctx) { pen(ctx, BAMBOO, 2, [[-6, 10], [16, -30, 44, -46]]); pen(ctx, 'rgba(240,240,240,.6)', 0.7, [[44, -46], [46, 30]]); },
+  erhu(ctx) { pen(ctx, '#4a2a1a', 2, [[2, 16], [-4, -38]]); poly(ctx, '#6b3a22', [[-2, 8], [8, 7], [9, 17], [-1, 18]]); pen(ctx, '#e8dcc0', 0.6, [[-3, -34], [4, 9]]); pen(ctx, '#8d6a42', 1.2, [[-12, 4], [16, 0]]); for (const y of [-34, -29]) pen(ctx, '#4a2a1a', 1.6, [[-4, y], [-10, y - 1]]); },
+  hammer(ctx) { pen(ctx, WOOD, 3, [[-4, 10], [8, -18]]); poly(ctx, '#5a5f68', [[0, -24], [15, -17], [11, -9], [-4, -16]]); },
+  hoe(ctx) { pen(ctx, WOOD, 2.8, [[4, 45], [-4, -46]]); poly(ctx, '#7a808a', [[-5, -46], [12, -42], [14, -34], [-3, -41]]); },
+};
+
+// ---------- 頭飾（原點在臉中心） ----------
+const lock = (ctx, color, pts) => poly(ctx, color, pts);
+const HEADS = {
+  // 披髮：亂髮垂到肩下
+  loose(ctx, C, fit, sway, p) { lock(ctx, C.hair, [[6, -6], [4, -14, -4, -12.6], [-13, -10, -12, 4], [-17, 14, -13 - p.step * 4 + sway, 26], [-9, 20, -8, 24 + sway], [-6, 16, -4, 20], [-3, 6, -3.4, -2], [0, -6, 6, -6]]); pen(ctx, C.hair, 1.8, [[5, -8], [9, -2, 7.4, 6]]); },
+  tail(ctx, C, fit, sway, p) { disc(ctx, C.hair, -4, -13, 3.6, 3.4); pen(ctx, fit.trim, 2.2, [[-6.6, -14.4], [-3, -10.8]]); lock(ctx, C.hair, [[-6, -15], [-20 - p.step * 5, -18 + sway, -22 - p.step * 7, 8 + sway], [-15 - p.step * 3, -2, -4, -11]]); },
+  long(ctx, C, fit, sway, p) { const w = fit.windhair ? 16 : 0; lock(ctx, C.hair, [[5, -9], [0, -13, -5, -11], [-14, -6, -12 - w * 0.4, 12], [-18 - w, 26 - w * 0.5 + sway, -15 - w * 1.4 - p.step * 5, 44 - w * 0.9], [-7 - w * 0.6, 30, -3, 8], [-4, -4, 5, -9]]); if (w) for (const i of [0, 1, 2]) pen(ctx, C.hair, 2, [[-9, -4 + i * 6], [-24 - i * 3, -2 + i * 5 + sway, -36 - i * 2, -10 + i * 9 + sway]]); pen(ctx, C.gold, 1.2, [[-8, -7.4], [5.6, -8.6]]); },
+  mane(ctx, C, fit, sway) { for (let i = 0; i < 11; i++) { const a = -0.5 - i * 0.36, r = 15 + (i % 2) * 5; poly(ctx, C.hair, [[Math.cos(a - 0.24) * 7, -2 + Math.sin(a - 0.24) * 7], [Math.cos(a) * r - 2, -2 + Math.sin(a) * r + sway * 0.4], [Math.cos(a + 0.24) * 7, -2 + Math.sin(a + 0.24) * 7]]); } disc(ctx, C.hair, -3, -6, 8, 7); ctx.fillStyle = C.skin; ctx.beginPath(); ctx.ellipse(2.4, -1, 5, 6, 0, 0, TAU); ctx.fill(); },
+  futou(ctx, C, fit, sway) { poly(ctx, mix(fit.silk, '#101218', 0.6), [[-9, -4], [-10, -13], [-5, -14], [-6, -22], [3, -22], [4, -15], [7.6, -14], [7.4, -6]]); pen(ctx, fit.trim, 1.4, [[-9, -6.6], [7.4, -8]]); for (const s of [0, 1]) pen(ctx, mix(fit.silk, '#101218', 0.5), 2, [[-8, -8], [-15 - s * 2, -4 + s * 3, -16 - s * 3, 10 + s * 5 + sway]]); },
+  jade(ctx, C, fit) { disc(ctx, C.hair, -2.6, -13, 4, 3.4); poly(ctx, C.gold, [[-8.4, -11], [-9, -20], [-5, -17], [-2.4, -24], [0.4, -17.6], [4.4, -20.6], [3.6, -11.6]]); poly(ctx, '#9fe0c8', [[-4.6, -12.4], [-2.4, -18.6], [-0.2, -12.6]]); pen(ctx, C.gold, 1.2, [[-13, -10.4], [7.4, -12.6]]); },
+  dragon(ctx, C) { poly(ctx, C.gold, [[-9, -8], [-11, -20], [-6, -15], [-6, -27], [-1, -18], [2, -31], [4, -18], [9, -25], [8, -9]]); poly(ctx, '#c23a2e', [[-1, -11], [1.6, -16], [4, -11], [1.6, -8]]); pen(ctx, C.gold, 1.6, [[-10, -10], [-17, -13, -19, -22]]); pen(ctx, C.dark, 0.8, [[-9, -11], [8, -12]]); },
+  phoenix(ctx, C, fit, sway) { disc(ctx, C.hair, -3, -13, 4.6, 4); for (let i = 0; i < 5; i++) { const a = -2.5 + i * 0.42; pen(ctx, C.gold, 1.8, [[-1, -13], [Math.cos(a) * 18 - 1, -13 + Math.sin(a) * 18]]); disc(ctx, i % 2 ? fit.trim : '#e0503f', Math.cos(a) * 19 - 1, -13 + Math.sin(a) * 19, 2); } pen(ctx, C.gold, 2, [[-9, -9], [7.4, -10.4]]); for (const i of [0, 1, 2]) disc(ctx, C.gold, 7.6, -7 + i * 3.2 + sway * 0.2, 1); },
+  lotus(ctx, C) { disc(ctx, C.hair, -3, -12.6, 4, 3.4); for (const a of [-0.8, 0.8, -0.4, 0.4, 0]) at(ctx, -2.4, -14, a, () => { disc(ctx, a ? '#f3cdd8' : '#fff2f4', 0, -7, 2.8, 7); }); pen(ctx, C.gold, 1.4, [[-8, -13], [3, -14]]); },
+  flower(ctx, C, fit, sway) { lock(ctx, C.hair, [[5.6, -6], [2, -15, -5, -13], [-13, -10, -10, 8], [-5, 4, -3.4, -4]]); disc(ctx, C.hair, -5, -15, 5, 4); for (let i = 0; i < 6; i++) disc(ctx, i % 2 ? '#e8394a' : '#b8202f', -8 + Math.cos(i * 1.05) * 3.6, -8 + Math.sin(i * 1.05) * 3.6, 3); disc(ctx, C.gold, -8, -8, 1.6); pen(ctx, C.gold, 1.2, [[-12, -18], [4, -17]]); for (const i of [0, 1]) disc(ctx, C.gold, -13, -14 + i * 4 + sway * 0.4, 1); },
+  ringlet(ctx, C, fit, sway) { ctx.fillStyle = C.hair; disc(ctx, C.hair, -7, -13, 4.4, 4.8); disc(ctx, C.hair, 2, -14, 4, 4.4); ctx.strokeStyle = C.gold; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(-0.6, -8.4, 8, 2.6, -0.1, 0, TAU); ctx.stroke(); for (const s of [0, 1]) pen(ctx, C.hair, 2.6, [[-8, -4], [-15, 4 + s * 4, -11 - s * 4, 16 + s * 4 + sway]]); },
+  turban(ctx, C, fit) { disc(ctx, mix(fit.trim, '#ffffff', 0.35), -1, -10, 10.6, 6.4, -0.12); disc(ctx, mix(fit.trim, '#ffffff', 0.2), -1, -14, 7.4, 5, -0.12); pen(ctx, rgba('#000000', 0.25), 1, [[-10, -8], [0, -15, 8.6, -12]]); disc(ctx, C.gold, 5.6, -11, 1.8); lock(ctx, mix(fit.trim, '#ffffff', 0.25), [[-9, -9], [-17, -2, -14, 12], [-9, 6, -6, -5]]); },
+  hood(ctx, C, fit) { poly(ctx, mix(fit.silk, '#0c0e14', 0.35), [[7, -9], [3, -19, -6, -16], [-17, -12, -14, 10], [-6, 14, -2, 9], [-5, 0, 7, -9]]); },
+  nun(ctx, C, fit) { poly(ctx, mix(fit.silk, '#22242a', 0.35), [[-10, 4], [-12, -14, 0, -15], [9, -14, 7.8, -6], [0, -8, -3, 0], [-4, 8, -10, 4]]); pen(ctx, mix(fit.silk, '#ffffff', 0.3), 1, [[-9, -5], [0, -11, 7.6, -7]]); },
+  buddha(ctx, C) { disc(ctx, C.skin, 0, -5, 8, 8.4); for (let i = 0; i < 5; i++) { const x = -9 + i * 4.4; poly(ctx, i % 2 ? '#c23a2e' : C.gold, [[x, -8], [x - 1, -18, x + 2.2, -23], [x + 5.4, -18, x + 4.4, -8]]); disc(ctx, '#9fe0c8', x + 2.2, -14, 1); } pen(ctx, C.gold, 1.6, [[-9.6, -8], [9, -9]]); },
+  // 腦門微陷，像一只碟子
+  dish(ctx, C) { poly(ctx, C.skin, [[-8, -4], [-9.4, -14], [-4, -12, 0, -10.6], [4, -12, 8.6, -14.6], [7.4, -4]]); disc(ctx, '#8c4a36', 0, -12, 1); ring(ctx, C.gold, 1.4, -7.6, 3, 2.6); },
+  silver(ctx, C, fit, sway) { disc(ctx, C.hair, -2.6, -12, 5, 4); poly(ctx, C.steel, [[-11, -8], [-9, -13], [8, -14], [9, -9]]); for (let i = 0; i < 5; i++) pen(ctx, C.steel, 1.4, [[-8 + i * 4, -13], [-12 + i * 6, -24 + Math.abs(i - 2) * 2]]); for (let i = 0; i < 6; i++) disc(ctx, C.steel, -9 + i * 3.4, -5.6 + sway * 0.2, 1.1); },
+  pearl(ctx, C, fit) { poly(ctx, mix(fit.trim, '#101218', 0.25), [[-9, -5], [-9.6, -14], [-4, -17, 0, -17], [6, -17, 8, -7]]); pen(ctx, C.gold, 2.4, [[-9.4, -6.4], [8, -8]]); disc(ctx, '#ffffff', 4.6, -12, 2.6); disc(ctx, C.dark, 3.8, -12.8, 0.6); pen(ctx, C.hair, 2.6, [[-9, -2], [-14, 10, -11, 26]]); },
+  horned(ctx, C) { poly(ctx, '#3a3530', [[-10, 5], [-11, -14, 0, -15], [9, -14, 8, -5], [-1, -5], [-3, 6]]); pen(ctx, C.gold, 2, [[-9, -7], [8, -8.4]]); for (const d of [-1, 1]) poly(ctx, C.gold, [[d * 5 - 2.6, -12], [d * 15, -15, d * 13, -29], [d * 9, -19, d * 5 + 2.6, -14]]); },
+  // 帷帽：竹笠垂紗
+  veilhat(ctx, C, fit, sway) { ctx.fillStyle = rgba('#f4f0e6', 0.42); ctx.beginPath(); ctx.moveTo(-17, -7); ctx.quadraticCurveTo(-18, 10, -15 + sway, 20); ctx.lineTo(14 + sway, 20); ctx.quadraticCurveTo(18, 8, 17, -7); ctx.fill(); body(ctx, { ...C, light: '#d9c48a', fill: '#a88a4a', dark: '#5a4822' }, (c) => { c.moveTo(-20, -6); c.quadraticCurveTo(-3, -13, 0, -21); c.quadraticCurveTo(4, -13, 21, -6); c.quadraticCurveTo(0, -2, -20, -6); c.closePath(); }, 30); },
+};
+// 頭飾頂端的高度（人形為 1），用來排名牌
+const HEAD_TOP = Object.freeze({ horned: 1.14, dragon: 1.16, phoenix: 1.16, jade: 1.09, buddha: 1.08, silver: 1.08, futou: 1.06, lotus: 1.06, veilhat: 1.05, crown: 1.1, bamboo: 1.1, helmet: 1.1, official: 1.1, pins: 1.1, mane: 1.05 });
+
+// ---------- 主角的羅盤：每破一境多亮一圈 ----------
+const RINGS = ['#e6c36a', '#7fc4d8', '#e6c36a', '#d8563a', '#e6c36a', '#7fc4a0', '#e6c36a', '#f4ecd0'];
+function drawCompass(ctx, realm, cr, t) {
+  const n = Math.min(8, realm | 0);
+  if (n < 1) return;
+  const x = -3, y = -74 + cr, k = ctx.globalAlpha;
+  ctx.save(); ctx.lineCap = 'butt';
+  for (let i = 0; i < n; i++) {
+    const r = 18 + i * 3.7, last = i === n - 1, tick = i % 2 === 1;
+    ctx.globalAlpha = k * (last ? 0.95 : 0.5);
+    ctx.strokeStyle = RINGS[i]; ctx.lineWidth = tick ? 2.4 : last ? 1.8 : 1.1;
+    if (tick) { const step = (TAU * r) / 24; ctx.setLineDash([step * 0.34, step * 0.66]); ctx.lineDashOffset = t * 0.0016 * (i % 4 === 1 ? 1 : -1); } else ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.stroke();
+  }
+  // 最外圈的指針：緩緩擺向北方
+  const r = 18 + (n - 1) * 3.7, a = -Math.PI / 2 + Math.sin(t * 0.0006) * 0.16;
+  ctx.setLineDash([]); ctx.globalAlpha = k * 0.95;
+  poly(ctx, '#d8402c', [[x + Math.cos(a) * (r + 5.5), y + Math.sin(a) * (r + 5.5)], [x + Math.cos(a - 0.09) * r, y + Math.sin(a - 0.09) * r], [x + Math.cos(a + 0.09) * r, y + Math.sin(a + 0.09) * r]]);
+  ctx.restore();
+}
+
+Object.defineProperty(__exports, "BACK", { enumerable: true, get: () => BACK });
+Object.defineProperty(__exports, "WAISTS", { enumerable: true, get: () => WAISTS });
+Object.defineProperty(__exports, "HOLDS", { enumerable: true, get: () => HOLDS });
+Object.defineProperty(__exports, "HEADS", { enumerable: true, get: () => HEADS });
+Object.defineProperty(__exports, "HEAD_TOP", { enumerable: true, get: () => HEAD_TOP });
+Object.defineProperty(__exports, "drawCompass", { enumerable: true, get: () => drawCompass });
 };
 __defs["gfx/stage/indoor.js"] = function (__exports, __require) {
 // 江湖的屋內場景與兩個戶外地標（垂柳、麥田）。凡人版沒有屋內，這裡依房間的擺設代號畫：
@@ -119830,6 +120237,53 @@ const PROPS = {
     const n = Math.round((x1 - x0) / (h * 0.075));
     for (let i = 0; i <= n; i++) box(ctx, wood(P, 0.06), x0 + (i * (x1 - x0)) / n - h * 0.012, h * 0.24, h * 0.024, gy - h * 0.27);
     for (const k of [0.36, 0.62]) box(ctx, wood(P, 0.1), x0 - 4, h * k, x1 - x0 + 8, h * 0.035);
+  },
+  // 山寨聚義廳：虎皮交椅、火盆、寨旗
+  寨(ctx, w, h, { P, gy }, x0, x1) {
+    const cx = (x0 + x1) / 2, base = gy - h * 0.03, dim = P.night ? 0.3 : 0.08;
+    for (const k of [-1, 1]) {
+      const x = cx + k * h * 0.4;
+      box(ctx, wood(P), x - 1.5, h * 0.2, 3, base - h * 0.2);
+      shape(ctx, [[x, h * 0.21], [x + k * h * 0.17, h * 0.23], [x + k * h * 0.15, h * 0.4], [x + k * h * 0.1, h * 0.37], [x, h * 0.43]], mix(LACQUER, P.ink, dim));
+      ctx.fillStyle = mix(PAPER, P.ink, dim); ctx.font = `700 ${Math.round(h * 0.09)}px "Luopan Kai","KaiTi",serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(k < 0 ? '黑' : '風', x + k * h * 0.08, h * 0.31); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+      // 火盆
+      const fx = cx + k * h * 0.6, fy = base - h * 0.2;
+      halo(ctx, fx, fy - h * 0.05, h * 0.34, mix(E.fire, GOLD, 0.45), 0.6);
+      pen(ctx, mix('#4a4640', P.ink, 0.3), Math.max(2, h * 0.014)); for (const d of [-1, 0, 1]) seg(ctx, fx, fy, fx + d * h * 0.07, base);
+      shape(ctx, [[fx - h * 0.09, fy - h * 0.02], [fx + h * 0.09, fy - h * 0.02], [fx + h * 0.05, fy + h * 0.05], [fx - h * 0.05, fy + h * 0.05]], mix('#5a5248', P.ink, 0.25));
+      for (const [d, t, c] of [[-0.045, 0.1, '#c8402a'], [0.04, 0.12, '#d8562e'], [0, 0.17, '#f0a03c'], [0, 0.09, '#ffe09a']]) shape(ctx, [[fx + d * h - h * 0.032, fy - h * 0.015], [fx + d * h, fy - h * t], [fx + d * h + h * 0.032, fy - h * 0.015]], c);
+    }
+    // 台階與交椅
+    box(ctx, mix('#5a5048', P.ink, dim + 0.1), cx - h * 0.32, base - h * 0.05, h * 0.64, h * 0.05);
+    box(ctx, mix('#6b6056', P.ink, dim), cx - h * 0.25, base - h * 0.1, h * 0.5, h * 0.05);
+    const s = base - h * 0.1;
+    shape(ctx, [[cx - h * 0.14, s - h * 0.17], [cx - h * 0.17, s - h * 0.42], [cx - h * 0.1, s - h * 0.38], [cx, s - h * 0.45], [cx + h * 0.1, s - h * 0.38], [cx + h * 0.17, s - h * 0.42], [cx + h * 0.14, s - h * 0.17]], wood(P, 0.06));
+    // 虎皮
+    const hide = mix('#d8903c', P.ink, dim), stripe = mix('#2a1a10', P.ink, 0.2);
+    shape(ctx, [[cx - h * 0.1, s - h * 0.34], [cx + h * 0.1, s - h * 0.34], [cx + h * 0.13, s - h * 0.14], [cx + h * 0.17, s], [cx + h * 0.08, s - h * 0.03], [cx, s + h * 0.03], [cx - h * 0.08, s - h * 0.03], [cx - h * 0.17, s], [cx - h * 0.13, s - h * 0.14]], hide);
+    pen(ctx, stripe, Math.max(1.4, h * 0.011)); for (let i = 0; i < 5; i++) for (const k of [-1, 1]) quad(ctx, cx + k * h * (0.1 + i * 0.006), s - h * (0.3 - i * 0.06), cx + k * h * 0.05, s - h * (0.27 - i * 0.06), cx + k * h * 0.02, s - h * (0.29 - i * 0.06));
+    for (const k of [-1, 1]) { box(ctx, wood(P, 0.14), cx + k * h * 0.17 - h * 0.018, s - h * 0.22, h * 0.036, h * 0.22); box(ctx, wood(P, 0.2), cx + k * h * 0.17 - h * 0.03, s - h * 0.24, h * 0.06, h * 0.028); }
+  },
+  // 大殿：高台寶座、盤柱與長明燈
+  殿(ctx, w, h, { P, R, gy }, x0, x1) {
+    const cx = (x0 + x1) / 2, base = gy - h * 0.03, dim = P.night ? 0.32 : 0.1;
+    const robe = R.pick(['#2f5f7f', '#7a2f2a', '#4a3a6a', '#2f6a5a', '#6a5230']), gold = mix(GOLD, P.ink, dim);
+    // 帷幕
+    for (const k of [-1, 1]) for (let i = 0; i < 3; i++) shape(ctx, [[cx + k * h * (0.3 + i * 0.1), h * 0.1], [cx + k * h * (0.42 + i * 0.1), h * 0.1], [cx + k * h * (0.46 + i * 0.09), h * 0.5], [cx + k * h * (0.52 + i * 0.07), base], [cx + k * h * (0.44 + i * 0.07), base], [cx + k * h * (0.38 + i * 0.09), h * 0.48]], mix(robe, P.ink, dim + i * 0.12));
+    for (let i = 0; i < 3; i++) box(ctx, mix('#7a6e60', P.ink, dim + 0.16 - i * 0.05), cx - h * (0.42 - i * 0.08), base - h * 0.045 * (i + 1), h * (0.84 - i * 0.16), h * 0.045);
+    const s = base - h * 0.135;
+    halo(ctx, cx, s - h * 0.25, h * 0.4, GOLD, P.night ? 0.26 : 0.16);
+    shape(ctx, [[cx - h * 0.15, s], [cx - h * 0.17, s - h * 0.3], [cx - h * 0.08, s - h * 0.34], [cx, s - h * 0.42], [cx + h * 0.08, s - h * 0.34], [cx + h * 0.17, s - h * 0.3], [cx + h * 0.15, s]], gold);
+    shape(ctx, [[cx - h * 0.11, s - h * 0.03], [cx - h * 0.12, s - h * 0.27], [cx, s - h * 0.33], [cx + h * 0.12, s - h * 0.27], [cx + h * 0.11, s - h * 0.03]], mix(robe, P.ink, dim));
+    box(ctx, mix(gold, WOOD, 0.3), cx - h * 0.18, s - h * 0.13, h * 0.36, h * 0.035);
+    for (const k of [-1, 1]) {
+      const x = cx + k * h * 0.31;
+      pen(ctx, mix(gold, WOOD, 0.4), Math.max(1.6, h * 0.014)); seg(ctx, x, base - h * 0.05, x, base - h * 0.36);
+      box(ctx, gold, x - h * 0.035, base - h * 0.38, h * 0.07, h * 0.02);
+      halo(ctx, x, base - h * 0.41, h * 0.13, mix(E.fire, GOLD, 0.6), 0.6);
+      ctx.fillStyle = '#ffe0a0'; oval(ctx, x, base - h * 0.41, h * 0.011, h * 0.024);
+    }
   },
   // 預設：三折屏風與瓷瓶
   ''(ctx, w, h, { P, R, noise, gy }, x0, x1) {
@@ -121218,13 +121672,18 @@ function createStage({ client, settings, sound = null }) {
 
   // ---------- 逐格 ----------
   // 平時就帶著兵器的人：守衛、劫修、修士與魔修；掌櫃、書吏、老者不帶
-  const carried = (a) => (a.shape === 'human' && !a.look && a.arm && ['guard', 'robber', 'daoist', 'demon'].includes(outfitOf(a).role) ? armOf(a.arm) : null);
+  const carried = (a) => {
+    if (a.shape !== 'human' || a.look || !a.arm) return null;
+    const f = outfitOf(a);
+    if (f.armed) return armOf(a.arm);
+    return !f.cast && !f.hold && !['sword', 'twin', 'heavy'].includes(f.back) && ['guard', 'robber', 'daoist', 'demon'].includes(f.role) ? armOf(a.arm) : null;
+  };
   function drawActor(a, ref, x, o = {}) {
     const wash = o.wash || hashWash(a);
     const { lit, shade } = lights.at(x);
     drawFigure(ctx, a, { x, y: battle.on ? battleY(ref) : groundY(), size: figure(), shade, colors: figureColors(V.land.P, wash, { hostile: a.hostile, flash: o.flash, lit }), t: settings.still ? 0 : V.t, ...o });
   }
-  const player = () => ({ shape: 'human', kind: 'player', name: V.me?.name || '你', tier: V.me?.tier || 0, female: V.me?.female, weapon: V.me?.weapon ?? 'sword', phase: 0 });
+  const player = () => ({ shape: 'human', kind: 'player', name: V.me?.name || '你', tier: V.me?.tier || 0, realm: V.me?.realm || 0, female: V.me?.female, weapon: V.me?.weapon ?? 'sword', phase: 0 });
 
   function draw() {
     const { land, w, h, dpr } = V;
@@ -122868,7 +123327,7 @@ const DAY = skyPalette({ shichen: 6, night: false, weather: 'clear' }, {});
 const pose = { ...POSES.idle, arm: 0.05 };
 function paintPortrait(canvas, a, wash, px) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), n = Math.round(px * dpr);
-  const key = JSON.stringify([a.name, a.shape, a.look, a.female, a.tier, a.hostile, wash, n]);
+  const key = JSON.stringify([a.name, a.shape, a.look, a.female, a.tier, a.realm, a.cast, a.sect, a.traits?.id, a.hostile, wash, n]);
   if (canvas.dataset.k === key) return;
   canvas.dataset.k = key; canvas.width = canvas.height = n; canvas.style.width = canvas.style.height = `${px}px`;
   const x = canvas.getContext('2d'), r = n / 2;
@@ -122877,7 +123336,7 @@ function paintPortrait(canvas, a, wash, px) {
   const human = (a.shape || 'human') === 'human' || a.look, tall = topOf({ ...a, rank: null });
   // 人像取頭肩，妖獸取全身
   const size = human ? n * (a.look ? 2 : 2.7) : (n * 0.72) / Math.max(0.72, tall), y = human ? n * 0.55 + size * 0.81 : r + (size * tall) / 2;
-  drawFigure(x, { ...a, rank: null, weapon: null, arm: null }, { x: r - (human ? n * 0.02 : n * 0.06), y, size, pose, colors: figureColors(DAY, wash, { hostile: a.hostile }), t: 0, shadow: false });
+  drawFigure(x, { ...a, realm: 0, rank: null, weapon: null, arm: null }, { x: r - (human ? n * 0.02 : n * 0.06), y, size, pose, colors: figureColors(DAY, wash, { hostile: a.hostile }), t: 0, shadow: false });
   x.restore();
   x.strokeStyle = a.hostile ? '#c26a52' : '#c9a75c'; x.lineWidth = 1.6 * dpr; x.stroke();
   x.beginPath(); x.arc(r, r, r - 3.4 * dpr, 0, Math.PI * 2); x.strokeStyle = rgba('#f4e3b4', 0.25); x.lineWidth = dpr * 0.8; x.stroke();
@@ -122954,8 +123413,10 @@ __defs["gfx/stage/data.js"] = function (__exports, __require) {
 // 只讀狀態、不改規則、不使用 world.rng（擲骰子只能由核心做），因此和文字版的結果完全一樣。
 
 const { sceneOf } = __require("core/content/terrain.js");
+const { CAST, sectOf, traitsOf } = __require("gfx/stage/cast.js");
 
 const VERSION = 1;
+const OUTDOOR_LAND = new Set(['城街', '原野', '水畔', '山嶺', '竹林', '雪原']);
 const MAX_FOES = 5;
 const MAX_EVENTS = 24;
 const WEATHER = ['clear', 'clouds', 'breeze', 'rain', 'thunder', 'mist']; // 依 core/daemons/nature.js 的順序
@@ -122977,20 +123438,46 @@ const OUTDOOR = {
   異域: { biome: 'void', by: { 天: 'gate' } },
   屋內: { biome: 'town', by: {} },
 };
-// 屋內匾額
-const PLAQUE = { 武: '尚武', 廟: '有求必應', 書: '藏經' };
+// 屋內匾額：武館與書房有通用的字；其餘掛自己的名字，名字太籠統（大殿、祭壇）就掛這座建築的名字
+const PLAQUE = { 武: '尚武', 書: '藏經' };
+const VAGUE = /^(?:大殿|正殿|前殿|後殿|偏殿|內殿|主殿|大廳|正廳|內堂|正堂|廳堂|祭壇|內室|密室|二樓|後院|大堂)$/;
+const SHRINE = /土地|城隍|財神|山神|龍王|月老|關帝|媽祖|藥王/;
+const HAN = (s) => s.replace(/[^\p{Script=Han}]/gu, '');
+function plaqueOf(name, prop) {
+  const parts = plain(name).split(/[・·]/).map(HAN).filter(Boolean);
+  if (prop === '廟' && SHRINE.test(name)) return '有求必應';
+  if (PLAQUE[prop]) return PLAQUE[prop];
+  const own = parts.at(-1) || '';
+  const text = VAGUE.test(own) && parts.length > 1 ? parts.at(-2) : own;
+  return text.length <= 4 ? text : '';
+}
+// 大殿、總壇與聚義廳是議事的地方，擺的是座椅與旗幟；供神佛的才擺香案
+const SEAT = /殿|廳|總壇|宮|王座|議事/;
+const HOLY = /佛|寺|祠|庵|觀|廟|禪|經|菩薩|羅漢|靈堂|教堂|祭壇|道觀/;
+// 資料與描述對不上的房間：寨子的大廳在戶外旗標下，畫面仍要畫成廳
+const INDOOR_ANYWAY = /聚義廳/;
+// 反過來，標成室內、描述卻在露天的：渡口、風亭、街市、殿前廣場
+const OPEN_AIR = {
+  'w-pili/entry': ['steppe', 'hall'], 'w-xiuzhen/penglai-market': ['town', 'market'], 'w-xiake/chongyang-palace': ['mountain', 'hall'],
+  'w-xiake/moscow-palace': ['ice', null], 'ghost/gate': ['void', null],
+};
 
 function sceneData(room, zone) {
   const s = sceneOf(room, zone);
   const seed = hashOf(room.id);
   const base = { v: VERSION, seed, terrain: s.terrain, prop: s.prop, qi: zone?.world && /xiuzhen/.test(room.zone) ? 'rich' : 'thin' };
-  const indoor = !room.outdoor;
+  const name = plain(room.name);
+  if (OPEN_AIR[room.id]) return { ...base, biome: OPEN_AIR[room.id][0], feature: OPEN_AIR[room.id][1], indoor: false };
+  // 地貌已經指定是街道或水邊的（各地的渡口與驛亭），就照地貌畫
+  const indoor = (!room.outdoor && !OUTDOOR_LAND.has(s.terrain)) || INDOOR_ANYWAY.test(name);
+  // 名字是洞，畫面就是洞；雪地裡的洞帶一層冰色
+  if (s.terrain === '雪原' && /洞|窟/.test(name.split(/[・·]/).pop())) return { ...base, biome: 'cave', feature: null, indoor: true, tone: 'ice', pool: /潭|泉|池/.test(name) };
   if (s.terrain === '洞窟') return { ...base, biome: 'cave', feature: null, indoor };
   if (s.terrain === '異域' && s.prop !== '天') return { ...base, biome: 'void', feature: null, indoor: false };
   if (indoor) {
-    const name = plain(room.name).split(/[・·]/).pop();
-    const own = [...name.replace(/[^\p{Script=Han}]/gu, '')];
-    return { ...base, biome: 'indoor', feature: null, indoor: true, prop: s.prop === '機' ? '' : s.prop, plaque: PLAQUE[s.prop] || (own.length <= 4 ? own.join('') : '') };
+    const lair = /寨|聚義/.test(name);
+    const prop = lair ? '寨' : s.prop === '機' ? '' : s.prop === '廟' && SEAT.test(name) && !HOLY.test(name) ? '殿' : s.prop;
+    return { ...base, biome: 'indoor', feature: null, indoor: true, prop, plaque: lair ? '聚義' : plaqueOf(name, prop) };
   }
   if (s.terrain === '異域' && s.prop === '天') return { ...base, biome: 'sect', feature: null, indoor: false, qi: 'xian' };
   const t = OUTDOOR[s.terrain] || OUTDOOR.原野;
@@ -123022,10 +123509,22 @@ function shapeOf(l) {
 // 身分決定服裝：頭銜比名字準（「大夫」「掌櫃」常寫在頭銜裡）
 const ROLE = [
   ['child', /童|小孩|小石頭/], ['monk', /僧|和尚|方丈|大師|喇嘛|沙彌/], ['robber', /匪|賊|嘍囉|打手|刺客|殺手|寨主|寨眾/],
-  ['guard', /衛|兵|卒|將軍|捕快|捕頭|鏢頭|鏢師|教頭|護院/], ['merchant', /掌櫃|老闆|商|販|掌事/], ['clerk', /大夫|郎中|里正|書生|先生|廟祝|師爺/],
+  ['guard', /衛|兵(?!器)|卒|將軍|捕快|捕頭|鏢頭|鏢師|教頭|護院/], ['merchant', /掌櫃|老闆|商|販|掌事/], ['clerk', /大夫|郎中|里正|書生|先生|廟祝|師爺/],
   ['boatman', /車夫|老農|農夫|漁|船夫|樵/], ['smith', /鐵匠|匠/], ['demon', /魔|鬼|邪|血|毒/],
 ];
-const roleOf = (l) => ROLE.find(([, re]) => re.test(`${plain(l.title)}${plain(l.name)}`))?.[0] || null;
+// 一方之主：只看頭銜
+const LORD = /皇帝|天子|國主|大汗|王爺|親王|教主|盟主|莊主|城主|宮主|閣主|島主|谷主/;
+const roleOf = (l) => ROLE.find(([, re]) => re.test(`${plain(l.title)}${plain(l.name)}`))?.[0] || (LORD.test(plain(l.title)) ? 'lord' : null);
+
+// 描述、門派與要角名冊：畫面照著文字畫
+const seen = new Map();
+const traitsFor = (l) => {
+  const text = typeof l.desc === 'string' ? l.desc : '';
+  let t = seen.get(text);
+  if (!t) { const got = traitsOf(plain(text)); t = { ...got, id: JSON.stringify(got) }; if (seen.size > 1500) seen.clear(); seen.set(text, t); }
+  return t;
+};
+const familyOf = (l) => (typeof l.family === 'string' ? l.family : l.family?.id || null);
 
 const armCat = (world, l) => world.d.skills.attackCat(l);
 
@@ -123037,8 +123536,8 @@ function actorData(world, p, l, marks = {}) {
   const human = shape === 'human';
   return {
     ref: `@${l.uid}`, uid: l.uid, name: plain(l.name).replace(/\([^)]*\)$/, ''), shape, female: l.gender === 'female',
-    ...(human ? { arm: armCat(world, l), role: roleOf(l) } : {}),
-    ...(rank && l.title ? { title: plain(l.title).slice(0, 24) } : {}),
+    ...(human ? { arm: armCat(world, l), role: roleOf(l), ...(CAST[l.protoId] ? { cast: l.protoId } : { sect: sectOf(familyOf(l), plain(l.title)), traits: l.isPlayer ? null : traitsFor(l) }) } : {}),
+    ...((rank || (human && LORD.test(plain(l.title)))) && l.title ? { title: plain(l.title).slice(0, 24) } : {}),
     rank, level: fightable && l.level ? l.level : null,
     kind: l.isPlayer ? 'player' : l.sim ? 'sim' : 'npc',
     mark: l.protoId ? marks[l.protoId]?.mark || '' : '',
@@ -123068,7 +123567,7 @@ function exitsData(world, p, room) {
 
 const playerData = (world, p) => ({
   name: plain(p.name), female: p.gender === 'female', weapon: armCat(world, p),
-  tier: Math.min(2, p.realm || 0), hp: Math.max(0, p.hp), maxHp: p.maxHp,
+  tier: Math.min(4, p.realm || 0), realm: p.realm || 0, hp: Math.max(0, p.hp), maxHp: p.maxHp,
 });
 
 // ---------- 出招 ----------
@@ -123211,6 +123710,7 @@ class FightFeed {
 }
 
 Object.defineProperty(__exports, "VERSION", { enumerable: true, get: () => VERSION });
+Object.defineProperty(__exports, "plaqueOf", { enumerable: true, get: () => plaqueOf });
 Object.defineProperty(__exports, "sceneData", { enumerable: true, get: () => sceneData });
 Object.defineProperty(__exports, "skyData", { enumerable: true, get: () => skyData });
 Object.defineProperty(__exports, "shapeOf", { enumerable: true, get: () => shapeOf });

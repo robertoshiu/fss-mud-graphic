@@ -24,7 +24,7 @@ export function paintLandscape({ w, h, dpr, scene, sky }) {
   const seed = (scene?.seed || 1) * 7919;
   const P = skyPalette(sky, scene);
   const gy = h * GROUND;
-  const kit = (salt) => { const R = rng(seed + salt); return { P, R, noise: noise1(rng(seed + salt + 1)), gy, glow: P.night ? 1 : 0.18, biome: scene?.biome }; };
+  const kit = (salt) => { const R = rng(seed + salt); return { P, R, noise: noise1(rng(seed + salt + 1)), gy, glow: P.night ? 1 : 0.18, biome: scene?.biome, pool: scene?.pool }; };
   paper ||= paperTile(rng(20261223));
 
   let layers;

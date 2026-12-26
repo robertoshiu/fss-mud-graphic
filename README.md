@@ -166,7 +166,7 @@ gfx/     圖形版外殼
   battle.js   戰鬥畫面
   nations.js  萬王之王單機版：電腦國家、國戰事件、稅收、守衛增援與敵軍突襲（只用核心既有的國家資料與函式）
   jianghu.js  武俠版的版面組裝：舞台、訊息收合、情境指令、戰鬥指令列、畫面設定；suggest.js 是情境指令的規則（純函式）
-  stage/      場景舞台與戰鬥演出（自凡人版移植，見 stage/SOURCE.json）：data.js 把核心狀態整理成畫面資料，indoor.js 畫屋內，title-scene.js 開場畫
+  stage/      場景舞台與戰鬥演出（自凡人版移植，見 stage/SOURCE.json）：data.js 把核心狀態整理成畫面資料，indoor.js 畫屋內，cast.js 選角（要角造型、從外貌描述讀長相、門派衣飾），regalia.js 道具與頭飾，title-scene.js 開場畫
   itemart.js  武俠版的彩繪物品圖示
   wuxia.css   武俠版版面樣式（只內嵌進 wuxia-graphic.html）
   ui.js       側欄、訊息、各種視窗（背包、武功、角色、任務、攻略、修煉、世界、國家、商店、錢莊與倉庫、強化、拜師、對話、設定）；

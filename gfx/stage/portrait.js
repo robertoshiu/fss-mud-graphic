@@ -8,7 +8,7 @@ const DAY = skyPalette({ shichen: 6, night: false, weather: 'clear' }, {});
 const pose = { ...POSES.idle, arm: 0.05 };
 export function paintPortrait(canvas, a, wash, px) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), n = Math.round(px * dpr);
-  const key = JSON.stringify([a.name, a.shape, a.look, a.female, a.tier, a.hostile, wash, n]);
+  const key = JSON.stringify([a.name, a.shape, a.look, a.female, a.tier, a.realm, a.cast, a.sect, a.traits?.id, a.hostile, wash, n]);
   if (canvas.dataset.k === key) return;
   canvas.dataset.k = key; canvas.width = canvas.height = n; canvas.style.width = canvas.style.height = `${px}px`;
   const x = canvas.getContext('2d'), r = n / 2;
@@ -17,7 +17,7 @@ export function paintPortrait(canvas, a, wash, px) {
   const human = (a.shape || 'human') === 'human' || a.look, tall = topOf({ ...a, rank: null });
   // 人像取頭肩，妖獸取全身
   const size = human ? n * (a.look ? 2 : 2.7) : (n * 0.72) / Math.max(0.72, tall), y = human ? n * 0.55 + size * 0.81 : r + (size * tall) / 2;
-  drawFigure(x, { ...a, rank: null, weapon: null, arm: null }, { x: r - (human ? n * 0.02 : n * 0.06), y, size, pose, colors: figureColors(DAY, wash, { hostile: a.hostile }), t: 0, shadow: false });
+  drawFigure(x, { ...a, realm: 0, rank: null, weapon: null, arm: null }, { x: r - (human ? n * 0.02 : n * 0.06), y, size, pose, colors: figureColors(DAY, wash, { hostile: a.hostile }), t: 0, shadow: false });
   x.restore();
   x.strokeStyle = a.hostile ? '#c26a52' : '#c9a75c'; x.lineWidth = 1.6 * dpr; x.stroke();
   x.beginPath(); x.arc(r, r, r - 3.4 * dpr, 0, Math.PI * 2); x.strokeStyle = rgba('#f4e3b4', 0.25); x.lineWidth = dpr * 0.8; x.stroke();

@@ -2,8 +2,10 @@
 // 只讀狀態、不改規則、不使用 world.rng（擲骰子只能由核心做），因此和文字版的結果完全一樣。
 
 import { sceneOf } from '../../core/content/terrain.js';
+import { CAST, sectOf, traitsOf } from './cast.js';
 
 export const VERSION = 1;
+const OUTDOOR_LAND = new Set(['城街', '原野', '水畔', '山嶺', '竹林', '雪原']);
 const MAX_FOES = 5;
 const MAX_EVENTS = 24;
 const WEATHER = ['clear', 'clouds', 'breeze', 'rain', 'thunder', 'mist']; // 依 core/daemons/nature.js 的順序
@@ -25,20 +27,46 @@ const OUTDOOR = {
   異域: { biome: 'void', by: { 天: 'gate' } },
   屋內: { biome: 'town', by: {} },
 };
-// 屋內匾額
-const PLAQUE = { 武: '尚武', 廟: '有求必應', 書: '藏經' };
+// 屋內匾額：武館與書房有通用的字；其餘掛自己的名字，名字太籠統（大殿、祭壇）就掛這座建築的名字
+const PLAQUE = { 武: '尚武', 書: '藏經' };
+const VAGUE = /^(?:大殿|正殿|前殿|後殿|偏殿|內殿|主殿|大廳|正廳|內堂|正堂|廳堂|祭壇|內室|密室|二樓|後院|大堂)$/;
+const SHRINE = /土地|城隍|財神|山神|龍王|月老|關帝|媽祖|藥王/;
+const HAN = (s) => s.replace(/[^\p{Script=Han}]/gu, '');
+export function plaqueOf(name, prop) {
+  const parts = plain(name).split(/[・·]/).map(HAN).filter(Boolean);
+  if (prop === '廟' && SHRINE.test(name)) return '有求必應';
+  if (PLAQUE[prop]) return PLAQUE[prop];
+  const own = parts.at(-1) || '';
+  const text = VAGUE.test(own) && parts.length > 1 ? parts.at(-2) : own;
+  return text.length <= 4 ? text : '';
+}
+// 大殿、總壇與聚義廳是議事的地方，擺的是座椅與旗幟；供神佛的才擺香案
+const SEAT = /殿|廳|總壇|宮|王座|議事/;
+const HOLY = /佛|寺|祠|庵|觀|廟|禪|經|菩薩|羅漢|靈堂|教堂|祭壇|道觀/;
+// 資料與描述對不上的房間：寨子的大廳在戶外旗標下，畫面仍要畫成廳
+const INDOOR_ANYWAY = /聚義廳/;
+// 反過來，標成室內、描述卻在露天的：渡口、風亭、街市、殿前廣場
+const OPEN_AIR = {
+  'w-pili/entry': ['steppe', 'hall'], 'w-xiuzhen/penglai-market': ['town', 'market'], 'w-xiake/chongyang-palace': ['mountain', 'hall'],
+  'w-xiake/moscow-palace': ['ice', null], 'ghost/gate': ['void', null],
+};
 
 export function sceneData(room, zone) {
   const s = sceneOf(room, zone);
   const seed = hashOf(room.id);
   const base = { v: VERSION, seed, terrain: s.terrain, prop: s.prop, qi: zone?.world && /xiuzhen/.test(room.zone) ? 'rich' : 'thin' };
-  const indoor = !room.outdoor;
+  const name = plain(room.name);
+  if (OPEN_AIR[room.id]) return { ...base, biome: OPEN_AIR[room.id][0], feature: OPEN_AIR[room.id][1], indoor: false };
+  // 地貌已經指定是街道或水邊的（各地的渡口與驛亭），就照地貌畫
+  const indoor = (!room.outdoor && !OUTDOOR_LAND.has(s.terrain)) || INDOOR_ANYWAY.test(name);
+  // 名字是洞，畫面就是洞；雪地裡的洞帶一層冰色
+  if (s.terrain === '雪原' && /洞|窟/.test(name.split(/[・·]/).pop())) return { ...base, biome: 'cave', feature: null, indoor: true, tone: 'ice', pool: /潭|泉|池/.test(name) };
   if (s.terrain === '洞窟') return { ...base, biome: 'cave', feature: null, indoor };
   if (s.terrain === '異域' && s.prop !== '天') return { ...base, biome: 'void', feature: null, indoor: false };
   if (indoor) {
-    const name = plain(room.name).split(/[・·]/).pop();
-    const own = [...name.replace(/[^\p{Script=Han}]/gu, '')];
-    return { ...base, biome: 'indoor', feature: null, indoor: true, prop: s.prop === '機' ? '' : s.prop, plaque: PLAQUE[s.prop] || (own.length <= 4 ? own.join('') : '') };
+    const lair = /寨|聚義/.test(name);
+    const prop = lair ? '寨' : s.prop === '機' ? '' : s.prop === '廟' && SEAT.test(name) && !HOLY.test(name) ? '殿' : s.prop;
+    return { ...base, biome: 'indoor', feature: null, indoor: true, prop, plaque: lair ? '聚義' : plaqueOf(name, prop) };
   }
   if (s.terrain === '異域' && s.prop === '天') return { ...base, biome: 'sect', feature: null, indoor: false, qi: 'xian' };
   const t = OUTDOOR[s.terrain] || OUTDOOR.原野;
@@ -70,10 +98,22 @@ export function shapeOf(l) {
 // 身分決定服裝：頭銜比名字準（「大夫」「掌櫃」常寫在頭銜裡）
 const ROLE = [
   ['child', /童|小孩|小石頭/], ['monk', /僧|和尚|方丈|大師|喇嘛|沙彌/], ['robber', /匪|賊|嘍囉|打手|刺客|殺手|寨主|寨眾/],
-  ['guard', /衛|兵|卒|將軍|捕快|捕頭|鏢頭|鏢師|教頭|護院/], ['merchant', /掌櫃|老闆|商|販|掌事/], ['clerk', /大夫|郎中|里正|書生|先生|廟祝|師爺/],
+  ['guard', /衛|兵(?!器)|卒|將軍|捕快|捕頭|鏢頭|鏢師|教頭|護院/], ['merchant', /掌櫃|老闆|商|販|掌事/], ['clerk', /大夫|郎中|里正|書生|先生|廟祝|師爺/],
   ['boatman', /車夫|老農|農夫|漁|船夫|樵/], ['smith', /鐵匠|匠/], ['demon', /魔|鬼|邪|血|毒/],
 ];
-export const roleOf = (l) => ROLE.find(([, re]) => re.test(`${plain(l.title)}${plain(l.name)}`))?.[0] || null;
+// 一方之主：只看頭銜
+const LORD = /皇帝|天子|國主|大汗|王爺|親王|教主|盟主|莊主|城主|宮主|閣主|島主|谷主/;
+export const roleOf = (l) => ROLE.find(([, re]) => re.test(`${plain(l.title)}${plain(l.name)}`))?.[0] || (LORD.test(plain(l.title)) ? 'lord' : null);
+
+// 描述、門派與要角名冊：畫面照著文字畫
+const seen = new Map();
+const traitsFor = (l) => {
+  const text = typeof l.desc === 'string' ? l.desc : '';
+  let t = seen.get(text);
+  if (!t) { const got = traitsOf(plain(text)); t = { ...got, id: JSON.stringify(got) }; if (seen.size > 1500) seen.clear(); seen.set(text, t); }
+  return t;
+};
+const familyOf = (l) => (typeof l.family === 'string' ? l.family : l.family?.id || null);
 
 const armCat = (world, l) => world.d.skills.attackCat(l);
 
@@ -85,8 +125,8 @@ export function actorData(world, p, l, marks = {}) {
   const human = shape === 'human';
   return {
     ref: `@${l.uid}`, uid: l.uid, name: plain(l.name).replace(/\([^)]*\)$/, ''), shape, female: l.gender === 'female',
-    ...(human ? { arm: armCat(world, l), role: roleOf(l) } : {}),
-    ...(rank && l.title ? { title: plain(l.title).slice(0, 24) } : {}),
+    ...(human ? { arm: armCat(world, l), role: roleOf(l), ...(CAST[l.protoId] ? { cast: l.protoId } : { sect: sectOf(familyOf(l), plain(l.title)), traits: l.isPlayer ? null : traitsFor(l) }) } : {}),
+    ...((rank || (human && LORD.test(plain(l.title)))) && l.title ? { title: plain(l.title).slice(0, 24) } : {}),
     rank, level: fightable && l.level ? l.level : null,
     kind: l.isPlayer ? 'player' : l.sim ? 'sim' : 'npc',
     mark: l.protoId ? marks[l.protoId]?.mark || '' : '',
@@ -116,7 +156,7 @@ export function exitsData(world, p, room) {
 
 export const playerData = (world, p) => ({
   name: plain(p.name), female: p.gender === 'female', weapon: armCat(world, p),
-  tier: Math.min(2, p.realm || 0), hp: Math.max(0, p.hp), maxHp: p.maxHp,
+  tier: Math.min(4, p.realm || 0), realm: p.realm || 0, hp: Math.max(0, p.hp), maxHp: p.maxHp,
 });
 
 // ---------- 出招 ----------

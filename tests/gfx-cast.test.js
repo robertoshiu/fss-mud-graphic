@@ -1,0 +1,99 @@
+// 選角：要角造型、從描述讀長相、門派衣飾、九境羅盤，以及圖文相符的場景。
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+globalThis.FSS_EDITION = 'wuxia';
+const { makeWorld } = await import('./helpers.js');
+const D = await import('../gfx/stage/data.js');
+const { BUILD, CAST, SECT, sectOf, traitsOf } = await import('../gfx/stage/cast.js');
+const { outfitOf, topOfOutfit } = await import('../gfx/stage/wardrobe.js');
+const { BACK, HEADS, HOLDS, WAISTS } = await import('../gfx/stage/regalia.js');
+const { drawFigure, figureColors, POSES } = await import('../gfx/stage/figures.js');
+const { skyPalette } = await import('../gfx/stage/palette.js');
+
+const w = makeWorld({ edition: 'wuxia' });
+const idle = { targets: [] };
+const people = [...w.protos.values()].filter((p) => p.kind === 'npc').map((p) => w.clone(p.id)).filter((l) => D.shapeOf(l) === 'human').map((l) => D.actorData(w, idle, l));
+const byName = (n) => people.find((a) => a.name === n);
+const outline = (o) => [o.role === 'child', o.build, o.hat, o.beard, !!o.armor, !!o.cape, !!o.horn, !!o.ribbon, !!o.short, o.back, o.hold, !!o.fur, !!o.collar, o.mask, !!o.onearm, !!o.longHair].join('|');
+
+test('要角：名冊裡的人都在江湖中，而且沒有兩位同一個輪廓', () => {
+  const ids = Object.keys(CAST);
+  assert.ok(ids.length >= 50, `要角 ${ids.length} 位`);
+  const seen = new Map();
+  for (const id of ids) {
+    const a = people.find((x) => x.cast === id);
+    assert.ok(a, `${id} 不在遊戲裡`);
+    const k = outline(outfitOf(a));
+    assert.ok(!seen.has(k), `${a.name} 與 ${seen.get(k)} 的輪廓相同`);
+    seen.set(k, a.name);
+  }
+});
+
+test('選角：用到的體型、頭飾、道具都有畫法', () => {
+  const hats = new Set(['bald', 'bamboo', 'helmet', 'cap', 'official', 'crown', 'pins', 'buns', 'scarf', 'band', 'knot', 'none', ...Object.keys(HEADS)]);
+  for (const o of [...people.map(outfitOf), ...Object.values(SECT)]) {
+    if (o.build) assert.ok(BUILD[o.build], `體型 ${o.build}`);
+    if (o.hat) assert.ok(hats.has(o.hat), `頭飾 ${o.hat}`);
+    if (o.back) assert.ok(BACK[o.back], `背上 ${o.back}`);
+    if (o.waist) assert.ok(WAISTS[o.waist], `腰間 ${o.waist}`);
+    if (o.hold) assert.ok(HOLDS[o.hold], `手持 ${o.hold}`);
+  }
+});
+
+test('路人：輪廓夠多，不會滿街同一個人', () => {
+  const groups = new Map();
+  for (const a of people) { const k = outline(outfitOf(a)); groups.set(k, (groups.get(k) || 0) + 1); }
+  const top = [...groups.values()].sort((a, b) => b - a);
+  assert.ok(groups.size > 300, `輪廓 ${groups.size} 種`);
+  assert.ok(top[0] < people.length * 0.05, `最大的一組 ${top[0]} 人`);
+});
+
+test('長相照著描述：體型、鬚髮、衣色、手上的東西；說別人的句子不算', () => {
+  const t = traitsOf('身材魁梧的老者，滿頭白髮、長鬚垂胸，一身青布長衫，手搖羽扇，背負長劍。');
+  assert.deepEqual([t.build, t.white, t.beard, t.hold, t.back], ['big', true, 3, 'featherfan', 'sword']);
+  assert.ok(t.silk);
+  assert.equal(traitsOf('十七八歲的少年，師父的白鬚垂到胸前。').beard, undefined);
+  assert.equal(traitsOf('').build, undefined);
+  assert.notEqual(outfitOf(byName('李尋歡')).hat, 'helmet'); // 兵器譜不是兵
+  assert.equal(outfitOf(byName('一頁書')).role, 'monk');
+  assert.equal(outfitOf(byName('小沙彌')).beard, 0);
+});
+
+test('門派：資料有掛的與頭銜寫得出來的都認得', () => {
+  assert.equal(sectOf('shaolin', ''), 'shaolin');
+  assert.equal(sectOf(null, '武當派弟子'), 'wudang');
+  assert.equal(sectOf(null, '衡山派弟子'), 'hengshan');
+  assert.equal(sectOf(null, '恆山派弟子'), 'hengshan2');
+  assert.equal(sectOf(null, '賣糖葫蘆的'), null);
+});
+
+test('九境：主角每破一境，羅盤多一圈、輪廓更高', () => {
+  const fits = Array.from({ length: 9 }, (_, realm) => outfitOf({ name: '柳無名', kind: 'player', tier: Math.min(4, realm), realm }));
+  fits.forEach((f, realm) => assert.equal(f.realm, realm));
+  // 前三境羅盤還在冠帽的高度以內，之後一圈圈高過頭頂
+  const tops = fits.map(topOfOutfit);
+  for (let i = 4; i < 9; i++) assert.ok(tops[i] > tops[i - 1], `第 ${i} 境沒有變化`);
+  assert.equal(D.playerData(w, Object.assign(w.clone('liuxi/kid'), { realm: 7 })).realm, 7);
+});
+
+test('人物：每個人的站姿、出招、受擊都畫得出來', () => {
+  const bad = (v) => { if (typeof v === 'string' && /NaN|undefined/.test(v)) throw new Error(`壞掉的色值：${v}`); };
+  const ctx = new Proxy({ globalAlpha: 1 }, {
+    get: (t, k) => (/Gradient$/.test(String(k)) ? () => ({ addColorStop: (_, c) => bad(c) }) : k in t ? t[k] : (...n) => { if (n.some((v) => typeof v === 'number' && !Number.isFinite(v))) throw new Error(`${String(k)} 的座標壞了`); }),
+    set: (t, k, v) => { if (/Style$/.test(String(k))) bad(v); t[k] = v; return true; },
+  });
+  const colors = figureColors(skyPalette({ shichen: 0, night: true, weather: 'clear' }, {}), '#8fa8b0', { hostile: true });
+  const hero = Array.from({ length: 9 }, (_, realm) => ({ name: '柳無名', shape: 'human', kind: 'player', tier: Math.min(4, realm), realm }));
+  for (const a of [...people, ...hero]) for (const pose of Object.values(POSES)) for (const weapon of [null, 'sword']) assert.doesNotThrow(() => drawFigure(ctx, { ...a, weapon }, { x: 0, y: 0, size: 100, pose, colors, t: 500 }), a.name);
+});
+
+test('圖文相符：聚義廳是廳、寒潭古洞是洞、渡口在水邊、大殿掛自己的匾', () => {
+  const at = (id) => D.sceneData(w.room(id), w.zones.get(w.room(id).zone));
+  assert.deepEqual([at('liuxi/stockade').biome, at('liuxi/stockade').prop, at('liuxi/stockade').plaque], ['indoor', '寨', '聚義']);
+  assert.equal(at('w-jianghu/train-78').biome, 'cave');
+  assert.equal(at('w-xiake/entry').biome, 'water');
+  assert.equal(at('w-pili/entry').indoor, false);
+  assert.equal(at('w-xiake/lingjiu-hall').plaque, '靈鷲宮');
+  for (const r of w.rooms.values()) { const s = at(r.id); if (s.plaque === '有求必應') assert.match(r.name, /土地|城隍|財神|山神|龍王|月老|關帝|媽祖|藥王/); }
+});

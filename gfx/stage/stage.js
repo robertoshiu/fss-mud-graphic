@@ -250,13 +250,18 @@ export function createStage({ client, settings, sound = null }) {
 
   // ---------- 逐格 ----------
   // 平時就帶著兵器的人：守衛、劫修、修士與魔修；掌櫃、書吏、老者不帶
-  const carried = (a) => (a.shape === 'human' && !a.look && a.arm && ['guard', 'robber', 'daoist', 'demon'].includes(outfitOf(a).role) ? armOf(a.arm) : null);
+  const carried = (a) => {
+    if (a.shape !== 'human' || a.look || !a.arm) return null;
+    const f = outfitOf(a);
+    if (f.armed) return armOf(a.arm);
+    return !f.cast && !f.hold && !['sword', 'twin', 'heavy'].includes(f.back) && ['guard', 'robber', 'daoist', 'demon'].includes(f.role) ? armOf(a.arm) : null;
+  };
   function drawActor(a, ref, x, o = {}) {
     const wash = o.wash || hashWash(a);
     const { lit, shade } = lights.at(x);
     drawFigure(ctx, a, { x, y: battle.on ? battleY(ref) : groundY(), size: figure(), shade, colors: figureColors(V.land.P, wash, { hostile: a.hostile, flash: o.flash, lit }), t: settings.still ? 0 : V.t, ...o });
   }
-  const player = () => ({ shape: 'human', kind: 'player', name: V.me?.name || '你', tier: V.me?.tier || 0, female: V.me?.female, weapon: V.me?.weapon ?? 'sword', phase: 0 });
+  const player = () => ({ shape: 'human', kind: 'player', name: V.me?.name || '你', tier: V.me?.tier || 0, realm: V.me?.realm || 0, female: V.me?.female, weapon: V.me?.weapon ?? 'sword', phase: 0 });
 
   function draw() {
     const { land, w, h, dpr } = V;

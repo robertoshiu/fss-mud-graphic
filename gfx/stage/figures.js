@@ -4,7 +4,8 @@ import { lerp, mix, rgba } from './util.js';
 import { body, REACH, rim, weapon } from './brush.js';
 import { LOOK } from './looks.js';
 import { drawCreature, speciesOf, SPECIES_HEIGHT } from './creatures.js';
-import { dress, drawBack, drawCollar, drawFront, drawHead, outfitOf } from './wardrobe.js';
+import { buildOf, dress, drawBack, drawCollar, drawFront, drawHead, outfitOf, topOfOutfit } from './wardrobe.js';
+import { HOLDS } from './regalia.js';
 
 // 姿態參數：lean 前傾、arm 前手角度（0 垂下、1 平舉向前、2 高舉、負值向後）、step 步幅、crouch 蹲伏、wing 翅／尾、head 頭部俯仰
 //          aim 兵器角度（弧度，0 朝前、負值朝上）、off 後手角度（同 arm；長兵器時 1 為雙手握持）、kick 踢腿、hop 離地（占身高）、turn 轉身（1 為背向、2 轉滿一圈）
@@ -36,26 +37,39 @@ function leg(ctx, C, kick, cr) {
   ctx.fillStyle = C.dark; ctx.beginPath(); ctx.moveTo(fx - nx * 4.4, fy - ny * 4.4); ctx.lineTo(fx + nx * 4.4 - Math.cos(a) * 5, fy + ny * 4.4 - Math.sin(a) * 5); ctx.lineTo(fx + nx * 5 + Math.cos(a) * 5, fy + ny * 5 + Math.sin(a) * 5); ctx.lineTo(fx - nx * 10 + Math.cos(a) * 5, fy - ny * 10 + Math.sin(a) * 5); ctx.closePath(); ctx.fill();
 }
 
+// 短打的褲管與靴
+function trouser(ctx, C, x0, x1) {
+  body(ctx, { ...C, light: C.fill, fill: C.dark }, (c) => { c.moveTo(x0 - 6, -36); c.quadraticCurveTo(x1 - 8, -20, x1 - 4, -8); c.lineTo(x1 + 4, -8); c.quadraticCurveTo(x1 + 5, -22, x0 + 6, -36); c.closePath(); }, 40);
+  ctx.fillStyle = '#0c0e14'; ctx.beginPath(); ctx.moveTo(x1 - 4.4, -12); ctx.lineTo(x1 + 4.4, -12); ctx.lineTo(x1 + 5, -4); ctx.lineTo(x1 + 10, -1.6); ctx.lineTo(x1 + 10, 0.6); ctx.lineTo(x1 - 5, 0.6); ctx.closePath(); ctx.fill();
+}
+
 function human(ctx, base, p, o) {
   const fit = o.fit, C = fit ? dress(base, fit) : base;
   const cr = p.crouch * 9;
   const st = p.step * 15;
   const female = o.female;
+  const B = buildOf(fit), { s: bs, b: bb, h: bh } = B, short = !!fit?.short, sh = (bs - 1) * 9;
+  // 背線：從後肩到衣襬
+  const back = (c) => {
+    c.moveTo(-8.5 * bs, -74 + cr);
+    c.bezierCurveTo(-14 * Math.max(bb, B.hunch * 1.35), -58 + cr, -9 * bb, -48, (female ? -11 : -13) * bb, -36);
+    if (short) c.quadraticCurveTo(-15 * bh, -30, -16 * bh - st * 0.35, -24);
+    else c.bezierCurveTo(-17 * bh - st * 0.4, -20, -22 * bh - st, -8, -24 * bh - st, 0);
+  };
   // 袍：後襬拖曳、前襬隨步開合
   const robe = (c) => {
-    c.moveTo(-8.5, -74 + cr);
-    c.bezierCurveTo(-14, -58 + cr, -9, -48, female ? -11 : -13, -36);
-    c.bezierCurveTo(-17 - st * 0.4, -20, -22 - st, -8, -24 - st, 0);
-    c.quadraticCurveTo(-12, 2.5, 0, 0.5);
-    c.quadraticCurveTo(9, 2.5, 17 + st, 0);
-    c.bezierCurveTo(13 + st * 0.6, -14, 8, -30, 8.5, -42);
-    c.bezierCurveTo(10, -54, 12, -64 + cr, 8.5, -74 + cr);
-    c.quadraticCurveTo(0, -78 + cr, -8.5, -74 + cr);
+    back(c);
+    if (short) c.quadraticCurveTo(-2, -20, 13 * bh + st * 0.35, -24); // 短打：衣襬只到膝上
+    else { c.quadraticCurveTo(-12, 2.5, 0, 0.5); c.quadraticCurveTo(9, 2.5, 17 * bh + st, 0); }
+    c.bezierCurveTo((short ? 12 : 13) * bh + st * 0.6, short ? -30 : -14, 8 * bb, -30, 8.5 * bb, -42);
+    c.bezierCurveTo(10 * bb, -54, 12 * bs, -64 + cr, 8.5 * bs, -74 + cr);
+    c.quadraticCurveTo(0, -78 + cr, -8.5 * bs, -74 + cr);
     c.closePath();
   };
   ctx.save();
   ctx.transform(1, 0, -p.lean * 0.9, 1, 0, 0); // 前傾以斜切表現，腳底不動
-  if (fit) drawBack(ctx, C, p, fit, cr, o.t || 0);
+  if (fit) drawBack(ctx, C, p, fit, cr, o.t || 0, o);
+  if (B.hunch) { ctx.fillStyle = C.fill; ctx.beginPath(); ctx.ellipse(-7, -69 + cr, 11, 12, 0.5, 0, TAU); ctx.fill(); }
   // 飄帶
   ctx.strokeStyle = C.wash; ctx.globalAlpha = 0.75; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(-7, -42); ctx.bezierCurveTo(-22, -40 - p.step * 8, -30, -26, -40 - st * 0.6, -30 - p.step * 10); ctx.stroke();
@@ -67,39 +81,48 @@ function human(ctx, base, p, o) {
   const pole = o.weapon === 'staff' || o.weapon === 'spear';
   const b = lerp(2.05, -0.06, p.off);
   const ox = pole ? hx - Math.cos(p.aim) * 19 : -4 + Math.cos(b) * 24, oy = pole ? hy - Math.sin(p.aim) * 19 : -68 + cr + Math.sin(b) * 24;
-  sleeve(ctx, C, -4, -71 + cr, ox, oy);
-  rim(ctx, C, (c) => { c.moveTo(-4, -71 + cr); c.lineTo(ox, oy); }, 0.9);
-  ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(ox, oy, 2.4, 0, TAU); ctx.fill();
+  if (fit?.onearm) { // 空袖：隨風擺盪，沒有手
+    const w = Math.sin((o.t || 0) * 0.0024) * 4;
+    body(ctx, C, (c) => { c.moveTo(-5, -74 + cr); c.bezierCurveTo(-16, -66 + cr, -22 + w, -52, -29 + w - p.step * 8, -40); c.quadraticCurveTo(-20 + w, -40, -15 + w * 0.5, -46); c.quadraticCurveTo(-8, -56, 0, -62 + cr); c.closePath(); });
+  } else {
+    sleeve(ctx, C, -4 - sh, -71 + cr, ox, oy);
+    rim(ctx, C, (c) => { c.moveTo(-4 - sh, -71 + cr); c.lineTo(ox, oy); }, 0.9);
+    ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(ox, oy, 2.4, 0, TAU); ctx.fill();
+  }
+  if (short) for (const [x0, x1] of p.kick > 0.02 ? [[-6, -9 - st]] : [[-6, -9 - st], [5, 7 + st]]) trouser(ctx, C, x0 * bb, x1 * Math.max(1, bs * 0.92));
   if (p.kick > 0.02) leg(ctx, C, p.kick, cr);
   body(ctx, C, robe);
   // 襟與腰帶
   ctx.strokeStyle = rgba(C.washHex, 0.85); ctx.lineWidth = 1.6;
   ctx.beginPath(); ctx.moveTo(5, -74 + cr); ctx.quadraticCurveTo(1, -60, -4, -46); ctx.stroke();
-  ctx.fillStyle = C.wash; ctx.fillRect(-11, -46, 19.5, 3.6);
-  ctx.beginPath(); ctx.moveTo(-3, -43); ctx.lineTo(-6 - p.step * 3, -20); ctx.lineTo(-1.5, -21); ctx.closePath(); ctx.fill();
-  if (fit) drawFront(ctx, C, p, fit, cr);
+  ctx.fillStyle = C.wash; ctx.fillRect(-11 * bb, -46, 19.5 * bb, 3.6);
+  ctx.beginPath(); ctx.moveTo(-3, -43); ctx.lineTo(-6 - p.step * 3, short ? -27 : -20); ctx.lineTo(-1.5, short ? -28 : -21); ctx.closePath(); ctx.fill();
+  if (fit) { ctx.save(); ctx.scale(short ? 1 : (bs + bb) / 2, 1); drawFront(ctx, C, p, fit, cr); ctx.restore(); }
   // 頭、髮髻
   ctx.save();
-  ctx.translate(1.5 + p.head * 3, -82 + cr); ctx.rotate(p.head * 0.35);
+  ctx.translate(1.5 + p.head * 3 + B.hunch * 8, -82 + cr + B.hunch * 9); ctx.rotate(p.head * 0.35);
   ctx.fillStyle = C.fill; ctx.fillRect(-2.6, 2, 5, 7);
   ctx.fillStyle = C.skin; ctx.beginPath(); ctx.ellipse(1.2, -2, 6, 7.4, 0, 0, TAU); ctx.fill();
   ctx.fillStyle = C.hair;
   ctx.beginPath(); ctx.moveTo(5.8, -6.4); ctx.quadraticCurveTo(3, -12.5, -3, -10.6); ctx.quadraticCurveTo(-9.5, -7, -7.4, 3); ctx.quadraticCurveTo(-6, 6, -3.6, 4); ctx.quadraticCurveTo(-3.4, -4.6, 5.8, -6.4); ctx.fill();
-  if (female || o.longHair) { ctx.beginPath(); ctx.moveTo(-6.6, -4); ctx.bezierCurveTo(-15, 6, -11, 20, -14 - p.step * 5, 34); ctx.bezierCurveTo(-6, 24, -3, 14, -2.6, 3); ctx.fill(); }
+  if ((female || fit?.longHair) && !['nun', 'bald', 'buddha', 'hood', 'long', 'tail', 'loose'].includes(fit?.hat)) { ctx.beginPath(); ctx.moveTo(-6.6, -4); ctx.bezierCurveTo(-15, 6, -11, 20, -14 - p.step * 5, 34); ctx.bezierCurveTo(-6, 24, -3, 14, -2.6, 3); ctx.fill(); }
   if (!fit || ['knot', 'crown', 'band', 'none'].includes(fit.hat)) { ctx.beginPath(); ctx.ellipse(-2.6, -12.6, 3.6, 3.2, 0, 0, TAU); ctx.fill(); }
   if (!fit || fit.hat === 'knot') { ctx.strokeStyle = C.gold; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-7.4, -12.2); ctx.lineTo(2.6, -13.4); ctx.stroke(); }
   if (fit) drawHead(ctx, C, p, fit, o.t || 0, female);
   ctx.restore();
   // 前臂與寬袖
-  if (o.weapon) weapon(ctx, C, o.weapon, hx, hy, p.aim, o.t, o.out);
+  if (o.weapon && o.weapon !== 'unarmed') weapon(ctx, C, o.weapon, hx, hy, p.aim, o.t, o.out);
+  else if (fit?.hold && HOLDS[fit.hold]) { ctx.save(); ctx.translate(hx, hy); HOLDS[fit.hold](ctx, C, fit, o.t || 0); ctx.restore(); }
   if (o.trace) {
     const len = REACH[o.weapon] || 0;
     if (p.kick > 0.5) { const [x, y] = foot(p.kick, cr); o.trace(ctx, x * 0.6, y - 2, x + 6, y); } else if (len) o.trace(ctx, hx + Math.cos(p.aim) * len * 0.35, hy + Math.sin(p.aim) * len * 0.35, hx + Math.cos(p.aim) * len, hy + Math.sin(p.aim) * len);
   }
-  sleeve(ctx, C, 3, -73 + cr, hx, hy);
-  if (fit) drawCollar(ctx, C, p, fit, cr);
+  const arm = fit?.kirin ? { ...C, light: '#f0a050', fill: '#c23a2e', dark: '#5a1a1a' } : C;
+  sleeve(ctx, arm, 3 + sh, -73 + cr, hx, hy);
+  if (fit?.chain) for (let i = 0; i < 4; i++) { ctx.strokeStyle = '#8a9098'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.ellipse(hx - 2, hy + 3 + i * 4.4, 1.8, 2.6, i % 2 ? 0.6 : -0.4, 0, TAU); ctx.stroke(); }
+  if (fit) { ctx.save(); ctx.scale(bs, 1); drawCollar(ctx, C, p, fit, cr); ctx.restore(); }
   ctx.fillStyle = C.skin; ctx.beginPath(); ctx.arc(hx, hy, 2.5, 0, TAU); ctx.fill();
-  rim(ctx, C, (c) => { c.moveTo(-8.5, -74 + cr); c.bezierCurveTo(-14, -58 + cr, -9, -48, female ? -11 : -13, -36); c.bezierCurveTo(-17 - st * 0.4, -20, -22 - st, -8, -24 - st, 0); });
+  rim(ctx, C, back);
   ctx.restore();
 }
 
@@ -244,8 +267,7 @@ function kindOf(a) {
   }
   return k;
 }
-export const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? HAT_TOP(outfitOf(a)) : null; };
-const HAT_TOP = (f) => (f.role === 'child' ? 0.82 : f.horn || ['crown', 'bamboo', 'helmet', 'official', 'pins'].includes(f.hat) ? 1.1 : 1.02);
+export const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? topOfOutfit(outfitOf(a)) : null; };
 // 平時不把兵器豎在臉前：劍刀垂在身後，長兵器拄地直立
 const REST_AIM = { sword: 2.5, blade: 2.45, staff: -1.5, spear: -1.5 };
 
@@ -273,6 +295,7 @@ export function drawFigure(ctx, a, { x, y, size, dir = 1, pose = POSES.idle, col
   const kind = special ? null : kindOf(a);
   const o = { name: a.name, fit: !special && kind.draw === human && a.name ? outfitOf(a) : null, trace, out: a.out, female: a.female, weapon: a.weapon, t: t + (a.phase || 0) * 500 };
   if (o.fit?.role === 'child') ctx.scale(0.74, 0.74);
+  else if (o.fit?.build) { const B = buildOf(o.fit); ctx.scale(B.kx, B.ky); }
   if (special) special(ctx, colors, p, o);
   else if (!kind.species || !drawCreature(ctx, colors, p, o, kind.species)) kind.draw(ctx, colors, p, o);
   ctx.restore();
