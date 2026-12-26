@@ -17,7 +17,7 @@ export function paintPortrait(canvas, a, wash, px) {
   const g = x.createRadialGradient(r, r * 0.8, 0, r, r, r * 1.2); g.addColorStop(0, mix(wash, '#1a2a2a', 0.45)); g.addColorStop(1, '#0c1413'); x.fillStyle = g; x.fillRect(0, 0, n, n);
   const human = (a.shape || 'human') === 'human' || a.look, tall = topOf({ ...a, rank: null });
   // 人像取頭肩，妖獸取全身
-  const size = human ? n * (a.look ? 2 : solid ? 3.3 : 2.7) : (n * 0.72) / Math.max(0.72, tall), y = human ? n * 0.55 + size * (solid ? 0.915 : 0.81) : r + (size * tall) / 2;
+  const size = human ? n * (a.look ? 2 : solid ? 3.7 : 2.7) : (n * 0.72) / Math.max(0.72, tall), y = human ? n * 0.55 + size * (solid ? 0.95 : 0.81) : r + (size * tall) / 2;
   drawFigure(x, { ...a, uid: `臉${a.uid ?? a.name}`, realm: 0, rank: null, weapon: null, arm: null }, { x: r - (human ? n * 0.02 : n * 0.06), y, size, pose, colors: figureColors(DAY, wash, { hostile: a.hostile }), t: 0, shadow: false });
   x.restore();
   x.strokeStyle = a.hostile ? '#c26a52' : '#c9a75c'; x.lineWidth = 1.6 * dpr; x.stroke();

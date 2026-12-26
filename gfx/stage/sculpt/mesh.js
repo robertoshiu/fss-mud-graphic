@@ -44,7 +44,7 @@ export class Clay {
   // q：精細度。遠看時大張的曲面少切幾格
   reset(q = 1) { this.q = q; this.n = 0; this.k = 0; this.F = frame(); this.p = [0, 0, 0]; }
   // 一張曲面。fn(u, v, out) 把位置寫進 out；wrap 表示 u 方向首尾相接
-  sheet(nu, nv, fn, { color = '#888', mat = 0, wrap = false, F = null, ao = 1, pat = 0, uv = null, tint = null } = {}) {
+  sheet(nu, nv, fn, { color = '#888', mat = 0, wrap = false, F = null, ao = 1, pat = 0, uv = null, tint = null, soft = null } = {}) {
     if (this.q < 1) { if (nu >= 16) nu = Math.max(10, Math.round(nu * this.q)); if (nv >= 14) nv = Math.max(8, Math.round(nv * this.q)); }
     const V = this.v, base = this.n, cols = nu + 1, rows = nv + 1;
     if (base + cols * rows > MAX) return;
@@ -66,6 +66,11 @@ export class Clay {
       const L = Math.sqrt(x * x + y * y + z * z);
       if (L > 1e-7) { x /= L; y /= L; z /= L; } else { x = 0; y = 1; z = 0; }
       V[q + 3] = x; V[q + 4] = y; V[q + 5] = z;
+    }
+    // soft：把法線往一個圓潤的形狀靠，臉上才不會有碎影
+    if (soft) for (let q = base * STRIDE; q < (base + cols * rows) * STRIDE; q += STRIDE) {
+      const s = soft([V[q], V[q + 1], V[q + 2]]), sg = V[q + 3] * s[0] + V[q + 4] * s[1] + V[q + 5] * s[2] < 0 ? -1 : 1, w = s[3], x = V[q + 3] * sg * (1 - w) + s[0] * w, y = V[q + 4] * sg * (1 - w) + s[1] * w, z = V[q + 5] * sg * (1 - w) + s[2] * w, L = Math.sqrt(x * x + y * y + z * z) || 1;
+      V[q + 3] = x / L; V[q + 4] = y / L; V[q + 5] = z / L;
     }
     const I = this.i; let k = this.k;
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = base + j * cols + i, b = a + 1, c = a + cols, d = c + 1; I[k++] = a; I[k++] = b; I[k++] = c; I[k++] = b; I[k++] = d; I[k++] = c; }

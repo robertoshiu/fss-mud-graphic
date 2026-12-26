@@ -274,7 +274,7 @@ function kindOf(a) {
   }
   return k;
 }
-export const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? (isSculpted(a) ? (topOfOutfit({ ...outfitOf(a), build: '', role: outfitOf(a).role === 'hero' ? 'hero' : '' }) + 0.05) * statureOf(outfitOf(a)) : topOfOutfit(outfitOf(a))) : null; };
+export const heightOf = (a) => { if (!a || a.look) return null; const s = kindOf(a).species; return s ? SPECIES_HEIGHT[s] : a.shape === 'human' && a.name ? (isSculpted(a) ? (topOfOutfit({ ...outfitOf(a), build: '', role: outfitOf(a).role === 'hero' ? 'hero' : '' }) + 0.07) * statureOf(outfitOf(a)) : topOfOutfit(outfitOf(a))) : null; };
 // 平時不把兵器豎在臉前：劍刀垂在身後，長兵器拄地直立
 const REST_AIM = { sword: 2.5, blade: 2.45, staff: -1.5, spear: -1.5 };
 

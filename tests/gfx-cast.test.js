@@ -11,6 +11,7 @@ const { BACK, HEADS, HOLDS, WAISTS } = await import('../gfx/stage/regalia.js');
 const { drawFigure, figureColors, POSES } = await import('../gfx/stage/figures.js');
 const { skyPalette } = await import('../gfx/stage/palette.js');
 const { mold, sculptReady } = await import('../gfx/stage/sculpt/figure.js');
+const { paintFace, visage } = await import('../gfx/stage/sculpt/faceart.js');
 const { Clay, STRIDE } = await import('../gfx/stage/sculpt/mesh.js');
 const { GUARD, MOVES, poseAt } = await import('../gfx/stage/moves.js');
 
@@ -121,4 +122,18 @@ test('立體人物：每個人都捏得出來，座標與法線正常、面數�
 
 test('立體人物：沒有 WebGL 的環境退回平面', () => {
   assert.equal(sculptReady(), false);
+});
+
+test('五官：每個人的臉都畫得出來；男女老幼、魔族各有眉眼', () => {
+  const bad = (v) => { if (typeof v === 'string' && /NaN|undefined/.test(v)) throw new Error(`壞掉的色值：${v}`); };
+  const ctx = new Proxy({ globalAlpha: 1 }, {
+    get: (o, k) => (/Gradient$/.test(String(k)) ? (...n) => { if (n.some((v) => !Number.isFinite(v))) throw new Error('漸層座標壞了'); return { addColorStop: (_, c) => bad(c) }; } : k in o ? o[k] : (...n) => { if (n.some((v) => typeof v === 'number' && !Number.isFinite(v))) throw new Error(`${String(k)} 的座標壞了`); }),
+    set: (o, k, v) => { if (/Style$/.test(String(k))) bad(v); o[k] = v; return true; },
+  });
+  const cv = { getContext: () => ctx };
+  for (const a of people) { const V = visage(outfitOf(a), a.female); paintFace(cv, V, '#fbe4d6', '#16141a'); assert.ok(V.open > 0.05 && V.open < 0.2, a.name); }
+  const kid = visage(outfitOf(byName('小石頭')), false), old = visage(outfitOf(byName('柳里正')), false), man = visage(outfitOf(byName('葉孤城')), false);
+  assert.ok(kid.open > man.open, '孩童眼睛較大');
+  assert.equal(old.old, true);
+  assert.equal(man.old, false);
 });

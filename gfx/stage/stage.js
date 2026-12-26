@@ -75,7 +75,7 @@ export function createStage({ client, settings, sound = null }) {
   }
   const groundY = () => V.h * (GROUND + 0.085);
   // 立體人物比例修長、細節多，畫大一點才看得清楚
-  const figure = () => { const k = isSculpted(player()) ? 1.2 : 1; return battle.on ? clamp(V.h * (narrow() ? 0.44 : 0.45) * k, 34, 168 * k) : clamp(V.h * 0.46 * k, 34, 138 * k); };
+  const figure = () => { const solid = isSculpted(player()); return battle.on ? clamp(V.h * (solid ? 0.53 : narrow() ? 0.44 : 0.45), 34, solid ? 260 : 168) : clamp(V.h * (solid ? 0.6 : 0.46), 34, solid ? 250 : 138); };
   setSculpt(settings.get('figure')); settings.onChange((k, v) => { if (k === 'figure') { setSculpt(v); layout(); wake(); } });
   const narrow = () => V.w < 560;
 

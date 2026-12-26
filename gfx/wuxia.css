@@ -2,8 +2,8 @@
    版式參考《凡人修仙傳》圖形版，色票沿用朱漆、黃銅、深水青。全部限定在 .wuxia 之下。 */
 
 .wuxia {
-  --gfx-h: clamp(220px, 33vh, 340px);
-  --gfx-fight: clamp(270px, 45vh, 450px);
+  --gfx-h: clamp(240px, 41vh, 440px);
+  --gfx-fight: clamp(280px, 49vh, 500px);
 }
 
 /* ---------- 主版面 ---------- */
@@ -170,11 +170,11 @@
   .wuxia .col-side .map-top { justify-content: flex-end; }
 }
 
-@media (max-height: 760px) { .wuxia { --gfx-h: clamp(170px, 30vh, 240px); --gfx-fight: clamp(220px, 42vh, 320px); } }
+@media (max-height: 760px) { .wuxia { --gfx-h: clamp(180px, 35vh, 266px); --gfx-fight: clamp(220px, 44vh, 334px); } }
 
 /* ---------- 手機：單欄，場景在上、三個分頁、指令固定在下 ---------- */
 @media (max-width: 760px) {
-  .wuxia { --gfx-h: clamp(128px, 21vh, 180px); --gfx-fight: clamp(178px, 29vh, 250px); }
+  .wuxia { --gfx-h: clamp(140px, 25vh, 220px); --gfx-fight: clamp(180px, 31vh, 270px); }
   .wuxia .hud { gap: 4px 10px; padding-bottom: 6px; }
   .wuxia .hud-who canvas { width: 38px; height: 38px; }
   .wuxia .stage { display: flex; flex-direction: column; }

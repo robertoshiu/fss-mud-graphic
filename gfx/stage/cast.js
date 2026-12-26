@@ -32,7 +32,7 @@ export const CAST = Object.freeze({
   'w-jianghu/renying': C('#e4e0d6', '#7f9a86', { hat: 'veilhat', back: 'qin', ribbon: true }),
   'w-jianghu/feng-qingyang': C('#dcd8cc', '#8a9aa6', { role: 'elder', build: 'thin', hat: 'jade', white: true, beard: 2, back: 'sword' }),
   'w-jianghu/huashan-traitor': C('#5a4a80', '#e6dcc0', { hat: 'jade', beard: 3, hold: 'fan', back: 'sword' }),
-  'w-jianghu/dongfang': C('#c23a3c', '#f0b45a', { build: 'thin', hat: 'flower', longHair: true, ribbon: true, cape: true, hold: 'needle', pale: true }),
+  'w-jianghu/dongfang': C('#c23a3c', '#f0b45a', { build: 'thin', hat: 'flower', longHair: true, ribbon: true, cape: true, hold: 'needle', pale: true, rouge: true }),
   'w-jianghu/zuo-lengchan': C('#5d6066', '#c9a24a', { build: 'big', hat: 'jade', beard: 1, cape: true, collar: true, armed: true }),
   'w-jianghu/dingxian': C('#8f8d86', '#6d5a48', { role: 'monk', build: 'thin', hat: 'nun', hold: 'beads', white: true, beard: 0 }),
   'w-jianghu/renwo-xing': C('#3b3f4a', '#8f2f2a', { build: 'big', hat: 'loose', hair: '#8d9298', beard: 5, torn: true, chain: true }),
